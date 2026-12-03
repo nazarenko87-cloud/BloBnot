@@ -12,7 +12,7 @@
 ;   mcp\build\blobnot-mcp.exe           optional, from `npm run build:exe`
 
 #ifndef AppVersion
-  #define AppVersion "2.10"
+  #define AppVersion "2.11"
 #endif
 
 #define AppName "BloBnot"
