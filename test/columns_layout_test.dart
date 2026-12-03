@@ -72,8 +72,10 @@ void main() {
   test('three columns is the default layout', () {
     expect(const VaultSettings().layout, 'columns');
     expect(VaultSettings.fromJson(const {}).layout, 'columns');
-    expect(VaultSettings.fromJson(const {'layout': 'classic'}).layout,
-        'classic');
+    expect(
+      VaultSettings.fromJson(const {'layout': 'classic'}).layout,
+      'classic',
+    );
   });
 
   test('first line skips front matter, the title and Markdown marks', () {
@@ -91,16 +93,23 @@ void main() {
     // Left: the views, the folder with its count, the tag.
     expect(inFolders('All notes'), findsOneWidget);
     expect(inFolders('Work'), findsOneWidget);
+    expect(inFolders('Root folder'), findsOneWidget);
+    // Root folder sits above the folders.
+    expect(
+      tester.getTopLeft(inFolders('Root folder')).dy,
+      lessThan(tester.getTopLeft(inFolders('Work')).dy),
+    );
+    // Tags start folded; the header opens them.
+    expect(inFolders('work'), findsNothing);
+    await tester.tap(find.byKey(const Key('tags-toggle')));
+    await tester.pump();
     expect(inFolders('work'), findsOneWidget);
-    expect(inFolders('No folder'), findsOneWidget);
     // No rail, no tab strip in this layout.
     expect(find.byKey(const Key('rail')), findsNothing);
 
     // Middle: every note, each with its first line.
     expect(
-      tester
-          .widget<Text>(find.byKey(const Key('notes-column-title')))
-          .data,
+      tester.widget<Text>(find.byKey(const Key('notes-column-title'))).data,
       'All notes',
     );
     expect(inNotesColumn('Plan'), findsOneWidget);

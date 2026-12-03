@@ -38,6 +38,9 @@ class _FoldersPaneState extends State<FoldersPane> {
   static const _tagsShown = 12;
   bool _allTags = false;
 
+  /// Tags start folded; the choice lasts for the session.
+  static bool _tagsOpen = false;
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<VaultController>();
@@ -72,6 +75,7 @@ class _FoldersPaneState extends State<FoldersPane> {
     final folders = controller.projects;
 
     bool on(NoteScope s) => onNotes && widget.scope == s;
+    final tagsOpen = _tagsOpen || (onNotes && widget.scope.kind == 'tag');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,6 +145,19 @@ class _FoldersPaneState extends State<FoldersPane> {
                   ],
                 ),
               ),
+              // Notes at the vault's root, before the folders inside it.
+              if (unfiled > 0)
+                _PaneRow(
+                  icon: Icon(
+                    Icons.home_outlined,
+                    size: 18,
+                    color: _muted(context),
+                  ),
+                  label: 'Root folder',
+                  count: unfiled,
+                  active: on(NoteScope.unfiled),
+                  onTap: () => widget.onScope(NoteScope.unfiled),
+                ),
               ReorderableListView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -151,51 +168,67 @@ class _FoldersPaneState extends State<FoldersPane> {
                     _folderRow(context, controller, i, f, counts[f] ?? 0),
                 ],
               ),
-              if (unfiled > 0)
-                _PaneRow(
-                  icon: Icon(
-                    Icons.folder_open_outlined,
-                    size: 18,
-                    color: _muted(context),
-                  ),
-                  label: 'No folder',
-                  count: unfiled,
-                  active: on(NoteScope.unfiled),
-                  onTap: () => widget.onScope(NoteScope.unfiled),
-                ),
+              // Tags come last and folded: a click on the header opens them.
+              // An open tag keeps them unfolded so it stays visible.
               if (tags.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-                  child: _label(context, 'Tags'),
-                ),
-                for (final t in shownTags)
-                  _PaneRow(
-                    icon: Text(
-                      '#',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: _muted(context),
-                      ),
+                InkWell(
+                  key: const Key('tags-toggle'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() => _tagsOpen = !_tagsOpen),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+                    child: Row(
+                      children: [
+                        _label(context, 'Tags'),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${tags.length}',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: _muted(context),
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          tagsOpen ? Icons.expand_less : Icons.expand_more,
+                          size: 16,
+                          color: _muted(context),
+                        ),
+                      ],
                     ),
-                    label: tagSpelling[t]!,
-                    count: tagCounts[t],
-                    dense: true,
-                    active: on(NoteScope.tag(t)),
-                    onTap: () => widget.onScope(NoteScope.tag(t)),
                   ),
-                if (tags.length > _tagsShown)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () => setState(() => _allTags = !_allTags),
-                        child: Text(
-                          _allTags ? 'Show fewer' : 'Show all ${tags.length}',
+                ),
+                if (tagsOpen) ...[
+                  for (final t in shownTags)
+                    _PaneRow(
+                      icon: Text(
+                        '#',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _muted(context),
+                        ),
+                      ),
+                      label: tagSpelling[t]!,
+                      count: tagCounts[t],
+                      dense: true,
+                      active: on(NoteScope.tag(t)),
+                      onTap: () => widget.onScope(NoteScope.tag(t)),
+                    ),
+                  if (tags.length > _tagsShown)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () => setState(() => _allTags = !_allTags),
+                          child: Text(
+                            _allTags ? 'Show fewer' : 'Show all ${tags.length}',
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                ],
               ],
             ],
           ),
@@ -309,8 +342,10 @@ class _FoldersPaneState extends State<FoldersPane> {
 }
 
 /// One entry of the folders column: icon, name, optional count and menu,
-/// with a tinted pill when it is what the rest of the window shows.
-class _PaneRow extends StatelessWidget {
+/// with a tinted pill when it is what the rest of the window shows. The menu
+/// takes the count's place on hover (or keyboard focus), so names get the
+/// width the "…" took on every row.
+class _PaneRow extends StatefulWidget {
   const _PaneRow({
     super.key,
     required this.icon,
@@ -337,7 +372,27 @@ class _PaneRow extends StatelessWidget {
   final String? tooltip;
 
   @override
+  State<_PaneRow> createState() => _PaneRowState();
+}
+
+class _PaneRowState extends State<_PaneRow> {
+  bool _hover = false;
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
+    final _PaneRow(
+      :icon,
+      :label,
+      :active,
+      :onTap,
+      :count,
+      :color,
+      :menu,
+      :dense,
+      :tooltip,
+    ) = widget;
+    final showMenu = menu != null && (_hover || _focused);
     final tint = color ?? Theme.of(context).colorScheme.primary;
     final muted = Theme.of(
       context,
@@ -350,8 +405,10 @@ class _PaneRow extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
           onTap: onTap,
+          onHover: (h) => setState(() => _hover = h),
+          onFocusChange: (f) => setState(() => _focused = f),
           child: SizedBox(
-            height: dense ? 30 : 36,
+            height: dense ? 26 : 36,
             child: Row(
               children: [
                 const SizedBox(width: 8),
@@ -363,15 +420,23 @@ class _PaneRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: dense ? 12.5 : 13.5,
+                      fontSize: dense ? 12 : 13.5,
                       fontWeight: active ? FontWeight.w700 : FontWeight.w500,
                       color: active ? tint : null,
                     ),
                   ),
                 ),
-                if (count != null)
+                // Hidden, not removed: an open menu outlives the hover that
+                // opened it and still has to deliver the chosen item.
+                if (menu != null)
+                  Visibility(
+                    visible: showMenu,
+                    maintainState: true,
+                    child: menu,
+                  ),
+                if (count != null && !showMenu)
                   Padding(
-                    padding: EdgeInsets.only(right: menu == null ? 10 : 0),
+                    padding: const EdgeInsets.only(right: 10),
                     child: Text(
                       '$count',
                       style: TextStyle(
@@ -381,15 +446,12 @@ class _PaneRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                ?menu,
               ],
             ),
           ),
         ),
       ),
     );
-    return tooltip == null
-        ? row
-        : Tooltip(message: tooltip!, child: row);
+    return tooltip == null ? row : Tooltip(message: tooltip, child: row);
   }
 }

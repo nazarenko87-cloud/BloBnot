@@ -7,12 +7,16 @@ class HighlightPalette {
     required this.link,
     required this.tag,
     required this.code,
-  });
+    Color? marker,
+  }) : marker = marker ?? link;
 
   final Color heading;
   final Color link;
   final Color tag;
   final Color code;
+
+  /// List markers ("-", "1.", "- [ ]").
+  final Color marker;
 }
 
 final _inline = RegExp(
@@ -58,7 +62,7 @@ List<TextSpan> highlightMarkdown(
       spans.add(
         TextSpan(
           text: marker.group(2),
-          style: base.copyWith(color: p.link, fontWeight: FontWeight.w700),
+          style: base.copyWith(color: p.marker, fontWeight: FontWeight.w700),
         ),
       );
       pos = marker.end;
@@ -175,7 +179,7 @@ List<TextSpan> livePreviewMarkdown(
       spans.add(
         TextSpan(
           text: line.substring(indent.length, marker.end),
-          style: base.copyWith(color: p.link, fontWeight: FontWeight.w700),
+          style: base.copyWith(color: p.marker, fontWeight: FontWeight.w700),
         ),
       );
       pos = marker.end;
@@ -330,12 +334,16 @@ class HighlightingTextController extends TextEditingController {
         _cacheText != text ||
         _cacheBase != base ||
         _cacheMode != mode) {
-      final accent = Theme.of(context).colorScheme.primary;
+      final scheme = Theme.of(context).colorScheme;
+      // Colour means "you can click this": links are the accent, headings
+      // stand out by size and weight in the text colour, and code (folder
+      // paths, file names) and list markers stay quiet.
       final palette = HighlightPalette(
-        heading: accent,
-        link: accent,
+        heading: scheme.onSurface,
+        link: scheme.primary,
         tag: const Color(0xFFE0C24F),
-        code: const Color(0xFF7DD8C8),
+        code: scheme.onSurface.withValues(alpha: 0.62),
+        marker: scheme.onSurface.withValues(alpha: 0.45),
       );
       _cacheSpans = _live
           ? livePreviewMarkdown(

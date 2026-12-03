@@ -419,7 +419,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: 228, child: ShellCard(child: pane)),
+            // Navigation sits on the window itself, not on a card: one frame
+            // fewer, and the list and the note read as the work surface.
+            SizedBox(width: 228, child: pane),
             const SizedBox(width: kShellGap),
             Expanded(
               child: switch (_view) {

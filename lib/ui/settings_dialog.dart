@@ -181,31 +181,6 @@ class _SettingsDialog extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              const _Section('Glyph style'),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'ring',
-                    icon: Icon(Icons.circle_outlined, size: 16),
-                    label: Text('Ring'),
-                  ),
-                  ButtonSegment(
-                    value: 'fill',
-                    icon: Icon(Icons.circle, size: 16),
-                    label: Text('Fill'),
-                  ),
-                  ButtonSegment(
-                    value: 'tint',
-                    icon: Icon(Icons.square_rounded, size: 16),
-                    label: Text('Tint'),
-                  ),
-                ],
-                selected: {s.glyphStyle},
-                showSelectedIcon: false,
-                onSelectionChanged: (v) =>
-                    controller.setTheme(glyphStyle: v.first),
-              ),
-              const SizedBox(height: 14),
               const _Section('Editor font size'),
               Row(
                 children: [

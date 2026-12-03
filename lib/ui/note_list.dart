@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../models/note.dart';
 import '../state/vault_controller.dart';
-import 'glyph_avatar.dart';
 import '../utils/properties.dart' show stripFrontMatter;
 import 'hot_tasks_view.dart' show HotBadge, hotAddedLabel;
 import 'theme.dart' show kHotColor;
@@ -385,7 +384,6 @@ class _NoteListState extends State<NoteList> {
       hasReminder: controller.hasAnyReminder(note),
       pinned: controller.isPinned(note.title),
       glyph: glyph,
-      glyphStyle: controller.settings.glyphStyle,
       onGlyphTap: glyph == null
           ? null
           : () => setState(
@@ -800,7 +798,7 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _NoteTile extends StatelessWidget {
+class _NoteTile extends StatefulWidget {
   const _NoteTile({
     required this.note,
     this.snippet,
@@ -808,7 +806,6 @@ class _NoteTile extends StatelessWidget {
     required this.hasReminder,
     required this.pinned,
     required this.glyph,
-    required this.glyphStyle,
     required this.onGlyphTap,
     required this.onTap,
     required this.renaming,
@@ -829,7 +826,6 @@ class _NoteTile extends StatelessWidget {
   final bool hasReminder;
   final bool pinned;
   final String? glyph;
-  final String glyphStyle;
   final VoidCallback? onGlyphTap;
   final VoidCallback onTap;
   final bool renaming;
@@ -841,91 +837,202 @@ class _NoteTile extends StatelessWidget {
   final VoidCallback onDelete;
 
   @override
+  State<_NoteTile> createState() => _NoteTileState();
+}
+
+class _NoteTileState extends State<_NoteTile> {
+  bool _hover = false;
+  bool _focused = false;
+
+  static final _box = RegExp(r'^\s*[-*] \[( |x|X)\]', multiLine: true);
+
+  /// "3/5" for a note with a checklist, else null.
+  String? get _checklist {
+    final boxes = _box.allMatches(widget.note.body).toList();
+    if (boxes.isEmpty) return null;
+    final done = boxes.where((m) => m.group(1) != ' ').length;
+    return '$done/${boxes.length}';
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    // Rounded highlight pill for the selected note (v2.0 look).
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: ListTile(
-        dense: true,
-        tileColor: selected ? accent.withValues(alpha: 0.14) : null,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-        leading: GlyphAvatar(
-          note: note,
-          glyph: glyph,
-          style: glyphStyle,
-          pulse: hasReminder,
-          onTap: onGlyphTap,
-        ),
-        title: renaming
-            ? InlineTextEditor(
-                initial: note.title,
-                fieldKey: const Key('rename-note-field'),
-                helperText: null,
-                maxLength: 120,
-                onDone: onRenameDone,
-              )
-            : Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      note.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+    final w = widget;
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
+    final muted = scheme.onSurface.withValues(alpha: 0.55);
+    final checklist = _checklist;
+    final stamp = hotAddedLabel(w.note.modified, DateTime.now());
+    final keyboardFocus =
+        _focused &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    const radius = BorderRadius.all(Radius.circular(10));
+
+    final title = Row(
+      children: [
+        if (w.glyph != null) ...[
+          GestureDetector(
+            onTap: w.onGlyphTap,
+            child: Text(w.glyph!, style: const TextStyle(fontSize: 14)),
+          ),
+          const SizedBox(width: 6),
+        ],
+        // The title takes all the width the date leaves.
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  w.note.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                   ),
-                  if (pinned) ...[
-                    const SizedBox(width: 4),
-                    Icon(Icons.push_pin, size: 12, color: accent),
-                  ],
-                  if (hasReminder) ...[
-                    const SizedBox(width: 4),
-                    Icon(Icons.notifications_active, size: 13, color: accent),
-                  ],
-                ],
-              ),
-        // Last change, small — the same "Sep 27, 14:05" as hot tasks.
-        subtitle: renaming
-            ? null
-            : Text(
-                snippet == null || snippet!.isEmpty
-                    ? hotAddedLabel(note.modified, DateTime.now())
-                    : '${hotAddedLabel(note.modified, DateTime.now())}'
-                          '  ·  $snippet',
-                key: Key('note-stamp-${note.title}'),
-                maxLines: snippet == null ? 1 : 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: snippet == null ? 10.5 : 11.5,
-                  height: snippet == null ? 1.1 : 1.3,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.onSurface.withValues(alpha: 0.62),
                 ),
               ),
-        trailing: PopupMenuButton<String>(
-          icon: const Icon(Icons.more_horiz, size: 18),
-          onSelected: (v) => switch (v) {
-            'rename' => onRename(),
-            'pin' => onPin(),
-            'glyph' => onSetGlyph(),
-            'archive' => onArchive(),
-            'delete' => onDelete(),
-            _ => null,
-          },
-          itemBuilder: (context) => [
-            const PopupMenuItem(value: 'rename', child: Text('Rename')),
-            PopupMenuItem(
-              value: 'pin',
-              child: Text(pinned ? 'Unpin' : 'Pin to top'),
-            ),
-            const PopupMenuItem(value: 'glyph', child: Text('Set glyph…')),
-            const PopupMenuItem(value: 'archive', child: Text('Archive')),
-            const PopupMenuItem(value: 'delete', child: Text('Delete')),
-          ],
+              if (w.pinned) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.push_pin, size: 12, color: accent),
+              ],
+              if (w.hasReminder) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.notifications_active, size: 13, color: accent),
+              ],
+            ],
+          ),
         ),
-        onTap: onTap,
+        const SizedBox(width: 8),
+        // Last change, small — the same "Sep 27, 14:05" as hot tasks.
+        Text(
+          stamp,
+          key: Key('note-stamp-${w.note.title}'),
+          style: TextStyle(
+            fontSize: 11,
+            color: muted,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+
+    final snippet = w.snippet ?? '';
+    final second = [?checklist, if (snippet.isNotEmpty) snippet].join('  ·  ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Material(
+          color: w.selected
+              ? accent.withValues(alpha: 0.12)
+              : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: keyboardFocus
+                ? BorderSide(color: accent.withValues(alpha: 0.6))
+                : BorderSide.none,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: w.onTap,
+            onFocusChange: (f) => setState(() => _focused = f),
+            // Focus is shown as the outline above, not as a fill that reads
+            // as "this note is open".
+            focusColor: Colors.transparent,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The open note: a short accent bar on the left edge.
+                  Container(
+                    width: 3,
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      color: w.selected ? accent : Colors.transparent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 8, 0, 8),
+                      child: w.renaming
+                          ? InlineTextEditor(
+                              initial: w.note.title,
+                              fieldKey: const Key('rename-note-field'),
+                              helperText: null,
+                              maxLength: 120,
+                              onDone: w.onRenameDone,
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                title,
+                                if (second.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    second,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.3,
+                                      color: scheme.onSurface.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                    ),
+                  ),
+                  // The menu shows on hover and on the open note only, so a
+                  // list of notes is not a column of identical "…".
+                  Opacity(
+                    opacity: _hover || w.selected || keyboardFocus ? 1 : 0,
+                    child: PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_horiz, size: 18),
+                      tooltip: 'Note actions',
+                      onSelected: (v) => switch (v) {
+                        'rename' => w.onRename(),
+                        'pin' => w.onPin(),
+                        'glyph' => w.onSetGlyph(),
+                        'archive' => w.onArchive(),
+                        'delete' => w.onDelete(),
+                        _ => null,
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'rename',
+                          child: Text('Rename'),
+                        ),
+                        PopupMenuItem(
+                          value: 'pin',
+                          child: Text(w.pinned ? 'Unpin' : 'Pin to top'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'glyph',
+                          child: Text('Set glyph…'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'archive',
+                          child: Text('Archive'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -950,7 +1057,7 @@ class NoteScope {
 
   String get title => switch (kind) {
     'pinned' => 'Pinned',
-    'unfiled' => 'No folder',
+    'unfiled' => 'Root folder',
     'folder' => value!,
     'tag' => '#$value',
     _ => 'All notes',
@@ -1003,6 +1110,19 @@ String firstLineOf(Note note) {
         .replaceAll(RegExp(r'[*_`~]|\{\{remind:[^}]*\}\}'), '')
         .trim();
     if (plain.isEmpty) continue;
+    // "Claude улучшения" under the title "Claude": skip the repeated name
+    // ("_Карта блокнота" repeats as "Карта блокнота").
+    final name = note.title.replaceFirst(RegExp(r'^[_\s]+'), '');
+    final after = plain.length > name.length ? plain[name.length] : ' ';
+    if (name.isNotEmpty &&
+        plain.toLowerCase().startsWith(name.toLowerCase()) &&
+        !RegExp(r'[\wЀ-ӿ]').hasMatch(after)) {
+      final rest = plain
+          .substring(name.length)
+          .replaceFirst(RegExp(r'^[\s—–:\-·.,]+'), '');
+      if (rest.isEmpty) continue;
+      return rest.length > 140 ? '${rest.substring(0, 140)}…' : rest;
+    }
     return plain.length > 140 ? '${plain.substring(0, 140)}…' : plain;
   }
   return '';

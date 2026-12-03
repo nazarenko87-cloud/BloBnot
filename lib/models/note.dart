@@ -63,13 +63,26 @@ class Note {
       .where((s) => s.isNotEmpty)
       .toSet();
 
-  static final _tagPattern = RegExp(r'(?:^|\s)#([\wЀ-ӿ-]+)');
+  /// One pass over the body: fenced blocks and `inline code` match too, but
+  /// only to be stepped over — a `#` in there is code, not a tag. Group 1 is
+  /// the tag.
+  static final _tagPattern = RegExp(
+    r'```[\s\S]*?(?:```|$)|`[^`\n]*`|(?:^|\s)#([\wЀ-ӿ-]+)',
+  );
+
+  /// `#fff`, `#00ff00`, `#00ff00cc`: colour codes, not tags.
+  static final _hexColor = RegExp(
+    r'^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$',
+    caseSensitive: false,
+  );
 
   /// `#tags` present in the body (lower-cased, de-duplicated).
   List<String>? _tags;
   List<String> get tags => _tags ??= _tagPattern
       .allMatches(body)
-      .map((m) => m.group(1)!.toLowerCase())
+      .map((m) => m.group(1)?.toLowerCase())
+      .whereType<String>()
+      .where((t) => !_hexColor.hasMatch(t))
       .toSet()
       .toList();
 

@@ -24,6 +24,17 @@ void main() {
       );
     });
 
+    test('colour codes and code are not tags', () {
+      expect(
+        _note(
+          'x',
+          'brand #00ff00 and #FCD116, bg #fff, alpha #00ff00cc #real\n'
+              '`#inline` text\n```\ncolor: #notatag;\n```\n#after',
+        ).tags,
+        ['real', 'after'],
+      );
+    });
+
     test('checklistProgress is done/total or null', () {
       expect(_note('x', 'no boxes').checklistProgress, isNull);
       expect(

@@ -35,95 +35,74 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
     final shell = Theme.of(context).extension<ShellStyle>();
     final small = shell?.icon(18) ?? 18;
-    final big = shell?.icon(22) ?? 22;
+    // One quiet colour for every tool: nothing here is "on", so nothing is
+    // painted as if it were. Hover and press still answer the pointer.
+    final ink = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
     Widget btn(IconData icon, String tip, VoidCallback onTap) => IconButton(
       tooltip: tip,
-      icon: Icon(icon, size: small),
+      icon: Icon(icon, size: small, color: ink),
       onPressed: onTap,
     );
     Widget sep() => Container(
       width: 1,
-      height: 22,
+      height: 18,
       margin: const EdgeInsets.symmetric(horizontal: 6),
       color: Theme.of(context).dividerColor,
     );
-    // Rounded pill container around the toolbar (v2.0 look).
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(
-            context,
-          ).colorScheme.onSurface.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              const SizedBox(width: 8),
-              // Group: linking — wiki link is the flagship action.
-              IconButton.filledTonal(
-                tooltip: 'Wiki link',
-                icon: Icon(Icons.link, size: big, color: accent),
-                onPressed: () {
-                  final sel = controller.selection;
-                  if (sel.isValid && !sel.isCollapsed) {
-                    _wrap('[[', ']]');
-                  } else {
-                    onLinkPicker();
-                  }
-                },
-              ),
-              sep(),
-              // Group: text formatting.
-              btn(Icons.format_bold, 'Bold', () => _wrap('**', '**')),
-              btn(Icons.format_italic, 'Italic', () => _wrap('*', '*')),
-              btn(Icons.title, 'Heading', () => _prefixLine('# ')),
-              sep(),
-              // Group: lists.
-              btn(
-                Icons.format_list_bulleted,
-                'Bullet list',
-                () => _prefixLine('- '),
-              ),
-              btn(
-                Icons.format_list_numbered,
-                'Numbered list',
-                () => _prefixLine('1. '),
-              ),
-              btn(
-                Icons.check_box_outlined,
-                'Checklist',
-                () => _prefixLine('- [ ] '),
-              ),
-              sep(),
-              // Group: insert.
-              btn(Icons.emoji_emotions_outlined, 'Sticker', onSticker),
-              btn(
-                Icons.view_list_outlined,
-                'Add a field (shows in Table)',
-                onAddField,
-              ),
-              sep(),
-              // Group: export & AI.
-              btn(Icons.code, 'Export HTML', onExportHtml),
-              btn(Icons.picture_as_pdf_outlined, 'Export PDF', onExportPdf),
-              btn(Icons.smart_toy_outlined, 'Copy AI context', onAiContext),
-              sep(),
-              // Big accent paperclip at the very end (original toolbar look);
-              // the toolbar scrolls horizontally, so it can never be clipped.
-              IconButton.filledTonal(
-                tooltip: 'Attach file',
-                icon: Icon(Icons.attach_file, size: big, color: accent),
-                onPressed: onAttach,
-              ),
-              const SizedBox(width: 8),
-            ],
-          ),
+      padding: const EdgeInsets.fromLTRB(12, 0, 16, 4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            // Group: linking.
+            btn(Icons.link, 'Wiki link', () {
+              final sel = controller.selection;
+              if (sel.isValid && !sel.isCollapsed) {
+                _wrap('[[', ']]');
+              } else {
+                onLinkPicker();
+              }
+            }),
+            btn(Icons.attach_file, 'Attach file', onAttach),
+            sep(),
+            // Group: text formatting.
+            btn(Icons.format_bold, 'Bold', () => _wrap('**', '**')),
+            btn(Icons.format_italic, 'Italic', () => _wrap('*', '*')),
+            btn(Icons.title, 'Heading', () => _prefixLine('# ')),
+            sep(),
+            // Group: lists.
+            btn(
+              Icons.format_list_bulleted,
+              'Bullet list',
+              () => _prefixLine('- '),
+            ),
+            btn(
+              Icons.format_list_numbered,
+              'Numbered list',
+              () => _prefixLine('1. '),
+            ),
+            btn(
+              Icons.check_box_outlined,
+              'Checklist',
+              () => _prefixLine('- [ ] '),
+            ),
+            sep(),
+            // Group: insert.
+            btn(Icons.emoji_emotions_outlined, 'Sticker', onSticker),
+            btn(
+              Icons.view_list_outlined,
+              'Add a field (shows in Table)',
+              onAddField,
+            ),
+            sep(),
+            // Group: export & AI.
+            btn(Icons.code, 'Export HTML', onExportHtml),
+            btn(Icons.picture_as_pdf_outlined, 'Export PDF', onExportPdf),
+            btn(Icons.smart_toy_outlined, 'Copy AI context', onAiContext),
+          ],
         ),
       ),
     );

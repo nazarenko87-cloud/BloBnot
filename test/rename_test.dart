@@ -140,12 +140,9 @@ void main() {
 
     expect(find.byKey(const Key('note-stamp-Plan')), findsOneWidget);
 
-    final tile = find.ancestor(
-      of: find.text('Plan'),
-      matching: find.byType(ListTile),
-    );
+    final tile = find.widgetWithText(InkWell, 'Plan');
     await tester.tap(
-      find.descendant(of: tile, matching: find.byIcon(Icons.more_horiz)),
+      find.descendant(of: tile, matching: find.byTooltip('Note actions')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rename'));
