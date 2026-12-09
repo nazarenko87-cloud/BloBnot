@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 import '../utils/properties.dart' show stripFrontMatter;
-import 'hot_tasks_view.dart' show HotBadge, hotAddedLabel;
+import 'hot_tasks_view.dart' show HotBadge;
 import 'theme.dart' show kHotColor;
 import 'inline_editor.dart';
 import 'note_dialogs.dart';
@@ -383,6 +383,7 @@ class _NoteListState extends State<NoteList> {
       selected: controller.current?.path == note.path,
       hasReminder: controller.hasAnyReminder(note),
       pinned: controller.isPinned(note.title),
+      secret: controller.isSecret(note.title),
       glyph: glyph,
       onGlyphTap: glyph == null
           ? null
@@ -397,6 +398,7 @@ class _NoteListState extends State<NoteList> {
       onRename: () => setState(() => _renamingNote = note.path),
       onRenameDone: (v) => _finishNoteRename(note, v),
       onPin: () => controller.togglePin(note.title),
+      onSecret: () => controller.toggleSecret(note.title),
       onArchive: () => controller.archiveNote(note),
       onSetGlyph: () => showGlyphPicker(context, note),
       onDelete: () => confirmDeleteNote(context, note),
@@ -805,6 +807,7 @@ class _NoteTile extends StatefulWidget {
     required this.selected,
     required this.hasReminder,
     required this.pinned,
+    required this.secret,
     required this.glyph,
     required this.onGlyphTap,
     required this.onTap,
@@ -812,6 +815,7 @@ class _NoteTile extends StatefulWidget {
     required this.onRename,
     required this.onRenameDone,
     required this.onPin,
+    required this.onSecret,
     required this.onArchive,
     required this.onSetGlyph,
     required this.onDelete,
@@ -825,6 +829,9 @@ class _NoteTile extends StatefulWidget {
   final bool selected;
   final bool hasReminder;
   final bool pinned;
+
+  /// Text stays hidden: no line under the title, no checklist count.
+  final bool secret;
   final String? glyph;
   final VoidCallback? onGlyphTap;
   final VoidCallback onTap;
@@ -832,6 +839,7 @@ class _NoteTile extends StatefulWidget {
   final VoidCallback onRename;
   final ValueChanged<String?> onRenameDone;
   final VoidCallback onPin;
+  final VoidCallback onSecret;
   final VoidCallback onArchive;
   final VoidCallback onSetGlyph;
   final VoidCallback onDelete;
@@ -861,7 +869,7 @@ class _NoteTileState extends State<_NoteTile> {
     final accent = scheme.primary;
     final muted = scheme.onSurface.withValues(alpha: 0.55);
     final checklist = _checklist;
-    final stamp = hotAddedLabel(w.note.modified, DateTime.now());
+    final stamp = noteStampLabel(w.note.modified, DateTime.now());
     final keyboardFocus =
         _focused &&
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
@@ -881,13 +889,18 @@ class _NoteTileState extends State<_NoteTile> {
           child: Row(
             children: [
               Flexible(
-                child: Text(
-                  w.note.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                // The full name on hover: a long title is cut to one line.
+                child: Tooltip(
+                  message: w.note.title,
+                  waitDuration: const Duration(milliseconds: 700),
+                  child: Text(
+                    w.note.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ),
@@ -903,7 +916,7 @@ class _NoteTileState extends State<_NoteTile> {
           ),
         ),
         const SizedBox(width: 8),
-        // Last change, small — the same "Sep 27, 14:05" as hot tasks.
+        // Last change, short: "14:05" today, "Dec 9" this year.
         Text(
           stamp,
           key: Key('note-stamp-${w.note.title}'),
@@ -916,8 +929,13 @@ class _NoteTileState extends State<_NoteTile> {
       ],
     );
 
-    final snippet = w.snippet ?? '';
-    final second = [?checklist, if (snippet.isNotEmpty) snippet].join('  ·  ');
+    final snippet = w.secret ? '' : (w.snippet ?? '');
+    final second = w.secret
+        ? '🔒 Secret note'
+        : [?checklist, if (snippet.isNotEmpty) snippet].join('  ·  ');
+    // Three columns show a line of text under every title; a note without
+    // any says so, so its row keeps the height of the others.
+    final empty = w.snippet != null && second.isEmpty;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
@@ -970,17 +988,20 @@ class _NoteTileState extends State<_NoteTile> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 title,
-                                if (second.isNotEmpty) ...[
+                                if (second.isNotEmpty || empty) ...[
                                   const SizedBox(height: 2),
                                   Text(
-                                    second,
+                                    empty ? 'No text yet' : second,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12,
                                       height: 1.3,
+                                      fontStyle: empty
+                                          ? FontStyle.italic
+                                          : null,
                                       color: scheme.onSurface.withValues(
-                                        alpha: 0.7,
+                                        alpha: empty ? 0.45 : 0.7,
                                       ),
                                     ),
                                   ),
@@ -999,6 +1020,7 @@ class _NoteTileState extends State<_NoteTile> {
                       onSelected: (v) => switch (v) {
                         'rename' => w.onRename(),
                         'pin' => w.onPin(),
+                        'secret' => w.onSecret(),
                         'glyph' => w.onSetGlyph(),
                         'archive' => w.onArchive(),
                         'delete' => w.onDelete(),
@@ -1012,6 +1034,12 @@ class _NoteTileState extends State<_NoteTile> {
                         PopupMenuItem(
                           value: 'pin',
                           child: Text(w.pinned ? 'Unpin' : 'Pin to top'),
+                        ),
+                        PopupMenuItem(
+                          value: 'secret',
+                          child: Text(
+                            w.secret ? 'Unmark secret' : 'Mark as secret',
+                          ),
                         ),
                         const PopupMenuItem(
                           value: 'glyph',
@@ -1087,13 +1115,53 @@ class NoteScope {
   int get hashCode => Object.hash(kind, value);
 }
 
+final _tableRule = RegExp(r'^\|?[\s:|-]+\|?$');
+
+const _monthNames = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// When a note last changed, as short as it can be: "14:05" today,
+/// "Yesterday", "Dec 9" this year, "Dec 9, 2025" before.
+String noteStampLabel(DateTime when, DateTime now) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final day = DateTime(when.year, when.month, when.day);
+  final today = DateTime(now.year, now.month, now.day);
+  if (day == today) return '${two(when.hour)}:${two(when.minute)}';
+  if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
+  final date = '${_monthNames[when.month - 1]} ${when.day}';
+  return when.year == now.year ? date : '$date, ${when.year}';
+}
+
 /// The first line a reader would see in [note]: no front matter, no title
 /// heading, Markdown marks stripped, at most ~140 characters.
 String firstLineOf(Note note) {
   final lines = stripFrontMatter(note.body).split('\n');
   for (final raw in lines) {
-    final line = raw.trim();
+    var line = raw.trim();
     if (line.isEmpty || line == '# ${note.title}') continue;
+    // A table row reads as its cells; the |---| row under the header is
+    // skipped.
+    if (line.startsWith('|')) {
+      if (_tableRule.hasMatch(line)) continue;
+      line = line
+          .split('|')
+          .map((c) => c.trim())
+          .where((c) => c.isNotEmpty)
+          .join(' · ');
+      if (line.isEmpty) continue;
+    }
     final plain = line
         .replaceFirst(
           RegExp(r'^(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+\.\s+|>\s*)'),

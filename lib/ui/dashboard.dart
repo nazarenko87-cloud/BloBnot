@@ -823,7 +823,11 @@ class _NoteCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  _snippet,
+                  context.select<VaultController, bool>(
+                        (c) => c.isSecret(note.title),
+                      )
+                      ? '🔒 Secret note'
+                      : _snippet,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

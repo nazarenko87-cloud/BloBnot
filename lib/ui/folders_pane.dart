@@ -282,6 +282,8 @@ class _FoldersPaneState extends State<FoldersPane> {
                 ),
               ),
               label: folder,
+              // The full name on hover: a long one is cut to the column.
+              tooltip: folder,
               count: count,
               active: widget.view == 'notes' && widget.scope == scope,
               onTap: () => widget.onScope(scope),

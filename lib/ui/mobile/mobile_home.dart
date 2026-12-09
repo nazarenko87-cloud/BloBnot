@@ -624,7 +624,9 @@ class NoteCard extends StatelessWidget {
     final project = controller.projectOf(note);
     final colourIndex = project.isEmpty ? null : controller.colorOf(project);
     final glyph = controller.glyphFor(note);
-    final text = preview(note);
+    final text = controller.isSecret(note.title)
+        ? '🔒 Secret note'
+        : preview(note);
     return Padding(
       padding: const EdgeInsets.all(4),
       child: Material(

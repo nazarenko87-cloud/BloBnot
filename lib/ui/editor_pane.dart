@@ -22,6 +22,8 @@ import '../utils/line_reminders.dart';
 import '../utils/markdown_highlight.dart';
 import '../utils/properties.dart';
 import 'focus_mode.dart';
+import 'preview_selection.dart';
+import 'preview_tables.dart';
 import 'sticker_picker.dart';
 import 'theme.dart';
 
@@ -47,12 +49,19 @@ class _EditorPaneState extends State<EditorPane> {
   final _replaceController = TextEditingController();
   ViewMode _mode = ViewMode.edit;
   String? _loadedPath;
+
+  /// The secret note whose text was asked for; any other secret note opens
+  /// hidden again.
+  String? _revealed;
   bool _findVisible = false;
 
   /// Body shown in the preview pane, refreshed on a 200ms debounce so the
   /// Markdown tree is not re-parsed on every keystroke.
   String _previewBody = '';
   Timer? _previewTimer;
+
+  /// Joins a copied preview selection with line breaks and tabs.
+  final _previewSelection = ReadingOrderSelectionDelegate();
   bool _dropActive = false;
   StreamSubscription<String>? _inserts;
 
@@ -74,6 +83,7 @@ class _EditorPaneState extends State<EditorPane> {
   void dispose() {
     _inserts?.cancel();
     _previewTimer?.cancel();
+    _previewSelection.dispose();
     _textController.dispose();
     _scroll.dispose();
     _focus.dispose();
@@ -194,6 +204,8 @@ class _EditorPaneState extends State<EditorPane> {
       _previewBody = note.body;
       _loadedPath = note.path;
       _loadedReload = reloadCount;
+      // Leaving a secret note hides it again.
+      _revealed = null;
     } else if (reloadCount != _loadedReload && !dirty) {
       // While an edit is buffered the editor holds the newer text (typed
       // during the reload); its pending save will write it out.
@@ -650,19 +662,23 @@ class _EditorPaneState extends State<EditorPane> {
                   if (!isMobile)
                     Flexible(
                       flex: 3,
-                      child: Text(
-                        note.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          fontFamily: shell?.serifTitles ?? false
-                              ? 'Georgia'
-                              : null,
-                          fontFamilyFallback: shell?.serifTitles ?? false
-                              ? kMastheadFontFallback
-                              : null,
+                      child: Tooltip(
+                        message: note.title,
+                        waitDuration: const Duration(milliseconds: 700),
+                        child: Text(
+                          note.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: shell?.serifTitles ?? false
+                                ? 'Georgia'
+                                : null,
+                            fontFamilyFallback: shell?.serifTitles ?? false
+                                ? kMastheadFontFallback
+                                : null,
+                          ),
                         ),
                       ),
                     ),
@@ -934,6 +950,12 @@ class _EditorPaneState extends State<EditorPane> {
   }
 
   Widget _body(BuildContext context, Note note) {
+    final secret = context.select<VaultController, bool>(
+      (c) => c.isSecret(note.title),
+    );
+    if (secret && _revealed != note.path) {
+      return _SecretCover(onShow: () => setState(() => _revealed = note.path));
+    }
     final phone = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
     final mode = phone && _mode == ViewMode.split ? ViewMode.edit : _mode;
     return switch (mode) {
@@ -1095,23 +1117,104 @@ class _EditorPaneState extends State<EditorPane> {
         // Markdown's own `selectable` makes each block a separate field.
         SelectionArea(
           key: const Key('preview-selection'),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (front.properties.isNotEmpty)
-                _PropertiesCard(properties: front.properties),
-              Expanded(child: _markdown(rendered, source)),
-            ],
-          ),
+          child: rendered.length <= kWholePreviewLimit
+              ? _wholePreview(front, rendered, source)
+              : _piecedPreview(front, rendered, source),
         ),
       ),
     );
   }
 
-  Widget _markdown(String rendered, String source) {
-    return Markdown(
-      data: rendered,
+  /// The note built whole, not lazily: a lazy list dropped the pieces
+  /// scrolled out of view, and with them a selection being dragged past the
+  /// screen edge or taken with Ctrl+A.
+  Widget _wholePreview(FrontMatter front, String rendered, String source) {
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
+      // Inside the scroll view: a Scrollable joins its own pieces with
+      // nothing between them, so this has to sit below it.
+      child: SelectionContainer(
+        delegate: _previewSelection,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (front.properties.isNotEmpty)
+              _PropertiesCard(properties: front.properties),
+            _markdown(rendered, source),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A very long note, built piece by piece as it scrolls into view.
+  Widget _piecedPreview(FrontMatter front, String rendered, String source) {
+    final pieces = splitMarkdownForPreview(rendered);
+    final card = front.properties.isNotEmpty ? 1 : 0;
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: pieces.length + card,
+      itemBuilder: (context, i) => i < card
+          ? _PropertiesCard(properties: front.properties)
+          : PreviewPiece(child: _markdown(pieces[i - card], source)),
+    );
+  }
+
+  /// Tables drawn quietly: hairline rules between rows instead of a black
+  /// grid, a faint wash on every other row, headings left-aligned like their
+  /// cells.
+  static MarkdownStyleSheet _previewStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.onSurface;
+    final rule = BorderSide(color: ink.withValues(alpha: 0.12), width: 0.8);
+    return MarkdownStyleSheet.fromTheme(theme).copyWith(
+      // Cells sit at the top of their row. Centred, a one-line cell lies
+      // below the top of a taller neighbour, and a selection started at
+      // that neighbour's first line jumped back to the row's first cell.
+      tableVerticalAlignment: TableCellVerticalAlignment.top,
+      tableBorder: TableBorder(top: rule, bottom: rule, horizontalInside: rule),
+      tableHeadAlign: TextAlign.left,
+      tableHead: theme.textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: ink.withValues(alpha: 0.75),
+      ),
+      tableCellsPadding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 6,
+      ),
+      tableCellsDecoration: BoxDecoration(color: ink.withValues(alpha: 0.03)),
+    );
+  }
+
+  /// The note's Markdown, with each table in a block of its own that can be
+  /// copied whole (see [TableBlock]).
+  Widget _markdown(String rendered, String source) {
+    final parts = splitOutTables(rendered);
+    if (parts.length == 1 && !parts.single.isTable) {
+      return _markdownBody(rendered, source);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final part in parts)
+          if (part.isTable)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: TableBlock(
+                markdown: part.text,
+                child: _markdownBody(part.text, source),
+              ),
+            )
+          else if (part.text.trim().isNotEmpty)
+            _markdownBody(part.text, source),
+      ],
+    );
+  }
+
+  Widget _markdownBody(String rendered, String source) {
+    return MarkdownBody(
+      data: rendered,
+      styleSheet: _previewStyle(context),
       extensionSet: md.ExtensionSet.gitHubFlavored,
       onTapLink: (text, href, title) {
         if (href == null || !href.startsWith('checkbox:')) return;

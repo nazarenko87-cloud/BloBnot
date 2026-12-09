@@ -382,3 +382,35 @@ class _AttachmentsPanel extends StatelessWidget {
     onDeleted(name);
   }
 }
+
+/// What a secret note shows until its text is asked for.
+class _SecretCover extends StatelessWidget {
+  const _SecretCover({required this.onShow});
+
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.6);
+    return Center(
+      key: const Key('secret-cover'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_outline, size: 32, color: muted),
+          const SizedBox(height: 8),
+          Text('This note is secret', style: TextStyle(color: muted)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('secret-show'),
+            icon: const Icon(Icons.visibility_outlined, size: 18),
+            label: const Text('Show'),
+            onPressed: onShow,
+          ),
+        ],
+      ),
+    );
+  }
+}

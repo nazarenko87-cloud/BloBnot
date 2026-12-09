@@ -14,7 +14,10 @@ import path from 'node:path';
 const RESERVED_DIRS = new Set(['_archive', '_templates', '_hot', 'attachments', '.history']);
 
 const LINK_RE = /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|[^\]]+)?\]\]/g;
-const TAG_RE = /(?:^|\s)#([\wЀ-ӿ-]+)/g;
+/** One pass: code spans and fences match too, only to be stepped over. */
+const TAG_RE = /```[\s\S]*?(?:```|$)|`[^`\n]*`|(?:^|\s)#([\wЀ-ӿ-]+)/g;
+/** `#fff`, `#00ff00`, `#00ff00cc`: colour codes, not tags — as in the app. */
+const HEX_COLOR_RE = /^(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const CHECKBOX_RE = /^\s*[-*] \[( |x|X)\]/gm;
 const REMIND_RE = /\{\{remind:([^}]+)\}\}/g;
 
@@ -64,7 +67,28 @@ async function readJson(file, fallback) {
 }
 
 async function writeJson(file, data) {
-  await fs.writeFile(file, JSON.stringify(data), 'utf8');
+  await writeFileAtomic(file, JSON.stringify(data));
+}
+
+/**
+ * Write through a temp file and a rename, as the app does: a sync client or
+ * the app itself never sees half a file. Falls back to writing in place when
+ * the rename is refused (a file held open elsewhere on Windows).
+ */
+export async function writeFileAtomic(file, content) {
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.tmp`);
+  await fs.writeFile(tmp, content, 'utf8');
+  try {
+    await fs.rename(tmp, file);
+    return;
+  } catch {
+    // Refused: write in place below.
+  }
+  try {
+    await fs.writeFile(file, content, 'utf8');
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
 }
 
 export class Vault {
@@ -125,8 +149,13 @@ export class Vault {
       }
     };
     await walk(this.root);
-    const loaded = await Promise.all(notes.map((f) => this.readNoteAt(f)));
-    return loaded.sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
+    const [loaded, secret] = await Promise.all([
+      Promise.all(notes.map((f) => this.readNoteAt(f))),
+      this.readSecret(),
+    ]);
+    return loaded
+      .map((note) => (secret.has(note.title) ? hideSecret(note) : note))
+      .sort((a, b) => a.title.toLowerCase().localeCompare(b.title.toLowerCase()));
   }
 
   async readNoteAt(fullPath) {
@@ -175,12 +204,18 @@ export class Vault {
       }
     }
     const full = path.join(dir, `${finalTitle}.md`);
-    await fs.writeFile(full, body, 'utf8');
+    if (overwrite && (await this.readSecret()).has(finalTitle)) {
+      throw new VaultError(`"${finalTitle}" is a secret note; it cannot be changed from here.`);
+    }
+    await writeFileAtomic(full, body);
     return this.readNoteAt(full);
   }
 
   /** Soft delete: move the note into `_archive/`, de-duplicating the name. */
   async archiveNote(note) {
+    if (note.secret) {
+      throw new VaultError(`"${note.title}" is a secret note; it cannot be changed from here.`);
+    }
     const archiveDir = path.join(this.root, '_archive');
     await fs.mkdir(archiveDir, { recursive: true });
     let dest = path.join(archiveDir, `${note.title}.md`);
@@ -215,6 +250,15 @@ export class Vault {
     await writeJson(path.join(this.root, 'calendar_events.json'), events);
   }
 
+  /**
+   * `{vault}/secret.json`: titles of notes marked secret in the app. Their
+   * text is never returned or searched, and they cannot be changed here.
+   */
+  async readSecret() {
+    const raw = await readJson(path.join(this.root, 'secret.json'), []);
+    return new Set(Array.isArray(raw) ? raw.filter((t) => typeof t === 'string') : []);
+  }
+
   /** `{vault}/pinned.json`: a sorted JSON array of note titles. */
   async readPinned() {
     const raw = await readJson(path.join(this.root, 'pinned.json'), []);
@@ -227,7 +271,10 @@ export class Vault {
 
   // --- hot tasks: `_hot/tasks.md`, the same checklist the app reads ---
 
-  /** `[{text, done}]`, `done` a `YYYY-MM-DD HH:MM` stamp or null. */
+  /**
+   * `[{text, done, added}]`: `done` and `added` are `YYYY-MM-DD HH:MM` stamps
+   * or null (`+ added ✓ done` at the end of the line, as the app writes it).
+   */
   async readHotTasks() {
     let source = '';
     try {
@@ -246,8 +293,11 @@ export class Vault {
         if (s) text = text.slice(0, s.index);
         done = s ? s[1].replace('T', ' ') : hotStamp(new Date());
       }
+      const a = HOT_ADDED.exec(text);
+      if (a) text = text.slice(0, a.index);
+      const added = a ? a[1].replace('T', ' ') : null;
       text = cleanHotText(text);
-      if (text) tasks.push({ text, done });
+      if (text) tasks.push({ text, done, added });
     }
     return tasks;
   }
@@ -259,19 +309,20 @@ export class Vault {
     const lines = [
       '# Hot tasks',
       '',
-      ...open.map((t) => `- [ ] ${t.text}`),
-      ...done.map((t) => `- [x] ${t.text} ✓ ${t.done}`),
+      ...open.map((t) => `- [ ] ${t.text}${t.added ? ` + ${t.added}` : ''}`),
+      ...done.map((t) => `- [x] ${t.text}${t.added ? ` + ${t.added}` : ''} ✓ ${t.done}`),
       '',
     ];
     const file = path.join(this.root, ...HOT_TASKS);
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, lines.join('\n'), 'utf8');
+    await writeFileAtomic(file, lines.join('\n'));
   }
 }
 
 const HOT_TASKS = ['_hot', 'tasks.md'];
 const HOT_LINE = /^\s*[-*] \[( |x|X)\]\s?(.*)$/;
 const HOT_STAMP = /\s*✓\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)\s*$/;
+const HOT_ADDED = /\s*\+\s*(\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?)\s*$/;
 
 export function cleanHotText(text) {
   return String(text).replace(/\s+/g, ' ').trim();
@@ -363,9 +414,16 @@ export function setField(body, key, value) {
 }
 
 /** Values the app derives from note text on the fly rather than storing. */
+/** A secret note as the server hands it out: its name and place, no text. */
+function hideSecret(note) {
+  return { ...note, body: '', ...derive(''), secret: true };
+}
+
 function derive(body) {
   const links = [...body.matchAll(LINK_RE)].map((m) => m[1].trim()).filter(Boolean);
-  const tags = [...body.matchAll(TAG_RE)].map((m) => m[1].toLowerCase());
+  const tags = [...body.matchAll(TAG_RE)]
+    .map((m) => m[1]?.toLowerCase())
+    .filter((t) => t && !HEX_COLOR_RE.test(t));
   const boxes = [...body.matchAll(CHECKBOX_RE)];
   const lineReminders = [...body.matchAll(REMIND_RE)]
     .map((m) => m[1].trim())

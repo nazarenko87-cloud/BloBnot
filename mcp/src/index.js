@@ -22,7 +22,7 @@ import {
  * (Ctrl+R), which is how edits made here show up in an already-open window.
  */
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 
 const server = new McpServer({ name: 'blobnot', version: VERSION });
 
@@ -77,6 +77,7 @@ const summary = (note) => ({
   tags: note.tags,
   checklist: note.checklist,
   fields: note.fields,
+  ...(note.secret ? { secret: true } : {}),
 });
 
 server.registerTool(
@@ -107,6 +108,9 @@ server.registerTool(
   tool(async ({ title }, vault) => {
     const note = await vault.findNote(title);
     if (!note) return failure(`No note titled "${title}".`);
+    if (note.secret) {
+      return failure(`"${note.title}" is a secret note; its text is not shared.`);
+    }
     return json(note);
   }),
 );
@@ -406,7 +410,10 @@ server.registerTool(
     const task = cleanHotText(raw);
     if (!task) return failure('Task text cannot be empty.');
     const tasks = await vault.readHotTasks();
-    await vault.writeHotTasks([{ text: task, done: null }, ...tasks]);
+    await vault.writeHotTasks([
+      { text: task, done: null, added: hotStamp(new Date()) },
+      ...tasks,
+    ]);
     return text(`Added hot task "${task}".`);
   }),
 );

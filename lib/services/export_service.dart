@@ -7,7 +7,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../models/note.dart';
+import '../utils/properties.dart';
 import 'app_paths.dart';
+import 'pdf_markdown.dart';
 
 /// Exports notes to the downloads folder as .html or .pdf. Returns the
 /// written path.
@@ -60,7 +62,9 @@ $body
     return path;
   }
 
-  /// Markdown → plain-text PDF with embedded NotoSans (Cyrillic-safe).
+  /// Markdown → PDF that keeps the note's formatting (see [PdfMarkdown]),
+  /// with embedded NotoSans (Cyrillic-safe). The fields block at the top is
+  /// shown as "name: value" lines under the title.
   static Future<String> toPdf(Note note) async {
     final regular = pw.Font.ttf(
       await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'),
@@ -68,45 +72,76 @@ $body
     final bold = pw.Font.ttf(
       await rootBundle.load('assets/fonts/NotoSans-Bold.ttf'),
     );
+    final bytes = await buildPdf(note, regular: regular, bold: bold);
+    final path = await _uniquePath(note.title, 'pdf');
+    await File(path).writeAsBytes(bytes);
+    return path;
+  }
 
+  /// The PDF itself, fonts given — split from [toPdf] so tests need no
+  /// asset bundle and no downloads folder.
+  static Future<List<int>> buildPdf(
+    Note note, {
+    required pw.Font regular,
+    required pw.Font bold,
+  }) async {
+    final front = parseFrontMatter(note.body);
+    var body = _resolveWikiLinks(stripFrontMatter(note.body));
+    // The title heading the note starts with is already the PDF's title.
+    body = body.replaceFirst(
+      RegExp(r'^\s*#\s+' + RegExp.escape(note.title) + r'[ \t]*(\r?\n|$)'),
+      '',
+    );
+    final blocks = PdfMarkdown(
+      accent: const PdfColor.fromInt(0xFF0B5560),
+    ).convert(body);
     final doc = pw.Document();
-    final lines = _plainText(note.body).split('\n');
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        theme: pw.ThemeData.withFont(base: regular, bold: bold),
+        margin: const pw.EdgeInsets.fromLTRB(48, 44, 48, 44),
+        // No italic face with Cyrillic ships with the app: italic text uses the
+        // upright faces, readable, where the built-in fallback (Helvetica)
+        // has no Cyrillic at all.
+        theme: pw.ThemeData.withFont(
+          base: regular,
+          bold: bold,
+          italic: regular,
+          boldItalic: bold,
+        ),
+        footer: (context) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            '${context.pageNumber} / ${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
+          ),
+        ),
         build: (context) => [
           pw.Text(
             note.title,
-            style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+            style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
           ),
+          if (front.properties.isNotEmpty) ...[
+            pw.SizedBox(height: 4),
+            for (final e in front.properties.entries)
+              pw.Text(
+                '${e.key}: ${e.value}',
+                style: const pw.TextStyle(
+                  fontSize: 9.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+          ],
           pw.SizedBox(height: 12),
-          for (final line in lines)
-            line.trim().isEmpty
-                ? pw.SizedBox(height: 8)
-                : pw.Text(line, style: const pw.TextStyle(fontSize: 11)),
+          ...blocks,
         ],
       ),
     );
-
-    final path = await _uniquePath(note.title, 'pdf');
-    await File(path).writeAsBytes(await doc.save());
-    return path;
+    return doc.save();
   }
 
   static String _resolveWikiLinks(String body) => body.replaceAllMapped(
     RegExp(r'\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]'),
     (m) => '**${(m.group(2) ?? m.group(1))!.trim()}**',
   );
-
-  /// Strip markdown markers for the plain-text PDF (v1.3 behaviour).
-  static String _plainText(String body) => _resolveWikiLinks(body)
-      .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '') // images/stickers
-      .replaceAllMapped(
-        RegExp(r'\[([^\]]*)\]\([^)]*\)'),
-        (m) => m.group(1) ?? '',
-      )
-      .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
-      .replaceAllMapped(RegExp(r'\*{1,2}([^*]+)\*{1,2}'), (m) => m.group(1)!)
-      .replaceAll('`', '');
 }

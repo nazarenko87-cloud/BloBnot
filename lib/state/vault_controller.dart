@@ -41,6 +41,7 @@ class VaultController extends ChangeNotifier {
   SettingsStore? _settingsStore;
   ReminderStore? _reminderStore;
   PinnedStore? _pinnedStore;
+  PinnedStore? _secretStore;
 
   List<Note> _notes = [];
   Note? _current;
@@ -49,6 +50,7 @@ class VaultController extends ChangeNotifier {
   bool _locked = false;
   Map<String, DateTime> _reminders = {};
   Set<String> _pinned = {};
+  Set<String> _secret = {};
   List<String> _projects = [];
   Map<String, int> _projectColors = {};
   ProjectColorsStore? _projectColorsStore;
@@ -107,7 +109,9 @@ class VaultController extends ChangeNotifier {
 
   void _noteSkipWarning() {
     final storage = _storage;
-    final skipped = storage is VaultStorage ? storage.skipped : const <String>[];
+    final skipped = storage is VaultStorage
+        ? storage.skipped
+        : const <String>[];
     _loadWarning = skipped.isEmpty
         ? null
         : 'Could not read ${skipped.length} '
@@ -115,6 +119,7 @@ class VaultController extends ChangeNotifier {
               '${skipped.take(5).join(', ')}'
               '${skipped.length > 5 ? '…' : ''}';
   }
+
   Note? get current => _current;
   VaultSettings get settings => _settings;
   bool get loading => _loading;
@@ -141,6 +146,9 @@ class VaultController extends ChangeNotifier {
 
   DateTime? reminderFor(String title) => _reminders[title];
   bool isPinned(String title) => _pinned.contains(title);
+
+  /// A secret note keeps its text hidden until asked for (see [toggleSecret]).
+  bool isSecret(String title) => _secret.contains(title);
 
   /// All note-level reminders, keyed by note title (for calendar display).
   Map<String, DateTime> get reminders => Map.unmodifiable(_reminders);
@@ -338,6 +346,7 @@ class VaultController extends ChangeNotifier {
       _settingsStore = SettingsStore(meta);
       _reminderStore = ReminderStore(meta);
       _pinnedStore = PinnedStore(meta);
+      _secretStore = PinnedStore.secret(meta);
       _projectColorsStore = ProjectColorsStore(meta);
       _recentStore = RecentStore(meta);
       _openPaths.clear();
@@ -361,6 +370,7 @@ class VaultController extends ChangeNotifier {
         _recentStore!.load(),
         _storage!.listProjects(),
         _storage!.loadNotes(),
+        _secretStore!.load(),
       ]);
       _settings = loads[0] as VaultSettings;
       _reminders = loads[1] as Map<String, DateTime>;
@@ -373,6 +383,7 @@ class VaultController extends ChangeNotifier {
       _recent = loads[8] as List<String>;
       _projects = loads[9] as List<String>;
       _notes = loads[10] as List<Note>;
+      _secret = loads[11] as Set<String>;
       _noteSkipWarning();
       _hot = [];
       _hotBaseline = {};
@@ -721,6 +732,7 @@ class VaultController extends ChangeNotifier {
     _openPaths.remove(note.path);
     _recent.remove(note.title);
     if (_pinned.remove(note.title)) await _pinnedStore?.save(_pinned);
+    if (_secret.remove(note.title)) await _secretStore?.save(_secret);
     if (_reminders.remove(note.title) != null) {
       await _reminderStore?.save(_reminders);
     }
@@ -773,6 +785,7 @@ class VaultController extends ChangeNotifier {
     } finally {
       // Whatever happened above, the titles in these files did change.
       _background(_pinnedStore?.save(_pinned));
+      _background(_secretStore?.save(_secret));
       _background(_reminderStore?.save(_reminders));
       _background(_glyphStore?.saveOverrides(_glyphOverrides));
       _background(_recentStore?.save(_recent));
@@ -816,6 +829,7 @@ class VaultController extends ChangeNotifier {
     final r = _recent.indexOf(old);
     if (r >= 0) _recent[r] = now;
     if (_pinned.remove(old)) _pinned.add(now);
+    if (_secret.remove(old)) _secret.add(now);
     final due = _reminders.remove(old);
     if (due != null) _reminders[now] = due;
     final glyph = _glyphOverrides.remove(old);
@@ -888,6 +902,12 @@ class VaultController extends ChangeNotifier {
     if (!_pinned.remove(title)) _pinned.add(title);
     notifyListeners();
     await _pinnedStore?.save(_pinned);
+  }
+
+  Future<void> toggleSecret(String title) async {
+    if (!_secret.remove(title)) _secret.add(title);
+    notifyListeners();
+    await _secretStore?.save(_secret);
   }
 
   /// Soft delete: move to `_archive/` and drop pin/reminder/glyph bookkeeping.

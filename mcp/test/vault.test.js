@@ -82,8 +82,8 @@ test('hot tasks: reads the app format and is not listed as a note or project', a
     '# Hot tasks\r\n\r\n- [ ] Call Oleg\r\n- [x] Send invoice ✓ 2026-09-21 14:30\r\nprose\r\n',
   );
   assert.deepEqual(await vault.readHotTasks(), [
-    { text: 'Call Oleg', done: null },
-    { text: 'Send invoice', done: '2026-09-21 14:30' },
+    { text: 'Call Oleg', done: null, added: null },
+    { text: 'Send invoice', done: '2026-09-21 14:30', added: null },
   ]);
   const notes = await vault.listNotes();
   assert.ok(!notes.some((n) => n.relPath.startsWith('_hot/')));
@@ -101,6 +101,61 @@ test('hot tasks: writes open first, then done newest first', async () => {
     saved,
     '# Hot tasks\n\n- [ ] open\n- [x] newer ✓ 2026-09-21 09:00\n- [x] older ✓ 2026-09-20 10:00\n',
   );
+});
+
+test('hot tasks: the "+ added" stamp is read apart from the text and kept', async () => {
+  const file = path.join(root, '_hot', 'tasks.md');
+  const source =
+    '# Hot tasks\n\n- [ ] Call + 2026-09-22 09:15\n' +
+    '- [x] Pay + 2026-09-21 11:00 ✓ 2026-09-21 14:30\n';
+  await fs.writeFile(file, source);
+  const tasks = await vault.readHotTasks();
+  assert.deepEqual(tasks, [
+    { text: 'Call', done: null, added: '2026-09-22 09:15' },
+    { text: 'Pay', done: '2026-09-21 14:30', added: '2026-09-21 11:00' },
+  ]);
+  await vault.writeHotTasks(tasks);
+  assert.equal(await fs.readFile(file, 'utf8'), source);
+});
+
+test('secret notes: listed by name only, never changed from here', async () => {
+  await fs.writeFile(path.join(root, 'Logins.md'), '# Logins\n\npass: hunter2 #private\n');
+  await fs.writeFile(path.join(root, 'secret.json'), '["Logins"]');
+  try {
+    const note = await vault.findNote('Logins');
+    assert.equal(note.secret, true);
+    assert.equal(note.body, '');
+    assert.deepEqual(note.tags, []);
+    await assert.rejects(
+      vault.writeNote({ title: 'Logins', body: 'x', overwrite: true }),
+      VaultError,
+    );
+    await assert.rejects(vault.archiveNote(note), VaultError);
+    assert.match(await fs.readFile(path.join(root, 'Logins.md'), 'utf8'), /hunter2/);
+  } finally {
+    await fs.rm(path.join(root, 'secret.json'));
+    await fs.rm(path.join(root, 'Logins.md'));
+  }
+});
+
+test('tags: colour codes and code are not tags', async () => {
+  const saved = await vault.writeNote({
+    title: 'Colours',
+    body: 'brand #00ff00 and #FCD116, bg #fff #real\n`#inline`\n```\n#fenced\n```\n',
+  });
+  assert.deepEqual(saved.tags, ['real']);
+  await fs.rm(path.join(root, 'Colours.md'));
+});
+
+test('writes leave no temporary files behind', async () => {
+  await vault.writeNote({ title: 'Atomic', body: 'one' });
+  await vault.writeNote({ title: 'Atomic', body: 'two', overwrite: true });
+  await vault.writeReminders({ Atomic: '2026-09-20T15:00:00.000' });
+  const left = (await fs.readdir(root)).filter((f) => f.endsWith('.tmp'));
+  assert.deepEqual(left, []);
+  assert.equal(await fs.readFile(path.join(root, 'Atomic.md'), 'utf8'), 'two');
+  await fs.rm(path.join(root, 'Atomic.md'));
+  await vault.writeReminders({});
 });
 
 test('fields: parsed like the app, and written without touching other lines', () => {

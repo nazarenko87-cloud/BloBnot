@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/note.dart';
@@ -37,6 +38,12 @@ class _GraphViewState extends State<GraphView>
   String _signature = '';
   int? _dragging;
 
+  /// Narrowest graph that shows the search field beside its label.
+  static const _searchMinWidth = 320.0;
+
+  /// Text typed into "Find in graph"; empty shows every node alike.
+  final _search = TextEditingController();
+
   /// Below this total kinetic energy the layout is considered settled and the
   /// ticker is stopped, so an idle graph costs zero frames.
   static const _sleepEnergy = 0.05;
@@ -48,6 +55,7 @@ class _GraphViewState extends State<GraphView>
   @override
   void dispose() {
     _ticker.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -145,6 +153,27 @@ class _GraphViewState extends State<GraphView>
 
   Offset _paintCenter = const Offset(150, 200);
 
+  /// Nodes whose title contains the search text, or null with no search.
+  Set<int>? get _matches {
+    final q = _search.text.trim().toLowerCase();
+    if (q.isEmpty) return null;
+    return {
+      for (var i = 0; i < _nodes.length; i++)
+        if (_nodes[i].title.toLowerCase().contains(q)) i,
+    };
+  }
+
+  void _openNode(VaultController controller, int index) {
+    final path = _nodes[index].pathByTitle;
+    if (path == null) return;
+    for (final n in controller.notes) {
+      if (n.path == path) {
+        controller.select(n);
+        return;
+      }
+    }
+  }
+
   int? _hitTest(Offset local) {
     for (var i = _nodes.length - 1; i >= 0; i--) {
       if ((_nodes[i].pos - local).distance <= 16) return i;
@@ -164,6 +193,7 @@ class _GraphViewState extends State<GraphView>
     }
     final accent = Theme.of(context).colorScheme.primary;
     final currentTitle = controller.current?.title;
+    final matches = _matches;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -178,12 +208,70 @@ class _GraphViewState extends State<GraphView>
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
               child: Row(
                 children: [
-                  Expanded(
-                    child: Text(
+                  // A narrow graph keeps the label alone; the search field
+                  // shows once there is room for it beside the label.
+                  if (constraints.maxWidth < _searchMinWidth)
+                    Expanded(
+                      child: Text(
+                        'Graph  ${_nodes.length} · ${_edges.length}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    )
+                  else ...[
+                    Text(
                       'Graph  ${_nodes.length} · ${_edges.length}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 32,
+                        child: CallbackShortcuts(
+                          bindings: {
+                            const SingleActivator(
+                              LogicalKeyboardKey.escape,
+                            ): () =>
+                                setState(_search.clear),
+                          },
+                          child: TextField(
+                            key: const Key('graph-search'),
+                            controller: _search,
+                            onChanged: (_) => setState(() {}),
+                            // Keeps the focus after Enter, so the search can go
+                            // on or be cleared with Esc.
+                            onEditingComplete: () {},
+                            // Enter opens the first note found.
+                            onSubmitted: (_) {
+                              final found = _matches;
+                              if (found != null && found.isNotEmpty) {
+                                _openNode(controller, found.first);
+                              }
+                            },
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: 'Find in graph',
+                              prefixIcon: const Icon(Icons.search, size: 16),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 30,
+                              ),
+                              suffixText: matches == null
+                                  ? null
+                                  : '${matches.length} found',
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                vertical: 6,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (widget.onHide != null)
                     IconButton(
                       tooltip: 'Hide graph',
@@ -224,15 +312,7 @@ class _GraphViewState extends State<GraphView>
                 },
                 onTapUp: (d) {
                   final hit = _hitTest(d.localPosition);
-                  if (hit == null) return;
-                  final path = _nodes[hit].pathByTitle;
-                  if (path == null) return;
-                  for (final n in controller.notes) {
-                    if (n.path == path) {
-                      controller.select(n);
-                      break;
-                    }
-                  }
+                  if (hit != null) _openNode(controller, hit);
                 },
                 child: CustomPaint(
                   painter: _GraphPainter(
@@ -241,6 +321,7 @@ class _GraphViewState extends State<GraphView>
                     accent: accent,
                     surface: Theme.of(context).scaffoldBackgroundColor,
                     currentTitle: currentTitle,
+                    matches: matches,
                     labelColor:
                         Theme.of(context).textTheme.bodySmall?.color ??
                         Colors.grey,
@@ -266,6 +347,7 @@ class _GraphPainter extends CustomPainter {
     required this.accent,
     required this.surface,
     required this.currentTitle,
+    required this.matches,
     required this.labelColor,
   });
 
@@ -274,6 +356,10 @@ class _GraphPainter extends CustomPainter {
   final Color accent;
   final Color surface;
   final String? currentTitle;
+
+  /// Search hits: drawn bold in the accent, every other node faded. Null
+  /// when nothing is searched.
+  final Set<int>? matches;
   final Color labelColor;
 
   @override
@@ -290,10 +376,14 @@ class _GraphPainter extends CustomPainter {
       canvas.drawLine(nodes[from].pos, nodes[to].pos, edgeGlow);
       canvas.drawLine(nodes[from].pos, nodes[to].pos, edgePaint);
     }
-    for (final node in nodes) {
+    for (final (i, node) in nodes.indexed) {
       final isCurrent = node.title == currentTitle;
-      final ring = isCurrent ? accent : _kNodeRing;
-      final r = isCurrent ? 15.0 : 12.0;
+      final hit = matches?.contains(i) ?? false;
+      final faded = matches != null && !hit;
+      final ring = (isCurrent || hit ? accent : _kNodeRing).withValues(
+        alpha: faded ? 0.25 : 1,
+      );
+      final r = isCurrent || hit ? 15.0 : 12.0;
 
       // Outlined ring node with the letter/glyph inside (original style).
       final glow = Paint()
@@ -331,7 +421,11 @@ class _GraphPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: node.title,
-          style: TextStyle(fontSize: 11, color: labelColor),
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: hit ? FontWeight.w700 : null,
+            color: labelColor.withValues(alpha: faded ? 0.3 : 1),
+          ),
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
