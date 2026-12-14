@@ -38,7 +38,7 @@ class VaultSettings {
 
   const VaultSettings({
     this.themeMode = 'system',
-    this.themeStyle = 'petrol',
+    this.themeStyle = 'liteblue',
     this.accentIndex = 0,
     this.glyphStyle = 'ring',
     this.editorScale = 1.0,
@@ -62,7 +62,7 @@ class VaultSettings {
 
   factory VaultSettings.fromJson(Map<String, dynamic> j) {
     var mode = (j['themeMode'] as String?) ?? 'system';
-    var style = (j['themeStyle'] as String?) ?? 'petrol';
+    var style = (j['themeStyle'] as String?) ?? 'liteblue';
     // Back-compat: earlier builds stored a single preset id in themeMode.
     switch (mode) {
       case 'petrol' || 'neon':

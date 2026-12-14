@@ -13,6 +13,8 @@ class FoldersPane extends StatefulWidget {
     required this.onDashboard,
     required this.onTable,
     required this.onNewInProject,
+    required this.onNewNote,
+    required this.onArchive,
     required this.footer,
   });
 
@@ -25,6 +27,8 @@ class FoldersPane extends StatefulWidget {
   final VoidCallback onDashboard;
   final VoidCallback onTable;
   final void Function(String project) onNewInProject;
+  final VoidCallback onNewNote;
+  final VoidCallback onArchive;
   final Widget footer;
 
   @override
@@ -80,6 +84,37 @@ class _FoldersPaneState extends State<FoldersPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.asset('assets/logo.png', width: 24, height: 24),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'BloBnot',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: FilledButton.icon(
+            key: const Key('pane-new-note'),
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('New note'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(36),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: widget.onNewNote,
+          ),
+        ),
         Expanded(
           child: ListView(
             key: const Key('folders-pane'),
@@ -127,6 +162,12 @@ class _FoldersPaneState extends State<FoldersPane> {
                 tooltip: 'Table — notes by their fields',
                 active: widget.view == 'table',
                 onTap: widget.onTable,
+              ),
+              _PaneRow(
+                icon: const Icon(Icons.archive_outlined, size: 19),
+                label: 'Archive',
+                active: false,
+                onTap: widget.onArchive,
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 6, 2),
@@ -399,10 +440,16 @@ class _PaneRowState extends State<_PaneRow> {
     final muted = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.62);
+    // The redesigned styles name the wash behind the active item.
+    final wash =
+        (color == null
+            ? Theme.of(context).extension<ShellStyle>()?.activeColor
+            : null) ??
+        tint.withValues(alpha: 0.14);
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
-        color: active ? tint.withValues(alpha: 0.14) : Colors.transparent,
+        color: active ? wash : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -437,12 +484,22 @@ class _PaneRowState extends State<_PaneRow> {
                     child: menu,
                   ),
                 if (count != null && !showMenu)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
+                  Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
                     child: Text(
                       '$count',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         color: muted,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),

@@ -414,3 +414,63 @@ class _SecretCover extends StatelessWidget {
     );
   }
 }
+
+/// Under the text: words, when the note last changed, its tags. A narrow
+/// card keeps the word count and the button.
+class _NoteFooter extends StatelessWidget {
+  const _NoteFooter({required this.note, required this.onAddTag});
+
+  final Note note;
+  final VoidCallback onAddTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted =
+        theme.extension<ShellStyle>()?.muted ??
+        theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final style = TextStyle(fontSize: 12, color: muted);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 520;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  wide
+                      ? '${note.wordCount} words  ·  Last change: '
+                            '${noteStampLabel(note.modified, DateTime.now())}'
+                      : '${note.wordCount} words',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+              if (wide)
+                for (final t in note.tags.take(4))
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(
+                      '#$t',
+                      style: style.copyWith(color: theme.colorScheme.primary),
+                    ),
+                  ),
+              if (box.maxWidth >= 260)
+                TextButton(
+                  key: const Key('footer-add-tag'),
+                  style: TextButton.styleFrom(
+                    textStyle: const TextStyle(fontSize: 12),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: onAddTag,
+                  child: const Text('+ Add tag'),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

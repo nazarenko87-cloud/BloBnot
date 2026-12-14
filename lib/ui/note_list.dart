@@ -5,7 +5,7 @@ import '../models/note.dart';
 import '../state/vault_controller.dart';
 import '../utils/properties.dart' show stripFrontMatter;
 import 'hot_tasks_view.dart' show HotBadge;
-import 'theme.dart' show kHotColor;
+import 'theme.dart' show ShellStyle, kHotColor;
 import 'inline_editor.dart';
 import 'note_dialogs.dart';
 import 'pulse.dart';
@@ -944,7 +944,8 @@ class _NoteTileState extends State<_NoteTile> {
         onExit: (_) => setState(() => _hover = false),
         child: Material(
           color: w.selected
-              ? accent.withValues(alpha: 0.12)
+              ? Theme.of(context).extension<ShellStyle>()?.activeColor ??
+                    accent.withValues(alpha: 0.12)
               : Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
@@ -990,20 +991,30 @@ class _NoteTileState extends State<_NoteTile> {
                                 title,
                                 if (second.isNotEmpty || empty) ...[
                                   const SizedBox(height: 2),
-                                  Text(
-                                    empty ? 'No text yet' : second,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      height: 1.3,
-                                      fontStyle: empty
-                                          ? FontStyle.italic
-                                          : null,
-                                      color: scheme.onSurface.withValues(
-                                        alpha: empty ? 0.45 : 0.7,
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          empty ? 'No text yet' : second,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            height: 1.3,
+                                            fontStyle: empty
+                                                ? FontStyle.italic
+                                                : null,
+                                            color: scheme.onSurface.withValues(
+                                              alpha: empty ? 0.45 : 0.7,
+                                            ),
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                      // Up to two tags of the note.
+                                      if (!w.secret)
+                                        for (final t in w.note.tags.take(2))
+                                          _TagChip(t),
+                                    ],
                                   ),
                                 ],
                               ],
@@ -1061,6 +1072,33 @@ class _NoteTileState extends State<_NoteTile> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A tag named small at the end of a note's row.
+class _TagChip extends StatelessWidget {
+  const _TagChip(this.tag);
+
+  final String tag;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Container(
+      margin: const EdgeInsets.only(left: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      constraints: const BoxConstraints(maxWidth: 80),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        '#$tag',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 11, height: 1.4, color: accent),
       ),
     );
   }

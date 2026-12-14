@@ -28,6 +28,16 @@ class ThemeStyle {
     this.lightBorder,
     this.darkBorder,
     this.tintContainers = false,
+    this.lightInk,
+    this.lightMuted,
+    this.lightPane,
+    this.lightList,
+    this.lightActive,
+    this.darkInk,
+    this.darkMuted,
+    this.darkPane,
+    this.darkList,
+    this.darkActive,
   });
 
   final String id;
@@ -57,9 +67,40 @@ class ThemeStyle {
   /// Selected buttons and chips in a see-through wash of the accent instead
   /// of Material's own lilac container colours.
   final bool tintContainers;
+
+  /// The redesigned styles name their text colours, the colours of the
+  /// folders column and the notes list, and the wash behind the active item.
+  /// Null leaves Material's own.
+  final Color? lightInk, lightMuted, lightPane, lightList, lightActive;
+  final Color? darkInk, darkMuted, darkPane, darkList, darkActive;
 }
 
 const List<ThemeStyle> kThemeStyles = [
+  // "Lite Blue": the main look. Secondary text and links are darkened from
+  // the first draft so they reach 4.5:1 on every background of the theme.
+  // Dark mode uses the Deep Navy colours.
+  ThemeStyle(
+    id: 'liteblue',
+    label: 'Lite Blue',
+    darkScaffold: Color(0xFF101D31),
+    darkSurface: Color(0xFF1B304D),
+    lightScaffold: Color(0xFFEDF4FC),
+    lightSurface: Color(0xFFFFFFFF),
+    fixedAccent: kLiteBlueAccent,
+    lightBorder: Color(0xFFD5E1EF),
+    darkBorder: Color(0xFF30445E),
+    tintContainers: true,
+    lightInk: Color(0xFF172B46),
+    lightMuted: Color(0xFF5B697C),
+    lightPane: Color(0xFFF4F8FD),
+    lightList: Color(0xFFF8FAFD),
+    lightActive: Color(0xFFDCEBFA),
+    darkInk: Color(0xFFE8F0FA),
+    darkMuted: Color(0xFFA6B7CB),
+    darkPane: Color(0xFF142640),
+    darkList: Color(0xFF17294A),
+    darkActive: Color(0xFF28466D),
+  ),
   ThemeStyle(
     id: 'petrol',
     label: 'Petrol',
@@ -153,6 +194,10 @@ const List<ThemeStyle> kThemeStyles = [
   ),
 ];
 
+/// The blue of the "Lite Blue" style; dark mode takes the lighter one.
+const Color kLiteBlueAccent = Color(0xFF1665CB);
+const Color kLiteBlueAccentDark = Color(0xFF4B91EE);
+
 /// The blue of the "White Blue" style.
 const Color kWhiteBlueAccent = Color(0xFF3B82F6);
 
@@ -210,7 +255,18 @@ class ShellStyle extends ThemeExtension<ShellStyle> {
     this.reducedMotion = false,
     this.serifTitles = false,
     this.compactIcons = false,
+    this.paneColor,
+    this.listColor,
+    this.activeColor,
+    this.muted,
   });
+
+  /// Folders column, notes list, active-item wash and secondary text of the
+  /// redesigned styles; null in the others.
+  final Color? paneColor;
+  final Color? listColor;
+  final Color? activeColor;
+  final Color? muted;
 
   final bool flat;
   final double radius;
@@ -242,6 +298,10 @@ class ShellStyle extends ThemeExtension<ShellStyle> {
     bool? reducedMotion,
     bool? serifTitles,
     bool? compactIcons,
+    Color? paneColor,
+    Color? listColor,
+    Color? activeColor,
+    Color? muted,
   }) => ShellStyle(
     flat: flat ?? this.flat,
     radius: radius ?? this.radius,
@@ -249,6 +309,10 @@ class ShellStyle extends ThemeExtension<ShellStyle> {
     reducedMotion: reducedMotion ?? this.reducedMotion,
     serifTitles: serifTitles ?? this.serifTitles,
     compactIcons: compactIcons ?? this.compactIcons,
+    paneColor: paneColor ?? this.paneColor,
+    listColor: listColor ?? this.listColor,
+    activeColor: activeColor ?? this.activeColor,
+    muted: muted ?? this.muted,
   );
 
   @override
@@ -285,14 +349,20 @@ ThemeData buildTheme({
   final ink = dark ? const Color(0xFFE9E9E6) : const Color(0xFF171717);
   final accent = style.flat
       ? ink
+      : dark && style.fixedAccent == kLiteBlueAccent
+      ? kLiteBlueAccentDark
       : style.fixedAccent ??
             kAccents[accentIndex.clamp(0, kAccents.length - 1)];
+  final text = dark ? style.darkInk : style.lightInk;
+  final muted = dark ? style.darkMuted : style.lightMuted;
+  final active = dark ? style.darkActive : style.lightActive;
   // Lite 2 borrows Ubuntu's window separator greys rather than Lite's rules.
   final hairline = style.compact
       ? (dark ? const Color(0xFF3A3736) : const Color(0xFFD6D2CF))
       : rule;
   final plain = style.flat || style.compact;
-  final wash = Color.alphaBlend(accent.withValues(alpha: 0.16), surface);
+  final wash =
+      active ?? Color.alphaBlend(accent.withValues(alpha: 0.16), surface);
 
   return base.copyWith(
     scaffoldBackgroundColor: scaffold,
@@ -300,11 +370,16 @@ ThemeData buildTheme({
       primary: accent,
       secondary: accent,
       surface: surface,
+      onSurface: text,
+      onSurfaceVariant: muted,
       primaryContainer: style.tintContainers ? wash : null,
       secondaryContainer: style.tintContainers ? wash : null,
       onPrimaryContainer: style.tintContainers ? accent : null,
       onSecondaryContainer: style.tintContainers ? accent : null,
     ),
+    textTheme: text == null
+        ? base.textTheme
+        : base.textTheme.apply(bodyColor: text, displayColor: text),
     appBarTheme: base.appBarTheme.copyWith(backgroundColor: scaffold),
     // Material 3 tints menus and dialogs toward its own seed colour, which
     // fights every one of these palettes; use the style's own surface.
@@ -336,6 +411,10 @@ ThemeData buildTheme({
         reducedMotion: plain,
         serifTitles: style.flat,
         compactIcons: style.compact,
+        paneColor: dark ? style.darkPane : style.lightPane,
+        listColor: dark ? style.darkList : style.lightList,
+        activeColor: active,
+        muted: muted,
       ),
     ],
   );

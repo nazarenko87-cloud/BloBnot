@@ -22,6 +22,7 @@ import '../utils/line_reminders.dart';
 import '../utils/markdown_highlight.dart';
 import '../utils/properties.dart';
 import 'focus_mode.dart';
+import 'note_list.dart' show noteStampLabel;
 import 'preview_selection.dart';
 import 'preview_tables.dart';
 import 'sticker_picker.dart';
@@ -308,6 +309,8 @@ class _EditorPaneState extends State<EditorPane> {
             if (_findVisible) _findBar(context),
             const Divider(height: 1),
             body,
+            if (!focus && MediaQuery.sizeOf(context).width >= kMobileBreakpoint)
+              _NoteFooter(note: note, onAddTag: _addTag),
             if (!focus) ...[
               _BacklinksPanel(note: note),
               _AttachmentsPanel(
@@ -597,16 +600,19 @@ class _EditorPaneState extends State<EditorPane> {
     final muted = Colors.grey.shade500;
     // One line: title, then the small facts after it. The file path used to
     // take a line of its own; it is in the copy button's tooltip now.
+    // The word count lives in the footer under the text on the desktop.
+    final folder = controller.projectOf(note);
     final meta = [
-      Flexible(
-        child: Text(
-          '${note.wordCount} words · ${note.readMinutes} min'
-          '${reminder != null ? '  ·  🔔 ${_fmt(reminder)}' : ''}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, color: muted),
+      if (isMobile)
+        Flexible(
+          child: Text(
+            '${note.wordCount} words · ${note.readMinutes} min'
+            '${reminder != null ? '  ·  🔔 ${_fmt(reminder)}' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: muted),
+          ),
         ),
-      ),
       // Save indicator (icon-only; label in the tooltip).
       if (controller.saveError case final error?)
         Tooltip(
@@ -663,6 +669,15 @@ class _EditorPaneState extends State<EditorPane> {
             Expanded(
               child: Row(
                 children: [
+                  if (!isMobile && folder.isNotEmpty && box.maxWidth >= 560)
+                    Flexible(
+                      child: Text(
+                        '$folder  ›  ',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, color: muted),
+                      ),
+                    ),
                   if (!isMobile)
                     Flexible(
                       flex: 3,
@@ -693,6 +708,23 @@ class _EditorPaneState extends State<EditorPane> {
                 ],
               ),
             ),
+            if (!isMobile && box.maxWidth >= 620)
+              IconButton(
+                key: const Key('header-pin'),
+                tooltip: controller.isPinned(note.title)
+                    ? 'Unpin'
+                    : 'Pin to top',
+                icon: Icon(
+                  controller.isPinned(note.title)
+                      ? Icons.push_pin
+                      : Icons.push_pin_outlined,
+                  size: 20,
+                  color: controller.isPinned(note.title)
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+                onPressed: () => controller.togglePin(note.title),
+              ),
             if (focus != null && (focus.active || box.maxWidth >= 560))
               IconButton(
                 key: const Key('focus-toggle'),
@@ -891,6 +923,18 @@ class _EditorPaneState extends State<EditorPane> {
         : '[📎 $name]($encoded)\n';
   }
 
+  /// Types a `#` on a new line at the end of the note, ready for a tag
+  /// name: tags stay part of the note's text.
+  void _addTag() {
+    if (_mode == ViewMode.preview) setState(() => _mode = ViewMode.edit);
+    final text = _textController.text;
+    final next = '$text${text.isEmpty || text.endsWith('\n') ? '' : '\n'}#';
+    _textController.text = next;
+    _textController.selection = TextSelection.collapsed(offset: next.length);
+    _commitText();
+    _focus.requestFocus();
+  }
+
   /// Opens a new `key: value` line in the note's fields block — creating the
   /// block at the top when there is none — and puts the caret on it.
   void _addField() {
@@ -1050,11 +1094,9 @@ class _EditorPaneState extends State<EditorPane> {
                         maxLines: null,
                         expands: false,
                         keyboardType: TextInputType.multiline,
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          height: 1.5,
-                          fontSize: 14 * scale,
-                        ),
+                        // Proportional for reading; code keeps its own
+                        // monospace (see the highlighter).
+                        style: TextStyle(height: 1.55, fontSize: 15.5 * scale),
                         decoration: const InputDecoration(
                           border: InputBorder.none,
                           isCollapsed: true,
@@ -1187,12 +1229,21 @@ class _EditorPaneState extends State<EditorPane> {
   static MarkdownStyleSheet _previewStyle(BuildContext context) {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
+    TextStyle heading(double size) =>
+        TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: ink);
     final rule = BorderSide(color: ink.withValues(alpha: 0.12), width: 0.8);
     return MarkdownStyleSheet.fromTheme(theme).copyWith(
       // Cells sit at the top of their row. Centred, a one-line cell lies
       // below the top of a taller neighbour, and a selection started at
       // that neighbour's first line jumped back to the row's first cell.
       tableVerticalAlignment: TableCellVerticalAlignment.top,
+      p: theme.textTheme.bodyMedium?.copyWith(fontSize: 15.5, height: 1.55),
+      h1: heading(26),
+      h2: heading(22),
+      h3: heading(19),
+      h1Padding: const EdgeInsets.only(top: 12, bottom: 4),
+      h2Padding: const EdgeInsets.only(top: 10, bottom: 2),
+      blockSpacing: 12,
       tableBorder: TableBorder(top: rule, bottom: rule, horizontalInside: rule),
       tableHeadAlign: TextAlign.left,
       tableHead: theme.textTheme.bodyMedium?.copyWith(

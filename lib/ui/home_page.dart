@@ -32,10 +32,18 @@ import 'theme.dart';
 /// A rounded, softly-shadowed floating panel — the building block of the
 /// card-based v2.0 shell.
 class ShellCard extends StatelessWidget {
-  const ShellCard({super.key, required this.child, this.clip = true});
+  const ShellCard({
+    super.key,
+    required this.child,
+    this.clip = true,
+    this.color,
+  });
 
   final Widget child;
   final bool clip;
+
+  /// Card colour; the theme's surface when null.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +65,7 @@ class ShellCard extends StatelessWidget {
             : Border.all(color: shell.borderColor!),
       ),
       child: Material(
-        color: Theme.of(context).colorScheme.surface,
+        color: color ?? Theme.of(context).colorScheme.surface,
         borderRadius: radius,
         clipBehavior: clip ? Clip.antiAlias : Clip.none,
         child: child,
@@ -411,8 +419,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onDashboard: () => _go(_MainView.dashboard),
       onTable: () => _go(_MainView.table),
       onNewInProject: (project) => _newNote(context, initialProject: project),
+      onNewNote: () => _newNote(context),
+      onArchive: () => showArchiveDialog(context),
       footer: _columnsTools(context),
     );
+    final paneColor = Theme.of(context).extension<ShellStyle>()?.paneColor;
     return Scaffold(
       body: Padding(
         padding: const EdgeInsets.all(kShellGap),
@@ -421,7 +432,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           children: [
             // Navigation sits on the window itself, not on a card: one frame
             // fewer, and the list and the note read as the work surface.
-            SizedBox(width: 228, child: pane),
+            SizedBox(
+              width: 228,
+              child: Material(
+                color: paneColor ?? Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: pane,
+              ),
+            ),
             const SizedBox(width: kShellGap),
             Expanded(
               child: switch (_view) {
@@ -441,6 +460,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     SizedBox(
                       width: 300,
                       child: ShellCard(
+                        color: Theme.of(
+                          context,
+                        ).extension<ShellStyle>()?.listColor,
                         child: NoteList(
                           key: const Key('notes-column-list'),
                           scope: scope,
@@ -506,11 +528,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               if (_showGraph) _view = _MainView.notes;
             }),
             on: _showGraph,
-          ),
-          tool(
-            Icons.archive_outlined,
-            'Archive',
-            () => showArchiveDialog(context),
           ),
           tool(
             Icons.settings_outlined,

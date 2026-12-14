@@ -78,7 +78,10 @@ List<TextSpan> highlightMarkdown(
           color: p.link,
           fontWeight: FontWeight.w600,
         ),
-        _ when m.group(2) != null => base.copyWith(color: p.code),
+        _ when m.group(2) != null => base.copyWith(
+          color: p.code,
+          fontFamily: 'monospace',
+        ),
         _ when m.group(3) != null => base.copyWith(color: p.tag),
         _ when m.group(4) != null => base.copyWith(fontWeight: FontWeight.w700),
         _ => base.copyWith(color: p.link),
@@ -254,6 +257,7 @@ void _liveToken(
       1,
       body.copyWith(
         color: p.code,
+        fontFamily: 'monospace',
         backgroundColor: p.code.withValues(alpha: 0.12),
       ),
     );
@@ -341,7 +345,10 @@ class HighlightingTextController extends TextEditingController {
       final palette = HighlightPalette(
         heading: scheme.onSurface,
         link: scheme.primary,
-        tag: const Color(0xFFE0C24F),
+        // Amber reads on dark; on white it needs to be deeper.
+        tag: scheme.brightness == Brightness.dark
+            ? const Color(0xFFE0C24F)
+            : const Color(0xFF8A5F00),
         code: scheme.onSurface.withValues(alpha: 0.62),
         marker: scheme.onSurface.withValues(alpha: 0.45),
       );
