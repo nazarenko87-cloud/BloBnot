@@ -40,6 +40,10 @@ class EditorPane extends StatefulWidget {
   State<EditorPane> createState() => _EditorPaneState();
 }
 
+/// Characters above which the editor's text is not handed to the system's
+/// accessibility tree (see [_EditorPaneState._editor]).
+const int _kSemanticsLimit = 50000;
+
 class _EditorPaneState extends State<EditorPane> {
   final _textController = HighlightingTextController();
   final _scroll = ScrollController();
@@ -994,31 +998,48 @@ class _EditorPaneState extends State<EditorPane> {
         padding: const EdgeInsets.only(bottom: 32),
         child: _readable(
           settings,
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (settings.lineNumbers)
-                  _LineNumbers(
-                    text: _textController,
-                    scale: scale,
-                    editable: _editable,
-                  ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Actions(
-                      // Overrides the TextField's built-in Ctrl+V — an image
-                      // on the clipboard is saved as an attachment instead of
-                      // being silently ignored/pasted as nothing.
-                      actions: <Type, Action<Intent>>{
-                        PasteTextIntent: CallbackAction<PasteTextIntent>(
-                          onInvoke: (intent) {
-                            _handlePaste(context);
-                            return null;
-                          },
-                        ),
-                      },
+          // No IntrinsicHeight here: it laid the whole text out a second
+          // time on every keystroke. The line numbers size themselves from
+          // the editor's own layout instead.
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (settings.lineNumbers)
+                _LineNumbers(
+                  text: _textController,
+                  scale: scale,
+                  editable: _editable,
+                  scroll: _scroll,
+                ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Actions(
+                    // Overrides the TextField's built-in Ctrl+V — an image
+                    // on the clipboard is saved as an attachment instead of
+                    // being silently ignored/pasted as nothing.
+                    actions: <Type, Action<Intent>>{
+                      PasteTextIntent: CallbackAction<PasteTextIntent>(
+                        onInvoke: (intent) {
+                          _handlePaste(context);
+                          return null;
+                        },
+                      ),
+                    },
+                    // A long note's text is kept from the system's
+                    // accessibility tree: Windows reads it back whole after
+                    // every change, which took seconds on a note of a few
+                    // hundred thousand characters (6.8 s at 430 000).
+                    // Decided from the field's own text, which is filled in
+                    // after this builds: a check here alone missed the note
+                    // being opened. The field itself is not rebuilt.
+                    child: ListenableBuilder(
+                      listenable: _textController,
+                      builder: (context, field) => ExcludeSemantics(
+                        excluding:
+                            _textController.text.length > _kSemanticsLimit,
+                        child: field,
+                      ),
                       child: TextField(
                         key: _fieldKey,
                         controller: _textController,
@@ -1065,8 +1086,8 @@ class _EditorPaneState extends State<EditorPane> {
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

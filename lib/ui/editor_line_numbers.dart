@@ -8,10 +8,14 @@ class _LineNumbers extends StatefulWidget {
     required this.text,
     required this.scale,
     required this.editable,
+    required this.scroll,
   });
 
   final TextEditingController text;
   final double scale;
+
+  /// The editor's scroll position: only the numbers in view are drawn.
+  final ScrollController scroll;
 
   /// The editor's laid-out text, or null before the first layout.
   final RenderEditable? Function() editable;
@@ -99,22 +103,42 @@ class _LineNumbersState extends State<_LineNumbers> {
       fontSize: 13 * widget.scale,
       color: Colors.grey.shade600,
     );
+    // As tall as the text, so the editor beside it needs no second layout
+    // pass to make the two columns the same height.
     return SizedBox(
       width: 44,
-      child: CustomPaint(painter: _LineNumberPainter(_bottoms, style)),
+      height: _bottoms.isEmpty ? 0 : _bottoms.last,
+      child: CustomPaint(
+        painter: _LineNumberPainter(_bottoms, style, widget.scroll),
+      ),
     );
   }
 }
 
 class _LineNumberPainter extends CustomPainter {
-  _LineNumberPainter(this.bottoms, this.style);
+  _LineNumberPainter(this.bottoms, this.style, this.scroll)
+    : super(repaint: scroll);
 
   final List<double> bottoms;
   final TextStyle style;
+  final ScrollController scroll;
+
+  /// Rows drawn above and below the visible part, so a fast scroll does not
+  /// show a blank gutter for a frame.
+  static const _margin = 400.0;
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (var i = 0; i < bottoms.length; i++) {
+    // A long note has thousands of lines; draw only those in view.
+    var top = double.negativeInfinity;
+    var bottom = double.infinity;
+    if (scroll.hasClients) {
+      final position = scroll.position;
+      top = position.pixels - _margin;
+      bottom = position.pixels + position.viewportDimension + _margin;
+    }
+    for (var i = _firstAtOrBelow(top); i < bottoms.length; i++) {
+      if (bottoms[i] > bottom + style.fontSize! * 3) break;
       final tp = TextPainter(
         text: TextSpan(text: '${i + 1}', style: style),
         textDirection: TextDirection.ltr,
@@ -124,6 +148,21 @@ class _LineNumberPainter extends CustomPainter {
       tp.paint(canvas, Offset(size.width - 8 - tp.width, y));
       tp.dispose();
     }
+  }
+
+  /// Index of the first line whose bottom is at or below [y].
+  int _firstAtOrBelow(double y) {
+    var lo = 0;
+    var hi = bottoms.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (bottoms[mid] < y) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
   }
 
   @override
