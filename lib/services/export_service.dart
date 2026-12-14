@@ -31,7 +31,7 @@ class ExportService {
   /// Markdown → standalone HTML file (wiki-links rendered as bold text).
   static Future<String> toHtml(Note note) async {
     final body = md.markdownToHtml(
-      _resolveWikiLinks(note.body),
+      _nameCallouts(_resolveWikiLinks(note.body)),
       extensionSet: md.ExtensionSet.gitHubFlavored,
     );
     final html =
@@ -86,7 +86,7 @@ $body
     required pw.Font bold,
   }) async {
     final front = parseFrontMatter(note.body);
-    var body = _resolveWikiLinks(stripFrontMatter(note.body));
+    var body = _nameCallouts(_resolveWikiLinks(stripFrontMatter(note.body)));
     // The title heading the note starts with is already the PDF's title.
     body = body.replaceFirst(
       RegExp(r'^\s*#\s+' + RegExp.escape(note.title) + r'[ \t]*(\r?\n|$)'),
@@ -139,6 +139,19 @@ $body
     );
     return doc.save();
   }
+
+  /// Exports show `> [!NOTE]` as a quote headed "Note", not as raw marks.
+  static String _nameCallouts(String body) => body.replaceAllMapped(
+    RegExp(
+      r'^>\s*\[!(NOTE|WARNING|IMPORTANT)\]\s*$',
+      multiLine: true,
+      caseSensitive: false,
+    ),
+    (m) {
+      final word = m[1]!.toLowerCase();
+      return '> **${word[0].toUpperCase()}${word.substring(1)}**\n>';
+    },
+  );
 
   static String _resolveWikiLinks(String body) => body.replaceAllMapped(
     RegExp(r'\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]'),

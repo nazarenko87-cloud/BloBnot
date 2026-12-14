@@ -474,3 +474,44 @@ class _NoteFooter extends StatelessWidget {
     );
   }
 }
+
+/// The save state beside the title: an icon, and words where there is room.
+class _SaveStatus extends StatelessWidget {
+  const _SaveStatus({
+    required this.error,
+    required this.dirty,
+    required this.words,
+  });
+
+  final String? error;
+  final bool dirty;
+  final bool words;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (label, tip, icon, color) = error != null
+        ? (
+            'Save failed',
+            '$error\nRetrying…',
+            Icons.error_outline,
+            scheme.error,
+          )
+        : dirty
+        ? ('Saving…', 'Saving…', Icons.sync, scheme.onSurfaceVariant)
+        : ('Saved', 'Saved', Icons.check_circle, scheme.primary);
+    return Tooltip(
+      message: tip,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          if (words) ...[
+            const SizedBox(width: 3),
+            Text(label, style: TextStyle(fontSize: 12, color: color)),
+          ],
+        ],
+      ),
+    );
+  }
+}

@@ -1205,6 +1205,7 @@ String firstLineOf(Note note) {
           RegExp(r'^(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+\.\s+|>\s*)'),
           '',
         )
+        .replaceFirst(RegExp(r'^\[!(NOTE|WARNING|IMPORTANT)\]\s*'), '')
         .replaceAllMapped(
           RegExp(r'\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]'),
           (m) => (m.group(2) ?? m.group(1))!,

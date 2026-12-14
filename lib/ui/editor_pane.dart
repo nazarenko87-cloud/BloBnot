@@ -23,6 +23,7 @@ import '../utils/markdown_highlight.dart';
 import '../utils/properties.dart';
 import 'focus_mode.dart';
 import 'note_list.dart' show noteStampLabel;
+import 'preview_blocks.dart';
 import 'preview_selection.dart';
 import 'preview_tables.dart';
 import 'sticker_picker.dart';
@@ -590,6 +591,9 @@ class _EditorPaneState extends State<EditorPane> {
   /// Below this header width the word count and status icons are dropped.
   static const double _metaMinWidth = 400;
 
+  /// Above this window width the save state is named, not only an icon.
+  static const double _statusWordsMinWidth = 1100;
+
   Widget _header(BuildContext context, VaultController controller, Note note) {
     final reminder = controller.reminderFor(note.title);
     // On mobile the note title already sits in the AppBar — showing it again
@@ -614,26 +618,11 @@ class _EditorPaneState extends State<EditorPane> {
           ),
         ),
       // Save indicator (icon-only; label in the tooltip).
-      if (controller.saveError case final error?)
-        Tooltip(
-          message: '$error\nRetrying…',
-          child: Icon(
-            Icons.error_outline,
-            size: 13,
-            color: Theme.of(context).colorScheme.error,
-          ),
-        )
-      else
-        Tooltip(
-          message: controller.isDirty ? 'Saving…' : 'Saved',
-          child: Icon(
-            controller.isDirty ? Icons.sync : Icons.check_circle,
-            size: 13,
-            color: controller.isDirty
-                ? muted
-                : Theme.of(context).colorScheme.primary,
-          ),
-        ),
+      _SaveStatus(
+        error: controller.saveError,
+        dirty: controller.isDirty,
+        words: MediaQuery.sizeOf(context).width >= _statusWordsMinWidth,
+      ),
       // Copyable file path (v1.3): click puts it on the clipboard.
       Tooltip(
         message:
@@ -1263,7 +1252,7 @@ class _EditorPaneState extends State<EditorPane> {
   Widget _markdown(String rendered, String source) {
     final parts = splitOutTables(rendered);
     if (parts.length == 1 && !parts.single.isTable) {
-      return _markdownBody(rendered, source);
+      return _blocks(rendered, source);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1277,6 +1266,30 @@ class _EditorPaneState extends State<EditorPane> {
                 child: _markdownBody(part.text, source),
               ),
             )
+          else if (part.text.trim().isNotEmpty)
+            _blocks(part.text, source),
+      ],
+    );
+  }
+
+  /// Text between the tables: code blocks get a copy button and
+  /// `> [!NOTE]` quotes are drawn as callouts.
+  Widget _blocks(String rendered, String source) {
+    final parts = splitPreviewBlocks(rendered);
+    if (parts.length == 1 && parts.single.kind == BlockKind.text) {
+      return _markdownBody(rendered, source);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final part in parts)
+          if (part.kind == BlockKind.code)
+            CodeBlock(
+              code: codeOf(part.text),
+              child: _markdownBody(part.text, source),
+            )
+          else if (part.kind != BlockKind.text)
+            Callout(kind: part.kind, child: _markdownBody(part.text, source))
           else if (part.text.trim().isNotEmpty)
             _markdownBody(part.text, source),
       ],

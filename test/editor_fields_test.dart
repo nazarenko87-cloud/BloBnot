@@ -270,6 +270,26 @@ void main() {
       await cleanUp(tester);
     });
 
+    testWidgets('callouts are drawn and code has a copy button', (
+      tester,
+    ) async {
+      await openPreview(
+        tester,
+        '> [!WARNING]\n> Careful here\n\n```\nsku A2005\n```\n',
+      );
+      expect(find.text('Warning'), findsOneWidget);
+      expect(find.textContaining('[!'), findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(inPreview('sku A2005')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('copy-code')));
+      await tester.pumpAndSettle();
+      expect(copied, 'sku A2005');
+      await cleanUp(tester);
+    });
+
     testWidgets('a selection survives the window redrawing around it', (
       tester,
     ) async {
