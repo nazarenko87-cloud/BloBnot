@@ -1,7 +1,7 @@
 name: blobnot
 description: "BloBnot — local-first Markdown notes with wiki-links and graph."
 publish_to: 'none'
-version: 2.13.0+34
+version: 2.14.0+35
 
 environment:
   sdk: ^3.12.0
