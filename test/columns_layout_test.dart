@@ -71,6 +71,10 @@ void main() {
 
   test('three columns is the default layout', () {
     expect(const VaultSettings().layout, 'columns');
+    // Every choice in Settings survives a restart.
+    for (final name in ['columns', 'classic', 'horizontal']) {
+      expect(VaultSettings.fromJson({'layout': name}).layout, name);
+    }
     expect(VaultSettings.fromJson(const {}).layout, 'columns');
     expect(
       VaultSettings.fromJson(const {'layout': 'classic'}).layout,
@@ -182,6 +186,31 @@ void main() {
     await tester.tap(find.byKey(const Key('pane-expand')));
     await tester.pump();
     expect(inFolders('All notes'), findsOneWidget);
+  });
+
+  testWidgets('the horizontal layout puts the views in a top bar', (
+    tester,
+  ) async {
+    await pumpApp(tester, const Size(1500, 900));
+    await tester.runAsync(() => controller.setTheme(layout: 'horizontal'));
+    await tester.pump();
+    final bar = find.byKey(const Key('top-bar'));
+    Finder inBar(String t) => find.descendant(of: bar, matching: find.text(t));
+    expect(bar, findsOneWidget);
+    expect(inBar('All notes'), findsOneWidget);
+    expect(inFolders('All notes'), findsNothing);
+    // Folders stay at the side, with the tag as a pill.
+    expect(inFolders('Work'), findsOneWidget);
+    expect(inFolders('# work'), findsOneWidget);
+    await tester.tap(inFolders('# work'));
+    await tester.pump();
+    expect(inNotesColumn('Staff'), findsNothing);
+    await tester.tap(inBar('Table'));
+    await tester.pump();
+    expect(find.byKey(const Key('note-table')), findsOneWidget);
+    await tester.tap(inBar('All notes'));
+    await tester.pump();
+    expect(inNotesColumn('Staff'), findsOneWidget);
   });
 
   testWidgets('choosing Classic in the settings switches the layout', (

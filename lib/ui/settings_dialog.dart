@@ -47,19 +47,25 @@ class _SettingsDialog extends StatelessWidget {
                     icon: Icon(Icons.view_sidebar_outlined, size: 16),
                     label: Text('Classic'),
                   ),
+                  ButtonSegment(
+                    value: 'horizontal',
+                    icon: Icon(Icons.web_asset, size: 16),
+                    label: Text('Horizontal'),
+                  ),
                 ],
                 selected: {s.layout},
                 showSelectedIcon: false,
                 onSelectionChanged: (v) => controller.setTheme(layout: v.first),
               ),
               const SizedBox(height: 4),
-              Text(
-                s.layout == 'columns'
-                    ? 'Folders, notes with their first line, the open note. '
-                          'Narrow windows use the classic layout.'
-                    : 'Icon rail, notes grouped by folder, tabs on top.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text(switch (s.layout) {
+                'columns' =>
+                  'Folders, notes with their first line, the open note.',
+                'horizontal' =>
+                  'Views and search in a top bar; folders and tags, notes, '
+                      'the open note.',
+                _ => 'Icon rail, notes grouped by folder, tabs on top.',
+              }, style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 14),
               const _Section('Theme'),
               SegmentedButton<String>(

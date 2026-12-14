@@ -373,6 +373,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       (c) => c.settings.layout,
     );
     if (layout == 'columns') return _columnsShell(context);
+    if (layout == 'horizontal') {
+      return _columnsShell(
+        context,
+        // A narrow window has no room for the bar: icons at the side.
+        bar: MediaQuery.sizeOf(context).width >= _columnsMinWidth,
+      );
+    }
     // Card-based v2.0 shell: floating rounded panels on the page colour.
     return Scaffold(
       body: Padding(
@@ -423,10 +430,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// Three-column layout: folders and views | the notes of the chosen
   /// folder or tag, with their first line | the open note.
-  Widget _columnsShell(BuildContext context) {
+  Widget _columnsShell(BuildContext context, {bool bar = false}) {
     final controller = context.watch<VaultController>();
     final narrow = MediaQuery.sizeOf(context).width < _columnsMinWidth;
-    final compact = narrow || _compactPane;
+    final compact = !bar && (narrow || _compactPane);
     // Opening a note by any route (quick switcher, a link, the dashboard)
     // turns a narrow window to the note.
     final path = controller.current?.path;
@@ -452,52 +459,246 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onNewInProject: (project) => _newNote(context, initialProject: project),
       onNewNote: () => _newNote(context),
       onArchive: () => showArchiveDialog(context),
-      footer: _columnsTools(context, vertical: compact),
+      viewsInBar: bar,
+      footer: bar
+          ? const SizedBox(height: 4)
+          : _columnsTools(context, vertical: compact),
     );
     final paneColor = Theme.of(context).extension<ShellStyle>()?.paneColor;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Navigation sits on the window itself, not on a card: one frame
+        // fewer, and the list and the note read as the work surface.
+        SizedBox(
+          width: compact ? 64 : 228,
+          child: Material(
+            color: paneColor ?? Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
+            child: pane,
+          ),
+        ),
+        const SizedBox(width: kShellGap),
+        Expanded(
+          child: switch (_view) {
+            _MainView.hot => HotTasksView(
+              card: (child) => ShellCard(child: child),
+            ),
+            _MainView.table => NoteTableView(
+              card: (child) => ShellCard(child: child),
+              onOpenNote: _showNotes,
+            ),
+            _MainView.dashboard => ShellCard(
+              child: DashboardView(onOpenNote: _showNotes),
+            ),
+            _MainView.notes when narrow => _narrowNotes(context, scope),
+            _MainView.notes => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(width: 300, child: _notesColumn(context, scope)),
+                const SizedBox(width: kShellGap),
+                // The notes column is the way back to a note, so the tab
+                // strip is left out here.
+                Expanded(child: _editorAndGraph(context, tabs: false)),
+              ],
+            ),
+          },
+        ),
+      ],
+    );
     return Scaffold(
       body: Padding(
         padding: const EdgeInsets.all(kShellGap),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Navigation sits on the window itself, not on a card: one frame
-            // fewer, and the list and the note read as the work surface.
-            SizedBox(
-              width: compact ? 64 : 228,
-              child: Material(
-                color: paneColor ?? Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: pane,
+        child: bar
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _topBar(context, scope),
+                  const SizedBox(height: kShellGap),
+                  Expanded(child: row),
+                ],
+              )
+            : row,
+      ),
+    );
+  }
+
+  /// The horizontal layout's bar: logo, the views, search and the tools.
+  Widget _topBar(BuildContext context, NoteScope scope) {
+    final controller = context.watch<VaultController>();
+    final theme = Theme.of(context);
+    final shell = theme.extension<ShellStyle>();
+    final labels = MediaQuery.sizeOf(context).width >= 1300;
+    final wash =
+        shell?.activeColor ?? theme.colorScheme.primary.withValues(alpha: 0.14);
+    final onNotes = _view == _MainView.notes;
+    Widget view(
+      IconData icon,
+      String label,
+      bool active,
+      VoidCallback onTap, {
+      Color? color,
+      Key? key,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Tooltip(
+        message: labels ? '' : label,
+        child: Material(
+          color: active ? wash : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(8),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: color ?? (active ? theme.colorScheme.primary : null),
+                  ),
+                  if (labels) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                        color: active ? theme.colorScheme.primary : null,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            const SizedBox(width: kShellGap),
-            Expanded(
-              child: switch (_view) {
-                _MainView.hot => HotTasksView(
-                  card: (child) => ShellCard(child: child),
-                ),
-                _MainView.table => NoteTableView(
-                  card: (child) => ShellCard(child: child),
-                  onOpenNote: _showNotes,
-                ),
-                _MainView.dashboard => ShellCard(
-                  child: DashboardView(onOpenNote: _showNotes),
-                ),
-                _MainView.notes when narrow => _narrowNotes(context, scope),
-                _MainView.notes => Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(width: 300, child: _notesColumn(context, scope)),
-                    const SizedBox(width: kShellGap),
-                    // The notes column is the way back to a note, so the tab
-                    // strip is left out here.
-                    Expanded(child: _editorAndGraph(context, tabs: false)),
-                  ],
-                ),
-              },
+          ),
+        ),
+      ),
+    );
+    void show(NoteScope s) => setState(() {
+      _scope = s;
+      _view = _MainView.notes;
+    });
+    return ShellCard(
+      key: const Key('top-bar'),
+      color: shell?.paneColor,
+      child: SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            const SizedBox(width: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset('assets/logo.png', width: 24, height: 24),
             ),
+            const SizedBox(width: 8),
+            const Text(
+              'BloBnot',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(width: 16),
+            view(
+              Icons.notes,
+              'All notes',
+              onNotes && scope == NoteScope.all,
+              () => show(NoteScope.all),
+            ),
+            view(
+              Icons.push_pin_outlined,
+              'Pinned',
+              onNotes && scope == NoteScope.pinned,
+              () => show(NoteScope.pinned),
+            ),
+            view(
+              Icons.local_fire_department,
+              'Hot tasks (${controller.hotInProgressCount})',
+              _showHot,
+              () => _go(_MainView.hot),
+              color: kHotColor,
+              key: const Key('rail-hot'),
+            ),
+            view(
+              Icons.dashboard_outlined,
+              'Dashboard',
+              _showDashboard,
+              () => _go(_MainView.dashboard),
+            ),
+            view(
+              Icons.table_chart_outlined,
+              'Table',
+              _showTable,
+              () => _go(_MainView.table),
+            ),
+            view(
+              Icons.archive_outlined,
+              'Archive',
+              false,
+              () => showArchiveDialog(context),
+            ),
+            const SizedBox(width: 12),
+            // The search field opens the quick switcher, as Ctrl+P does.
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: OutlinedButton(
+                    key: const Key('bar-search'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(36),
+                      backgroundColor: theme.colorScheme.surface,
+                      foregroundColor: shell?.muted,
+                      side: BorderSide(color: theme.dividerColor),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () => _quickSwitcher(context),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.search, size: 16),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Search notes…',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text('Ctrl+P', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: _showGraph ? 'Hide graph' : 'Show graph',
+              isSelected: _showGraph,
+              icon: const Icon(Icons.hub_outlined, size: 20),
+              onPressed: () => setState(() {
+                _showGraph = !_showGraph;
+                if (_showGraph) _view = _MainView.notes;
+              }),
+            ),
+            IconButton(
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined, size: 20),
+              onPressed: () => showSettingsDialog(context),
+            ),
+            Builder(
+              builder: (context) => IconButton(
+                tooltip: 'More',
+                icon: const Icon(Icons.more_horiz, size: 20),
+                onPressed: () => _moreMenu(context),
+              ),
+            ),
+            const SizedBox(width: 6),
           ],
         ),
       ),

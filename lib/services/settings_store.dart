@@ -32,8 +32,8 @@ class VaultSettings {
   final bool lineNumbers;
 
   /// Window layout on desktop: 'columns' (folders | notes | editor, the
-  /// default) or 'classic' (icon rail, grouped list, tabs). Independent of
-  /// the colour theme.
+  /// default), 'classic' (icon rail, grouped list, tabs) or 'horizontal'
+  /// (views in a top bar). Independent of the colour theme.
   final String layout;
 
   const VaultSettings({
@@ -87,7 +87,11 @@ class VaultSettings {
       livePreview: (j['livePreview'] as bool?) ?? true,
       readableWidth: (j['readableWidth'] as bool?) ?? true,
       lineNumbers: (j['lineNumbers'] as bool?) ?? true,
-      layout: j['layout'] == 'classic' ? 'classic' : 'columns',
+      layout: switch (j['layout']) {
+        'classic' => 'classic',
+        'horizontal' => 'horizontal',
+        _ => 'columns',
+      },
     );
   }
 

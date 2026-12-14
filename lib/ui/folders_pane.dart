@@ -18,6 +18,7 @@ class FoldersPane extends StatefulWidget {
     required this.footer,
     this.compact = false,
     this.onToggleCompact,
+    this.viewsInBar = false,
   });
 
   final NoteScope scope;
@@ -39,6 +40,10 @@ class FoldersPane extends StatefulWidget {
   /// Switches between the wide and the icon column; null when the window is
   /// too narrow for the wide one.
   final VoidCallback? onToggleCompact;
+
+  /// The horizontal layout: the views sit in the top bar, so the column
+  /// keeps the folders and shows the tags as chips.
+  final bool viewsInBar;
 
   @override
   State<FoldersPane> createState() => _FoldersPaneState();
@@ -96,32 +101,33 @@ class _FoldersPaneState extends State<FoldersPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.asset('assets/logo.png', width: 24, height: 24),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'BloBnot',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        if (!widget.viewsInBar)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.asset('assets/logo.png', width: 24, height: 24),
                 ),
-              ),
-              if (widget.onToggleCompact != null)
-                IconButton(
-                  key: const Key('pane-collapse'),
-                  tooltip: 'Collapse to icons',
-                  style: _compactButton,
-                  icon: const Icon(Icons.chevron_left, size: 18),
-                  onPressed: widget.onToggleCompact,
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'BloBnot',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
                 ),
-            ],
+                if (widget.onToggleCompact != null)
+                  IconButton(
+                    key: const Key('pane-collapse'),
+                    tooltip: 'Collapse to icons',
+                    style: _compactButton,
+                    icon: const Icon(Icons.chevron_left, size: 18),
+                    onPressed: widget.onToggleCompact,
+                  ),
+              ],
+            ),
           ),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: FilledButton.icon(
@@ -142,55 +148,57 @@ class _FoldersPaneState extends State<FoldersPane> {
             key: const Key('folders-pane'),
             padding: const EdgeInsets.symmetric(vertical: 10),
             children: [
-              _PaneRow(
-                key: const Key('rail-hot'),
-                icon: HotBadge(
-                  count: controller.hotInProgressCount,
-                  child: const Icon(
-                    Icons.local_fire_department,
-                    size: 22,
-                    color: kHotColor,
-                  ),
-                ),
-                label: 'Hot tasks',
-                active: widget.view == 'hot',
-                color: kHotColor,
-                onTap: widget.onHot,
-              ),
-              _PaneRow(
-                icon: const Icon(Icons.notes, size: 20),
-                label: 'All notes',
-                count: notes.length,
-                active: on(NoteScope.all),
-                onTap: () => widget.onScope(NoteScope.all),
-              ),
-              if (pinned > 0)
+              if (!widget.viewsInBar) ...[
                 _PaneRow(
-                  icon: const Icon(Icons.push_pin_outlined, size: 19),
-                  label: 'Pinned',
-                  count: pinned,
-                  active: on(NoteScope.pinned),
-                  onTap: () => widget.onScope(NoteScope.pinned),
+                  key: const Key('rail-hot'),
+                  icon: HotBadge(
+                    count: controller.hotInProgressCount,
+                    child: const Icon(
+                      Icons.local_fire_department,
+                      size: 22,
+                      color: kHotColor,
+                    ),
+                  ),
+                  label: 'Hot tasks',
+                  active: widget.view == 'hot',
+                  color: kHotColor,
+                  onTap: widget.onHot,
                 ),
-              _PaneRow(
-                icon: const Icon(Icons.dashboard_outlined, size: 19),
-                label: 'Dashboard',
-                active: widget.view == 'dashboard',
-                onTap: widget.onDashboard,
-              ),
-              _PaneRow(
-                icon: const Icon(Icons.table_chart_outlined, size: 19),
-                label: 'Table',
-                tooltip: 'Table — notes by their fields',
-                active: widget.view == 'table',
-                onTap: widget.onTable,
-              ),
-              _PaneRow(
-                icon: const Icon(Icons.archive_outlined, size: 19),
-                label: 'Archive',
-                active: false,
-                onTap: widget.onArchive,
-              ),
+                _PaneRow(
+                  icon: const Icon(Icons.notes, size: 20),
+                  label: 'All notes',
+                  count: notes.length,
+                  active: on(NoteScope.all),
+                  onTap: () => widget.onScope(NoteScope.all),
+                ),
+                if (pinned > 0)
+                  _PaneRow(
+                    icon: const Icon(Icons.push_pin_outlined, size: 19),
+                    label: 'Pinned',
+                    count: pinned,
+                    active: on(NoteScope.pinned),
+                    onTap: () => widget.onScope(NoteScope.pinned),
+                  ),
+                _PaneRow(
+                  icon: const Icon(Icons.dashboard_outlined, size: 19),
+                  label: 'Dashboard',
+                  active: widget.view == 'dashboard',
+                  onTap: widget.onDashboard,
+                ),
+                _PaneRow(
+                  icon: const Icon(Icons.table_chart_outlined, size: 19),
+                  label: 'Table',
+                  tooltip: 'Table — notes by their fields',
+                  active: widget.view == 'table',
+                  onTap: widget.onTable,
+                ),
+                _PaneRow(
+                  icon: const Icon(Icons.archive_outlined, size: 19),
+                  label: 'Archive',
+                  active: false,
+                  onTap: widget.onArchive,
+                ),
+              ],
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 6, 2),
                 child: Row(
@@ -233,7 +241,35 @@ class _FoldersPaneState extends State<FoldersPane> {
               ),
               // Tags come last and folded: a click on the header opens them.
               // An open tag keeps them unfolded so it stays visible.
-              if (tags.isNotEmpty) ...[
+              if (widget.viewsInBar && tags.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  child: _label(context, 'Tags'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final t in shownTags)
+                        _TagPill(
+                          label: tagSpelling[t]!,
+                          selected: on(NoteScope.tag(t)),
+                          onTap: () => widget.onScope(NoteScope.tag(t)),
+                        ),
+                      if (tags.length > _tagsShown)
+                        TextButton(
+                          onPressed: () => setState(() => _allTags = !_allTags),
+                          child: Text(
+                            _allTags ? 'Show fewer' : 'Show all ${tags.length}',
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              if (!widget.viewsInBar && tags.isNotEmpty) ...[
                 InkWell(
                   key: const Key('tags-toggle'),
                   borderRadius: BorderRadius.circular(8),
@@ -296,7 +332,7 @@ class _FoldersPaneState extends State<FoldersPane> {
             ],
           ),
         ),
-        const Divider(height: 1),
+        if (!widget.viewsInBar) const Divider(height: 1),
         widget.footer,
       ],
     );
@@ -669,5 +705,41 @@ class _PaneRowState extends State<_PaneRow> {
       ),
     );
     return tooltip == null ? row : Tooltip(message: tooltip, child: row);
+  }
+}
+
+/// A tag as a small rounded pill, filled when it is what the list shows.
+class _TagPill extends StatelessWidget {
+  const _TagPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primary : scheme.primary.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text(
+            '# $label',
+            style: TextStyle(
+              fontSize: 12,
+              color: selected ? scheme.onPrimary : scheme.primary,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
