@@ -9,6 +9,8 @@ ShellStyle shellOf(String styleId, {bool dark = false}) => buildTheme(
 ).extension<ShellStyle>()!;
 
 void main() {
+  contrastTests();
+
   test('every style has a unique id and a label', () {
     final ids = kThemeStyles.map((s) => s.id).toList();
     expect(ids.toSet().length, ids.length);
@@ -134,5 +136,66 @@ void main() {
     expect(onAccent(const Color(0xFF171717)), Colors.white);
     expect(onAccent(const Color(0xFFF5F5F5)), isNot(Colors.white));
     expect(onAccent(kUbuntuOrange), Colors.white);
+  });
+}
+void contrastTests() {
+  double ratio(Color a, Color b) {
+    final x = a.computeLuminance(), y = b.computeLuminance();
+    return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+  }
+
+  test('redesigned styles reach 4.5:1 for text and accent', () {
+    for (final style in kThemeStyles.where((s) => s.lightPane != null)) {
+      for (final dark in [false, true]) {
+        final theme = buildTheme(
+          styleId: style.id,
+          accentIndex: 0,
+          dark: dark,
+        );
+        final shell = theme.extension<ShellStyle>()!;
+        final backgrounds = [
+          theme.scaffoldBackgroundColor,
+          theme.colorScheme.surface,
+          shell.paneColor!,
+          shell.listColor!,
+          shell.activeColor!,
+        ];
+        for (final bg in backgrounds) {
+          for (final (name, fg) in [
+            ('text', theme.colorScheme.onSurface),
+            ('muted', shell.muted!),
+            ('accent', theme.colorScheme.primary),
+          ]) {
+            expect(
+              ratio(fg, bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '${style.id} dark=$dark $name $fg on $bg',
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('filled buttons stay readable in the redesigned styles', () {
+    for (final style in kThemeStyles.where((s) => s.lightPane != null)) {
+      for (final dark in [false, true]) {
+        final c = buildTheme(
+          styleId: style.id,
+          accentIndex: 0,
+          dark: dark,
+        ).colorScheme;
+        expect(
+          ratio(c.onPrimary, c.primary),
+          greaterThanOrEqualTo(4.5),
+          reason: '${style.id} dark=$dark',
+        );
+      }
+    }
+  });
+
+  test('Deep Navy stays dark in light mode', () {
+    final theme = buildTheme(styleId: 'deepnavy', accentIndex: 0, dark: false);
+    expect(theme.brightness, Brightness.dark);
   });
 }

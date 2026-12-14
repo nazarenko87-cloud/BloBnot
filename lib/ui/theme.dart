@@ -38,7 +38,52 @@ class ThemeStyle {
     this.darkPane,
     this.darkList,
     this.darkActive,
+    this.darkAccent,
+    this.alwaysDark = false,
   });
+
+  /// A style of the redesign: white cards, its own page, folders-column and
+  /// list colours. In dark mode it takes the Deep Navy colours.
+  const ThemeStyle.modern({
+    required this.id,
+    required this.label,
+    required Color page,
+    required Color pane,
+    required Color list,
+    required Color accent,
+    required Color active,
+    required Color border,
+    required Color ink,
+    required Color muted,
+    Color surface = const Color(0xFFFFFFFF),
+    this.alwaysDark = false,
+  }) : darkScaffold = const Color(0xFF101D31),
+       darkSurface = const Color(0xFF1B304D),
+       lightScaffold = page,
+       lightSurface = surface,
+       flat = false,
+       compact = false,
+       fixedAccent = accent,
+       lightBorder = border,
+       darkBorder = const Color(0xFF30445E),
+       tintContainers = true,
+       lightInk = ink,
+       lightMuted = muted,
+       lightPane = pane,
+       lightList = list,
+       lightActive = active,
+       darkInk = const Color(0xFFE8F0FA),
+       darkMuted = const Color(0xFFA6B7CB),
+       darkPane = const Color(0xFF142640),
+       darkList = const Color(0xFF17294A),
+       darkActive = const Color(0xFF243F63),
+       darkAccent = kDarkAccent;
+
+  /// Accent in dark mode, when it differs from [fixedAccent].
+  final Color? darkAccent;
+
+  /// Dark whatever the theme mode says ("Deep Navy").
+  final bool alwaysDark;
 
   final String id;
   final String label;
@@ -76,30 +121,82 @@ class ThemeStyle {
 }
 
 const List<ThemeStyle> kThemeStyles = [
-  // "Lite Blue": the main look. Secondary text and links are darkened from
-  // the first draft so they reach 4.5:1 on every background of the theme.
-  // Dark mode uses the Deep Navy colours.
-  ThemeStyle(
+  // The redesigned styles come first; Lite Blue is the default. Secondary
+  // text and links were darkened from the first draft so they reach 4.5:1 on
+  // every background of their style (checked by theme_test).
+  ThemeStyle.modern(
     id: 'liteblue',
     label: 'Lite Blue',
-    darkScaffold: Color(0xFF101D31),
-    darkSurface: Color(0xFF1B304D),
-    lightScaffold: Color(0xFFEDF4FC),
-    lightSurface: Color(0xFFFFFFFF),
-    fixedAccent: kLiteBlueAccent,
-    lightBorder: Color(0xFFD5E1EF),
-    darkBorder: Color(0xFF30445E),
-    tintContainers: true,
-    lightInk: Color(0xFF172B46),
-    lightMuted: Color(0xFF5B697C),
-    lightPane: Color(0xFFF4F8FD),
-    lightList: Color(0xFFF8FAFD),
-    lightActive: Color(0xFFDCEBFA),
-    darkInk: Color(0xFFE8F0FA),
-    darkMuted: Color(0xFFA6B7CB),
-    darkPane: Color(0xFF142640),
-    darkList: Color(0xFF17294A),
-    darkActive: Color(0xFF28466D),
+    page: Color(0xFFEDF4FC),
+    pane: Color(0xFFF4F8FD),
+    list: Color(0xFFF8FAFD),
+    accent: kLiteBlueAccent,
+    active: Color(0xFFDCEBFA),
+    border: Color(0xFFD5E1EF),
+    ink: Color(0xFF172B46),
+    muted: Color(0xFF5B697C),
+  ),
+  ThemeStyle.modern(
+    id: 'classicblue',
+    label: 'Classic Blue',
+    page: Color(0xFFF1F4F8),
+    pane: Color(0xFFE7EDF5),
+    list: Color(0xFFF7F9FC),
+    accent: Color(0xFF234E85),
+    active: Color(0xFFCBD9EA),
+    border: Color(0xFFD4DDE8),
+    ink: Color(0xFF243247),
+    muted: Color(0xFF525D6D),
+  ),
+  ThemeStyle.modern(
+    id: 'freshgreen',
+    label: 'Fresh Green',
+    page: Color(0xFFF1F8F4),
+    pane: Color(0xFFE8F3EC),
+    list: Color(0xFFF6FBF8),
+    accent: Color(0xFF077258),
+    active: Color(0xFFC8EBDD),
+    border: Color(0xFFD7E8DF),
+    ink: Color(0xFF233A32),
+    muted: Color(0xFF57675F),
+  ),
+  ThemeStyle.modern(
+    id: 'warmgray',
+    label: 'Warm Gray',
+    page: Color(0xFFF2F2F0),
+    pane: Color(0xFFEAEAE7),
+    list: Color(0xFFF7F7F5),
+    accent: Color(0xFF555B63),
+    active: Color(0xFFE1E3E5),
+    border: Color(0xFFD8DADD),
+    ink: Color(0xFF282D34),
+    muted: Color(0xFF5E636A),
+  ),
+  ThemeStyle.modern(
+    id: 'deepnavy',
+    label: 'Deep Navy',
+    page: Color(0xFF101D31),
+    pane: Color(0xFF142640),
+    list: Color(0xFF17294A),
+    surface: Color(0xFF1B304D),
+    accent: kDarkAccent,
+    active: Color(0xFF243F63),
+    border: Color(0xFF30445E),
+    ink: Color(0xFFE8F0FA),
+    muted: Color(0xFFA6B7CB),
+    alwaysDark: true,
+  ),
+  ThemeStyle.modern(
+    id: 'lightviolet',
+    label: 'Light Violet',
+    page: Color(0xFFF6F2FC),
+    pane: Color(0xFFF0EAF9),
+    list: Color(0xFFFAF8FE),
+    accent: Color(0xFF6C42BE),
+    active: Color(0xFFDED2F5),
+    border: Color(0xFFE2DAF0),
+    ink: Color(0xFF302B40),
+    muted: Color(0xFF5E596A),
   ),
   ThemeStyle(
     id: 'petrol',
@@ -194,9 +291,11 @@ const List<ThemeStyle> kThemeStyles = [
   ),
 ];
 
-/// The blue of the "Lite Blue" style; dark mode takes the lighter one.
+/// The blue of the "Lite Blue" style.
 const Color kLiteBlueAccent = Color(0xFF1665CB);
-const Color kLiteBlueAccentDark = Color(0xFF4B91EE);
+
+/// The redesigned styles' accent on dark.
+const Color kDarkAccent = Color(0xFF79B3F6);
 
 /// The blue of the "White Blue" style.
 const Color kWhiteBlueAccent = Color(0xFF3B82F6);
@@ -336,6 +435,7 @@ ThemeData buildTheme({
   required bool dark,
 }) {
   final style = styleById(styleId);
+  dark = dark || style.alwaysDark;
   final base = dark
       ? ThemeData.dark(useMaterial3: true)
       : ThemeData.light(useMaterial3: true);
@@ -349,8 +449,8 @@ ThemeData buildTheme({
   final ink = dark ? const Color(0xFFE9E9E6) : const Color(0xFF171717);
   final accent = style.flat
       ? ink
-      : dark && style.fixedAccent == kLiteBlueAccent
-      ? kLiteBlueAccentDark
+      : dark && style.darkAccent != null
+      ? style.darkAccent!
       : style.fixedAccent ??
             kAccents[accentIndex.clamp(0, kAccents.length - 1)];
   final text = dark ? style.darkInk : style.lightInk;
@@ -369,6 +469,12 @@ ThemeData buildTheme({
     colorScheme: base.colorScheme.copyWith(
       primary: accent,
       secondary: accent,
+      // The text on a filled button of the redesigned styles.
+      onPrimary: style.lightPane == null
+          ? null
+          : dark
+          ? const Color(0xFF0E1B30)
+          : Colors.white,
       surface: surface,
       onSurface: text,
       onSurfaceVariant: muted,

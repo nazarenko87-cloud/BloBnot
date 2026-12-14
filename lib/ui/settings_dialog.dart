@@ -88,98 +88,66 @@ class _SettingsDialog extends StatelessWidget {
               const _Section('Theme style'),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final st in kThemeStyles)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => controller.setTheme(style: st.id),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                width: 2,
-                                color: s.themeStyle == st.id
-                                    ? accent
-                                    : Colors.grey.withValues(alpha: 0.3),
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Expanded(
-                                        child: Container(
-                                          color: st.darkScaffold,
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: Container(color: st.darkSurface),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Expanded(
-                                        child: Container(
-                                          color: st.lightScaffold,
-                                        ),
-                                      ),
-                                      Expanded(
-                                        child: Container(
-                                          color: st.lightSurface,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(st.label, style: const TextStyle(fontSize: 11)),
-                        ],
+                    if (st.lightPane != null)
+                      _StyleSwatch(
+                        style: st,
+                        selected: s.themeStyle == st.id,
+                        onTap: () => controller.setTheme(style: st.id),
                       ),
-                    ),
                 ],
               ),
-              const SizedBox(height: 14),
-              const _Section('Accent color'),
+              const SizedBox(height: 10),
+              const _Section('Other styles'),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
-                  for (var i = 0; i < kAccents.length; i++)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(99),
-                      onTap: () => controller.setTheme(accent: i),
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: kAccents[i],
-                          shape: BoxShape.circle,
-                          border: s.accentIndex == i
-                              ? Border.all(width: 3, color: Colors.white)
-                              : null,
-                        ),
-                        child: s.accentIndex == i
-                            ? const Icon(
-                                Icons.check,
-                                size: 16,
-                                color: Colors.black87,
-                              )
-                            : null,
+                  for (final st in kThemeStyles)
+                    if (st.lightPane == null)
+                      _StyleSwatch(
+                        style: st,
+                        selected: s.themeStyle == st.id,
+                        onTap: () => controller.setTheme(style: st.id),
                       ),
-                    ),
                 ],
               ),
+              // Only the older styles take a chosen accent.
+              if (styleById(s.themeStyle).fixedAccent == null &&
+                  !styleById(s.themeStyle).flat) ...[
+                const SizedBox(height: 14),
+                const _Section('Accent color'),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (var i = 0; i < kAccents.length; i++)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(99),
+                        onTap: () => controller.setTheme(accent: i),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: kAccents[i],
+                            shape: BoxShape.circle,
+                            border: s.accentIndex == i
+                                ? Border.all(width: 3, color: Colors.white)
+                                : null,
+                          ),
+                          child: s.accentIndex == i
+                              ? const Icon(
+                                  Icons.check,
+                                  size: 16,
+                                  color: Colors.black87,
+                                )
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 14),
               const _Section('Editor font size'),
               Row(
@@ -405,6 +373,67 @@ class _Section extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: Theme.of(context).colorScheme.primary,
         ),
+      ),
+    );
+  }
+}
+
+/// One style in the picker: dark on the left, light on the right, its name
+/// under it.
+class _StyleSwatch extends StatelessWidget {
+  const _StyleSwatch({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ThemeStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 40,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                width: 2,
+                color: selected ? accent : Colors.grey.withValues(alpha: 0.3),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(child: Container(color: style.darkScaffold)),
+                      Expanded(child: Container(color: style.darkSurface)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(child: Container(color: style.lightScaffold)),
+                      Expanded(child: Container(color: style.lightSurface)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(style.label, style: const TextStyle(fontSize: 11)),
+        ],
       ),
     );
   }
