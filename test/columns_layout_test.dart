@@ -150,12 +150,38 @@ void main() {
     expect(find.byKey(const Key('notes-column')), findsOneWidget);
   });
 
-  testWidgets('a narrow window falls back to the classic layout', (
+  testWidgets('a narrow window shows icons, then list and note in turn', (
     tester,
   ) async {
     await pumpApp(tester, const Size(900, 700));
-    expect(find.byKey(const Key('folders-pane')), findsNothing);
-    expect(find.byKey(const Key('rail')), findsOneWidget);
+    expect(find.byKey(const Key('rail')), findsNothing);
+    expect(find.byKey(const Key('pane-expand')), findsNothing);
+    expect(find.byKey(const Key('pane-new-note')), findsOneWidget);
+    // The open note first; its back button brings the list.
+    if (find.byKey(const Key('back-to-notes')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('back-to-notes')));
+      await tester.pump();
+    }
+    expect(find.byKey(const Key('notes-column')), findsOneWidget);
+    expect(find.byKey(const Key('back-to-notes')), findsNothing);
+
+    await tester.tap(inNotesColumn('Prices'));
+    await tester.pump();
+    expect(find.byKey(const Key('notes-column')), findsNothing);
+    await tester.tap(find.byKey(const Key('back-to-notes')));
+    await tester.pump();
+    expect(find.byKey(const Key('notes-column')), findsOneWidget);
+  });
+
+  testWidgets('the folders column collapses to icons and back', (tester) async {
+    await pumpApp(tester, const Size(1400, 900));
+    await tester.tap(find.byKey(const Key('pane-collapse')));
+    await tester.pump();
+    expect(inFolders('All notes'), findsNothing);
+    expect(find.byTooltip('All notes (3)'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pane-expand')));
+    await tester.pump();
+    expect(inFolders('All notes'), findsOneWidget);
   });
 
   testWidgets('choosing Classic in the settings switches the layout', (

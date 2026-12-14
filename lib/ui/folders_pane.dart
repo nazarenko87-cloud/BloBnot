@@ -16,6 +16,8 @@ class FoldersPane extends StatefulWidget {
     required this.onNewNote,
     required this.onArchive,
     required this.footer,
+    this.compact = false,
+    this.onToggleCompact,
   });
 
   final NoteScope scope;
@@ -30,6 +32,13 @@ class FoldersPane extends StatefulWidget {
   final VoidCallback onNewNote;
   final VoidCallback onArchive;
   final Widget footer;
+
+  /// Icons only, with the names as tooltips.
+  final bool compact;
+
+  /// Switches between the wide and the icon column; null when the window is
+  /// too narrow for the wide one.
+  final VoidCallback? onToggleCompact;
 
   @override
   State<FoldersPane> createState() => _FoldersPaneState();
@@ -79,6 +88,9 @@ class _FoldersPaneState extends State<FoldersPane> {
     final folders = controller.projects;
 
     bool on(NoteScope s) => onNotes && widget.scope == s;
+    if (widget.compact) {
+      return _compact(context, controller, on, pinned, unfiled, counts);
+    }
     final tagsOpen = _tagsOpen || (onNotes && widget.scope.kind == 'tag');
 
     return Column(
@@ -93,10 +105,20 @@ class _FoldersPaneState extends State<FoldersPane> {
                 child: Image.asset('assets/logo.png', width: 24, height: 24),
               ),
               const SizedBox(width: 10),
-              const Text(
-                'BloBnot',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              const Expanded(
+                child: Text(
+                  'BloBnot',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
               ),
+              if (widget.onToggleCompact != null)
+                IconButton(
+                  key: const Key('pane-collapse'),
+                  tooltip: 'Collapse to icons',
+                  style: _compactButton,
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                  onPressed: widget.onToggleCompact,
+                ),
             ],
           ),
         ),
@@ -271,6 +293,141 @@ class _FoldersPaneState extends State<FoldersPane> {
                     ),
                 ],
               ],
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        widget.footer,
+      ],
+    );
+  }
+
+  /// The 64 px column: the same places as icons.
+  Widget _compact(
+    BuildContext context,
+    VaultController controller,
+    bool Function(NoteScope) on,
+    int pinned,
+    int unfiled,
+    Map<String, int> counts,
+  ) {
+    final shell = Theme.of(context).extension<ShellStyle>();
+    final primary = Theme.of(context).colorScheme.primary;
+    final wash = shell?.activeColor ?? primary.withValues(alpha: 0.14);
+    Widget item(
+      Widget icon,
+      String tip,
+      bool active,
+      VoidCallback onTap, {
+      Key? key,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Tooltip(
+        message: tip,
+        waitDuration: const Duration(milliseconds: 300),
+        child: Material(
+          color: active ? wash : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: SizedBox(width: 44, height: 38, child: Center(child: icon)),
+          ),
+        ),
+      ),
+    );
+    Widget plain(IconData icon) => Icon(icon, size: 19);
+    return Column(
+      children: [
+        const SizedBox(height: 8),
+        if (widget.onToggleCompact != null)
+          IconButton(
+            key: const Key('pane-expand'),
+            tooltip: 'Show folder names',
+            style: _compactButton,
+            icon: const Icon(Icons.chevron_right, size: 18),
+            onPressed: widget.onToggleCompact,
+          ),
+        IconButton.filled(
+          key: const Key('pane-new-note'),
+          tooltip: 'New note',
+          icon: const Icon(Icons.add, size: 20),
+          onPressed: widget.onNewNote,
+        ),
+        Expanded(
+          child: ListView(
+            key: const Key('folders-pane'),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              Column(
+                children: [
+                  item(
+                    const Icon(
+                      Icons.local_fire_department,
+                      size: 21,
+                      color: kHotColor,
+                    ),
+                    'Hot tasks (${controller.hotInProgressCount})',
+                    widget.view == 'hot',
+                    widget.onHot,
+                    key: const Key('rail-hot'),
+                  ),
+                  item(
+                    plain(Icons.notes),
+                    'All notes (${controller.notes.length})',
+                    on(NoteScope.all),
+                    () => widget.onScope(NoteScope.all),
+                  ),
+                  if (pinned > 0)
+                    item(
+                      plain(Icons.push_pin_outlined),
+                      'Pinned ($pinned)',
+                      on(NoteScope.pinned),
+                      () => widget.onScope(NoteScope.pinned),
+                    ),
+                  item(
+                    plain(Icons.dashboard_outlined),
+                    'Dashboard',
+                    widget.view == 'dashboard',
+                    widget.onDashboard,
+                  ),
+                  item(
+                    plain(Icons.table_chart_outlined),
+                    'Table',
+                    widget.view == 'table',
+                    widget.onTable,
+                  ),
+                  item(
+                    plain(Icons.archive_outlined),
+                    'Archive',
+                    false,
+                    widget.onArchive,
+                  ),
+                  const Divider(indent: 12, endIndent: 12),
+                  if (unfiled > 0)
+                    item(
+                      plain(Icons.home_outlined),
+                      'Root folder ($unfiled)',
+                      on(NoteScope.unfiled),
+                      () => widget.onScope(NoteScope.unfiled),
+                    ),
+                  for (final f in controller.projects)
+                    item(
+                      Icon(
+                        Icons.folder,
+                        size: 19,
+                        color: switch (controller.colorOf(f)) {
+                          final c? => kProjectColors[c % kProjectColors.length],
+                          null => _muted(context),
+                        },
+                      ),
+                      '$f (${counts[f] ?? 0})',
+                      on(NoteScope.folder(f)),
+                      () => widget.onScope(NoteScope.folder(f)),
+                    ),
+                ],
+              ),
             ],
           ),
         ),

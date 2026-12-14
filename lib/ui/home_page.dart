@@ -192,6 +192,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadRailLabels());
+    unawaited(_loadPane());
   }
 
   Future<void> _loadRailLabels() async {
@@ -248,6 +249,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// Below this width three columns leave the note too little room; the
   /// window falls back to the classic layout until it is widened again.
   static const double _columnsMinWidth = 1000;
+
+  /// The folders column shows icons only (remembered between runs).
+  bool _compactPane = false;
+
+  /// In a narrow window the list and the note take turns; this says which.
+  /// The open note wins at first, as in a wide window.
+  bool _narrowEditing = true;
+  String? _narrowPath;
+
+  Future<void> _loadPane() async {
+    final saved = await AppState.read('pane');
+    if (!mounted || saved is! Map || saved['compact'] is! bool) return;
+    if (saved['compact'] != _compactPane) {
+      setState(() => _compactPane = saved['compact'] as bool);
+    }
+  }
+
+  void _toggleCompactPane() {
+    setState(() => _compactPane = !_compactPane);
+    unawaited(AppState.write('pane', {'compact': _compactPane}));
+  }
 
   bool get _showDashboard => _view == _MainView.dashboard;
   bool get _showHot => _view == _MainView.hot;
@@ -350,10 +372,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final layout = context.select<VaultController, String>(
       (c) => c.settings.layout,
     );
-    if (layout == 'columns' &&
-        MediaQuery.sizeOf(context).width >= _columnsMinWidth) {
-      return _columnsShell(context);
-    }
+    if (layout == 'columns') return _columnsShell(context);
     // Card-based v2.0 shell: floating rounded panels on the page colour.
     return Scaffold(
       body: Padding(
@@ -406,6 +425,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// folder or tag, with their first line | the open note.
   Widget _columnsShell(BuildContext context) {
     final controller = context.watch<VaultController>();
+    final narrow = MediaQuery.sizeOf(context).width < _columnsMinWidth;
+    final compact = narrow || _compactPane;
+    // Opening a note by any route (quick switcher, a link, the dashboard)
+    // turns a narrow window to the note.
+    final path = controller.current?.path;
+    if (_narrowPath != null && path != null && path != _narrowPath) {
+      _narrowEditing = true;
+    }
+    _narrowPath = path;
     // A folder that was renamed or deleted elsewhere falls back to all notes.
     final scope = _scope.isValidIn(controller) ? _scope : NoteScope.all;
     final pane = FoldersPane(
@@ -414,14 +442,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onScope: (s) => setState(() {
         _scope = s;
         _view = _MainView.notes;
+        _narrowEditing = false;
       }),
+      compact: compact,
+      onToggleCompact: narrow ? null : _toggleCompactPane,
       onHot: () => _go(_MainView.hot),
       onDashboard: () => _go(_MainView.dashboard),
       onTable: () => _go(_MainView.table),
       onNewInProject: (project) => _newNote(context, initialProject: project),
       onNewNote: () => _newNote(context),
       onArchive: () => showArchiveDialog(context),
-      footer: _columnsTools(context),
+      footer: _columnsTools(context, vertical: compact),
     );
     final paneColor = Theme.of(context).extension<ShellStyle>()?.paneColor;
     return Scaffold(
@@ -433,7 +464,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             // Navigation sits on the window itself, not on a card: one frame
             // fewer, and the list and the note read as the work surface.
             SizedBox(
-              width: 228,
+              width: compact ? 64 : 228,
               child: Material(
                 color: paneColor ?? Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
@@ -454,24 +485,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 _MainView.dashboard => ShellCard(
                   child: DashboardView(onOpenNote: _showNotes),
                 ),
+                _MainView.notes when narrow => _narrowNotes(context, scope),
                 _MainView.notes => Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(
-                      width: 300,
-                      child: ShellCard(
-                        color: Theme.of(
-                          context,
-                        ).extension<ShellStyle>()?.listColor,
-                        child: NoteList(
-                          key: const Key('notes-column-list'),
-                          scope: scope,
-                          onNew: () => _newNote(context),
-                          onNewInProject: (project) =>
-                              _newNote(context, initialProject: project),
-                        ),
-                      ),
-                    ),
+                    SizedBox(width: 300, child: _notesColumn(context, scope)),
                     const SizedBox(width: kShellGap),
                     // The notes column is the way back to a note, so the tab
                     // strip is left out here.
@@ -486,8 +504,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  Widget _notesColumn(BuildContext context, NoteScope scope) => ShellCard(
+    color: Theme.of(context).extension<ShellStyle>()?.listColor,
+    child: NoteList(
+      key: const Key('notes-column-list'),
+      scope: scope,
+      onNew: () => _newNote(context),
+      onNewInProject: (project) => _newNote(context, initialProject: project),
+      onNoteOpened: () => setState(() => _narrowEditing = true),
+    ),
+  );
+
+  /// Below [_columnsMinWidth] the list and the open note take turns, so
+  /// neither is squeezed into a sliver.
+  Widget _narrowNotes(BuildContext context, NoteScope scope) {
+    final current = context.read<VaultController>().current;
+    if (!_narrowEditing || current == null) {
+      return _notesColumn(context, scope);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('back-to-notes'),
+            icon: const Icon(Icons.arrow_back, size: 18),
+            label: const Text('Notes'),
+            onPressed: () => setState(() => _narrowEditing = false),
+          ),
+        ),
+        Expanded(child: _editorAndGraph(context, tabs: false)),
+      ],
+    );
+  }
+
   /// Tool buttons at the foot of the folders column.
-  Widget _columnsTools(BuildContext context) {
+  Widget _columnsTools(BuildContext context, {bool vertical = false}) {
     Widget tool(
       IconData icon,
       String tip,
@@ -512,7 +565,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      child: Row(
+      child: Flex(
+        direction: vertical ? Axis.vertical : Axis.horizontal,
+        mainAxisSize: vertical ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           tool(

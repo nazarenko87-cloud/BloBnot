@@ -32,6 +32,10 @@ void main() {
         await controller.openVault(dir.path);
       });
 
+      // Wide enough for the list and the editor side by side.
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MultiProvider(
           providers: [
