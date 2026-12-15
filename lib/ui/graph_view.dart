@@ -1,21 +1,17 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/note.dart';
 import '../state/vault_controller.dart';
+import 'graph_layout.dart';
 
 /// A node in the wiki-link graph.
-class _Node {
+class _Node extends GraphBody {
   _Node(this.title, this.pathByTitle);
   final String title;
   final String? pathByTitle;
   String? glyph;
-  Offset pos = Offset.zero;
-  Offset vel = Offset.zero;
-  bool pinned = false;
 }
 
 class GraphView extends StatefulWidget {
@@ -32,7 +28,6 @@ class GraphView extends StatefulWidget {
 class _GraphViewState extends State<GraphView>
     with SingleTickerProviderStateMixin {
   late final _ticker = createTicker((_) => _step());
-  final _rng = Random(7);
   List<_Node> _nodes = [];
   List<(int, int)> _edges = [];
   String _signature = '';
@@ -49,6 +44,7 @@ class _GraphViewState extends State<GraphView>
   static const _sleepEnergy = 0.05;
 
   void _wake() {
+    _steps = 0;
     if (!_ticker.isActive) _ticker.start();
   }
 
@@ -90,7 +86,7 @@ class _GraphViewState extends State<GraphView>
         _Node(n.title, byTitle[n.title])
           ..pos =
               oldPos[n.title] ??
-              Offset(_rng.nextDouble() * 300, _rng.nextDouble() * 300),
+              GraphLayout.spiralStart(nodes.length, _paintCenter, _paintSize),
       );
     }
     final edges = <(int, int)>[];
@@ -106,52 +102,33 @@ class _GraphViewState extends State<GraphView>
     _wake(); // re-settle the new layout
   }
 
+  /// Steps since the layout was last woken; a layout that has not come to
+  /// rest after this many is stopped where it is.
+  int _steps = 0;
+  static const _maxSteps = 900;
+
   void _step() {
     if (_nodes.isEmpty) {
       _ticker.stop();
       return;
     }
-    const repulsion = 1600.0;
-    const springLen = 90.0;
-    const springK = 0.02;
-    const damping = 0.85;
-    final center = _paintCenter;
-
-    for (var i = 0; i < _nodes.length; i++) {
-      final a = _nodes[i];
-      if (a.pinned || _dragging == i) continue;
-      var force = Offset.zero;
-      for (var j = 0; j < _nodes.length; j++) {
-        if (i == j) continue;
-        final d = a.pos - _nodes[j].pos;
-        final dist = d.distance.clamp(0.01, 500.0);
-        force += d / dist * (repulsion / (dist * dist));
-      }
-      // Pull toward center so disconnected nodes don't fly away.
-      force += (center - a.pos) * 0.008;
-      a.vel = (a.vel + force) * damping;
-    }
-    for (final (from, to) in _edges) {
-      final a = _nodes[from];
-      final b = _nodes[to];
-      final d = b.pos - a.pos;
-      final dist = d.distance.clamp(0.01, 500.0);
-      final f = d / dist * ((dist - springLen) * springK);
-      if (!a.pinned && _dragging != from) a.vel += f;
-      if (!b.pinned && _dragging != to) b.vel -= f;
-    }
-    var energy = 0.0;
-    for (var i = 0; i < _nodes.length; i++) {
-      if (_nodes[i].pinned || _dragging == i) continue;
-      _nodes[i].pos += _nodes[i].vel;
-      energy += _nodes[i].vel.distanceSquared;
-    }
+    final energy = GraphLayout.step(
+      _nodes,
+      _edges,
+      center: _paintCenter,
+      bounds: _paintSize,
+      dragging: _dragging,
+    );
+    _steps++;
     if (mounted) setState(() {});
     // Stop animating once the layout has settled (dragging keeps it awake).
-    if (_dragging == null && energy < _sleepEnergy) _ticker.stop();
+    if (_dragging == null && (energy < _sleepEnergy || _steps > _maxSteps)) {
+      _ticker.stop();
+    }
   }
 
   Offset _paintCenter = const Offset(150, 200);
+  Size _paintSize = const Size(300, 400);
 
   /// Nodes whose title contains the search text, or null with no search.
   Set<int>? get _matches {
@@ -184,7 +161,6 @@ class _GraphViewState extends State<GraphView>
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<VaultController>();
-    _rebuildIfNeeded(controller.notes);
     final glyphByTitle = {
       for (final n in controller.notes) n.title: controller.glyphFor(n),
     };
@@ -199,8 +175,11 @@ class _GraphViewState extends State<GraphView>
       builder: (context, constraints) {
         _paintCenter = Offset(
           constraints.maxWidth / 2,
-          constraints.maxHeight / 2,
+          // The canvas sits under the header line.
+          constraints.maxHeight / 2 - 26,
         );
+        _paintSize = Size(constraints.maxWidth, constraints.maxHeight - 52);
+        _rebuildIfNeeded(controller.notes);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
