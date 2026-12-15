@@ -464,6 +464,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? const SizedBox(height: 4)
           : _columnsTools(context, vertical: compact),
     );
+    if (bar) return _horizontalShell(context, pane);
     final paneColor = Theme.of(context).extension<ShellStyle>()?.paneColor;
     final row = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -508,199 +509,226 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ],
     );
     return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.all(kShellGap),
-        child: bar
-            ? Column(
+      body: Padding(padding: const EdgeInsets.all(kShellGap), child: row),
+    );
+  }
+
+  /// The horizontal layout, kept bare: no cards, no shadows, thin lines
+  /// between a top bar, a tree of folders and notes, and the open note.
+  Widget _horizontalShell(BuildContext context, Widget pane) {
+    final theme = Theme.of(context);
+    final shell = theme.extension<ShellStyle>();
+    final line = theme.dividerColor;
+    // Cards inside draw flat: square, no shadow, no outline.
+    final flat = theme.copyWith(
+      extensions: [
+        ShellStyle(
+          flat: true,
+          radius: 0,
+          reducedMotion: shell?.reducedMotion ?? false,
+          paneColor: shell?.paneColor,
+          listColor: shell?.listColor,
+          activeColor: shell?.activeColor,
+          muted: shell?.muted,
+        ),
+      ],
+    );
+    return Theme(
+      data: flat,
+      child: Scaffold(
+        backgroundColor: theme.colorScheme.surface,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _topBar(context),
+            Divider(height: 1, color: line),
+            Expanded(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _topBar(context, scope),
-                  const SizedBox(height: kShellGap),
-                  Expanded(child: row),
+                  SizedBox(
+                    width: 280,
+                    child: ColoredBox(
+                      color: shell?.paneColor ?? theme.colorScheme.surface,
+                      child: pane,
+                    ),
+                  ),
+                  VerticalDivider(width: 1, color: line),
+                  Expanded(
+                    child: switch (_view) {
+                      _MainView.hot => HotTasksView(card: (child) => child),
+                      _MainView.table => NoteTableView(
+                        card: (child) => child,
+                        onOpenNote: _showNotes,
+                      ),
+                      _MainView.dashboard => DashboardView(
+                        onOpenNote: _showNotes,
+                      ),
+                      _MainView.notes => _editorAndGraph(context, tabs: false),
+                    },
+                  ),
                 ],
-              )
-            : row,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  /// The horizontal layout's bar: logo, the views, search and the tools.
-  Widget _topBar(BuildContext context, NoteScope scope) {
+  /// The top bar: the name, the views, search and the tools — text and
+  /// icons only, one thin line under it.
+  Widget _topBar(BuildContext context) {
     final controller = context.watch<VaultController>();
     final theme = Theme.of(context);
-    final shell = theme.extension<ShellStyle>();
+    final muted =
+        theme.extension<ShellStyle>()?.muted ??
+        theme.colorScheme.onSurface.withValues(alpha: 0.6);
     final labels = MediaQuery.sizeOf(context).width >= 1300;
-    final wash =
-        shell?.activeColor ?? theme.colorScheme.primary.withValues(alpha: 0.14);
-    final onNotes = _view == _MainView.notes;
     Widget view(
       IconData icon,
       String label,
       bool active,
       VoidCallback onTap, {
-      Color? color,
       Key? key,
-    }) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Tooltip(
+    }) {
+      final color = active ? theme.colorScheme.primary : muted;
+      return Tooltip(
         message: labels ? '' : label,
-        child: Material(
-          color: active ? wash : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            key: key,
-            borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    icon,
-                    size: 18,
-                    color: color ?? (active ? theme.colorScheme.primary : null),
-                  ),
-                  if (labels) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                        color: active ? theme.colorScheme.primary : null,
-                      ),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 17, color: color),
+                if (labels) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                      color: color,
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),
-      ),
-    );
-    void show(NoteScope s) => setState(() {
-      _scope = s;
-      _view = _MainView.notes;
-    });
-    return ShellCard(
+      );
+    }
+
+    return SizedBox(
       key: const Key('top-bar'),
-      color: shell?.paneColor,
-      child: SizedBox(
-        height: 52,
-        child: Row(
-          children: [
-            const SizedBox(width: 12),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset('assets/logo.png', width: 24, height: 24),
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              'BloBnot',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(width: 16),
-            view(
-              Icons.notes,
-              'All notes',
-              onNotes && scope == NoteScope.all,
-              () => show(NoteScope.all),
-            ),
-            view(
-              Icons.push_pin_outlined,
-              'Pinned',
-              onNotes && scope == NoteScope.pinned,
-              () => show(NoteScope.pinned),
-            ),
-            view(
-              Icons.local_fire_department,
-              'Hot tasks (${controller.hotInProgressCount})',
-              _showHot,
-              () => _go(_MainView.hot),
-              color: kHotColor,
-              key: const Key('rail-hot'),
-            ),
-            view(
-              Icons.dashboard_outlined,
-              'Dashboard',
-              _showDashboard,
-              () => _go(_MainView.dashboard),
-            ),
-            view(
-              Icons.table_chart_outlined,
-              'Table',
-              _showTable,
-              () => _go(_MainView.table),
-            ),
-            view(
-              Icons.archive_outlined,
-              'Archive',
-              false,
-              () => showArchiveDialog(context),
-            ),
-            const SizedBox(width: 12),
-            // The search field opens the quick switcher, as Ctrl+P does.
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 320),
-                  child: OutlinedButton(
-                    key: const Key('bar-search'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(36),
-                      backgroundColor: theme.colorScheme.surface,
-                      foregroundColor: shell?.muted,
-                      side: BorderSide(color: theme.dividerColor),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
+      height: 52,
+      child: Row(
+        children: [
+          const SizedBox(width: 16),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset('assets/logo.png', width: 22, height: 22),
+          ),
+          const SizedBox(width: 8),
+          const Text(
+            'BloBnot',
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(width: 20),
+          view(
+            Icons.notes,
+            'Notes',
+            _view == _MainView.notes,
+            () => _go(_MainView.notes),
+          ),
+          view(
+            Icons.local_fire_department_outlined,
+            'Hot tasks (${controller.hotInProgressCount})',
+            _showHot,
+            () => _go(_MainView.hot),
+            key: const Key('rail-hot'),
+          ),
+          view(
+            Icons.dashboard_outlined,
+            'Dashboard',
+            _showDashboard,
+            () => _go(_MainView.dashboard),
+          ),
+          view(
+            Icons.table_chart_outlined,
+            'Table',
+            _showTable,
+            () => _go(_MainView.table),
+          ),
+          view(
+            Icons.archive_outlined,
+            'Archive',
+            false,
+            () => showArchiveDialog(context),
+          ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                // The field opens the quick switcher, as Ctrl+P does.
+                child: OutlinedButton(
+                  key: const Key('bar-search'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(34),
+                    foregroundColor: muted,
+                    side: BorderSide(color: theme.dividerColor),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                    onPressed: () => _quickSwitcher(context),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.search, size: 16),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Search notes…',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                  ),
+                  onPressed: () => _quickSwitcher(context),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.search, size: 16),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Search notes…',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        Text('Ctrl+P', style: TextStyle(fontSize: 11)),
-                      ],
-                    ),
+                      ),
+                      Text('Ctrl+P', style: TextStyle(fontSize: 11)),
+                    ],
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: _showGraph ? 'Hide graph' : 'Show graph',
-              isSelected: _showGraph,
-              icon: const Icon(Icons.hub_outlined, size: 20),
-              onPressed: () => setState(() {
-                _showGraph = !_showGraph;
-                if (_showGraph) _view = _MainView.notes;
-              }),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: _showGraph ? 'Hide graph' : 'Show graph',
+            isSelected: _showGraph,
+            icon: const Icon(Icons.hub_outlined, size: 19),
+            onPressed: () => setState(() {
+              _showGraph = !_showGraph;
+              if (_showGraph) _view = _MainView.notes;
+            }),
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined, size: 19),
+            onPressed: () => showSettingsDialog(context),
+          ),
+          Builder(
+            builder: (context) => IconButton(
+              tooltip: 'More',
+              icon: const Icon(Icons.more_horiz, size: 19),
+              onPressed: () => _moreMenu(context),
             ),
-            IconButton(
-              tooltip: 'Settings',
-              icon: const Icon(Icons.settings_outlined, size: 20),
-              onPressed: () => showSettingsDialog(context),
-            ),
-            Builder(
-              builder: (context) => IconButton(
-                tooltip: 'More',
-                icon: const Icon(Icons.more_horiz, size: 20),
-                onPressed: () => _moreMenu(context),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
     );
   }

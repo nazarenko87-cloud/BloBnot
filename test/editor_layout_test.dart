@@ -111,4 +111,41 @@ void main() {
     await tester.pump();
     expect(excluded(), isTrue);
   });
+
+  testWidgets('a very long note appears at once and its text a frame later', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      File('${tmp.path}/Big.md').writeAsStringSync('# Big\n${'word ' * 30000}');
+      await controller.reload();
+    });
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: controller),
+          ChangeNotifierProvider(create: (_) => ExternalFilesController()),
+        ],
+        child: const MaterialApp(home: HomePage()),
+      ),
+    );
+    controller.select(controller.notes.firstWhere((n) => n.title == 'Long'));
+    await tester.pump();
+    controller.select(controller.notes.firstWhere((n) => n.title == 'Big'));
+    await tester.pump();
+    // First frame: the spinner, no text yet.
+    expect(find.byKey(const Key('note-loading')), findsOneWidget);
+    await tester.pump();
+    expect(find.byKey(const Key('note-loading')), findsNothing);
+    final editor = find.byWidgetPredicate(
+      (w) => w is EditableText && w.controller.text.startsWith('# Big'),
+    );
+    expect(editor, findsOneWidget);
+    // A short note is never deferred.
+    controller.select(controller.notes.firstWhere((n) => n.title == 'Long'));
+    await tester.pump();
+    expect(find.byKey(const Key('note-loading')), findsNothing);
+  });
 }

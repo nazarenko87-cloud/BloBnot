@@ -188,7 +188,7 @@ void main() {
     expect(inFolders('All notes'), findsOneWidget);
   });
 
-  testWidgets('the horizontal layout puts the views in a top bar', (
+  testWidgets('the horizontal layout: a top bar and a tree of folders', (
     tester,
   ) async {
     await pumpApp(tester, const Size(1500, 900));
@@ -197,20 +197,38 @@ void main() {
     final bar = find.byKey(const Key('top-bar'));
     Finder inBar(String t) => find.descendant(of: bar, matching: find.text(t));
     expect(bar, findsOneWidget);
-    expect(inBar('All notes'), findsOneWidget);
-    expect(inFolders('All notes'), findsNothing);
-    // Folders stay at the side, with the tag as a pill.
+    expect(inBar('Notes'), findsOneWidget);
+    // No separate notes column: the notes sit under their folders.
+    expect(find.byKey(const Key('notes-column')), findsNothing);
     expect(inFolders('Work'), findsOneWidget);
     expect(inFolders('# work'), findsOneWidget);
+
+    // Folders start folded, apart from the open note's folder.
+    controller.select(controller.notes.firstWhere((n) => n.title == 'Plan'));
+    await tester.pump();
+    expect(inFolders('Staff'), findsNothing);
+    await tester.tap(inFolders('Work'));
+    await tester.pump();
+    expect(inFolders('Staff'), findsOneWidget);
+    expect(inFolders('Prices'), findsOneWidget);
+    await tester.tap(inFolders('Staff'));
+    await tester.pump();
+    expect(controller.current?.title, 'Staff');
+    await tester.tap(inFolders('Work'));
+    await tester.pump();
+    expect(inFolders('Staff'), findsNothing);
+
+    // A tag shows its notes above the folders.
     await tester.tap(inFolders('# work'));
     await tester.pump();
-    expect(inNotesColumn('Staff'), findsNothing);
+    expect(inFolders('Prices'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tree-clear-tag')));
+    await tester.pump();
+    expect(inFolders('Prices'), findsNothing);
+
     await tester.tap(inBar('Table'));
     await tester.pump();
     expect(find.byKey(const Key('note-table')), findsOneWidget);
-    await tester.tap(inBar('All notes'));
-    await tester.pump();
-    expect(inNotesColumn('Staff'), findsOneWidget);
   });
 
   testWidgets('choosing Classic in the settings switches the layout', (

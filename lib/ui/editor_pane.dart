@@ -42,6 +42,10 @@ class EditorPane extends StatefulWidget {
   State<EditorPane> createState() => _EditorPaneState();
 }
 
+/// A note longer than this is put in the editor a frame after it is chosen
+/// (see [_EditorPaneState._syncFrom]).
+const int _kDeferLoadAbove = 100000;
+
 /// Characters above which the editor's text is not handed to the system's
 /// accessibility tree (see [_EditorPaneState._editor]).
 const int _kSemanticsLimit = 50000;
@@ -55,6 +59,9 @@ class _EditorPaneState extends State<EditorPane> {
   final _replaceController = TextEditingController();
   ViewMode _mode = ViewMode.edit;
   String? _loadedPath;
+
+  /// A long note's text is on its way into the editor (one frame).
+  bool _loading = false;
 
   /// The secret note whose text was asked for; any other secret note opens
   /// hidden again.
@@ -206,12 +213,31 @@ class _EditorPaneState extends State<EditorPane> {
       return;
     }
     if (note.path != _loadedPath) {
-      _textController.text = note.body;
-      _previewBody = note.body;
+      final big = note.body.length > _kDeferLoadAbove && _loadedPath != null;
       _loadedPath = note.path;
       _loadedReload = reloadCount;
       // Leaving a secret note hides it again.
       _revealed = null;
+      if (big) {
+        // Laying a very long note out takes a moment of its own. The new
+        // note is shown at once, with a spinner for the text, and the text
+        // follows in the next frame — the click is answered, not waited for.
+        _loading = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _loadedPath != note.path) return;
+          final current = context.read<VaultController>().current;
+          final body = current?.path == note.path ? current!.body : note.body;
+          _textController.text = body;
+          setState(() {
+            _previewBody = body;
+            _loading = false;
+          });
+        });
+      } else {
+        _textController.text = note.body;
+        _previewBody = note.body;
+        _loading = false;
+      }
     } else if (reloadCount != _loadedReload && !dirty) {
       // While an edit is buffered the editor holds the newer text (typed
       // during the reload); its pending save will write it out.
@@ -992,6 +1018,16 @@ class _EditorPaneState extends State<EditorPane> {
     );
     if (secret && _revealed != note.path) {
       return _SecretCover(onShow: () => setState(() => _revealed = note.path));
+    }
+    if (_loading) {
+      return const Center(
+        key: Key('note-loading'),
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: CircularProgressIndicator(strokeWidth: 2.5),
+        ),
+      );
     }
     final phone = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
     final mode = phone && _mode == ViewMode.split ? ViewMode.edit : _mode;

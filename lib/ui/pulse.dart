@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// Gentle attention pulse (scale + glow) used for reminder indicators.
+/// A slow, faint glow for reminder indicators. It was a quick pulse that also
+/// swelled the icon; beside a long list of folders that read as flicker, so
+/// it now breathes over a few seconds and the icon keeps its size.
 class Pulse extends StatefulWidget {
   const Pulse({super.key, required this.enabled, required this.child});
 
@@ -23,7 +25,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
     // dispose() when the element is already deactivated.
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(milliseconds: 2600),
     );
     if (widget.enabled) _controller.repeat(reverse: true);
   }
@@ -71,13 +73,13 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: accent.withValues(alpha: 0.25 + 0.4 * t),
-                blurRadius: 4 + 8 * t,
-                spreadRadius: 1 + 2 * t,
+                color: accent.withValues(alpha: 0.18 + 0.22 * t),
+                blurRadius: 4 + 4 * t,
+                spreadRadius: 0.5 + 1 * t,
               ),
             ],
           ),
-          child: Transform.scale(scale: 1 + 0.08 * t, child: child),
+          child: child,
         );
       },
       child: widget.child,

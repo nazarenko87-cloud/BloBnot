@@ -19,7 +19,11 @@ class FoldersPane extends StatefulWidget {
     this.compact = false,
     this.onToggleCompact,
     this.viewsInBar = false,
+    this.onNoteOpened,
   });
+
+  /// A note was opened from the tree.
+  final VoidCallback? onNoteOpened;
 
   final NoteScope scope;
 
@@ -59,6 +63,40 @@ class _FoldersPaneState extends State<FoldersPane> {
   /// Tags start folded; the choice lasts for the session.
   static bool _tagsOpen = false;
 
+  /// Folders whose notes are shown in the tree ('' is the vault's root).
+  static final Set<String> _openFolders = {};
+  String? _treePath;
+
+  bool get _tree => widget.viewsInBar;
+
+  void _toggleFolder(String key) => setState(
+    () => _openFolders.contains(key)
+        ? _openFolders.remove(key)
+        : _openFolders.add(key),
+  );
+
+  /// The notes of one folder, newest first, as tree rows.
+  Widget _treeNotes(VaultController controller, String folder) {
+    final notes =
+        controller.notes
+            .where((n) => controller.projectOf(n) == folder)
+            .toList()
+          ..sort((a, b) => b.modified.compareTo(a.modified));
+    return Column(children: [for (final n in notes) _treeNote(controller, n)]);
+  }
+
+  Widget _treeNote(VaultController controller, Note n) => _TreeNote(
+    key: ValueKey('tree-${n.path}'),
+    note: n,
+    selected: widget.view == 'notes' && controller.current?.path == n.path,
+    pinned: controller.isPinned(n.title),
+    secret: controller.isSecret(n.title),
+    onTap: () {
+      controller.select(n);
+      widget.onNoteOpened?.call();
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<VaultController>();
@@ -97,6 +135,13 @@ class _FoldersPaneState extends State<FoldersPane> {
       return _compact(context, controller, on, pinned, unfiled, counts);
     }
     final tagsOpen = _tagsOpen || (onNotes && widget.scope.kind == 'tag');
+    // Opening a note from anywhere unfolds its folder in the tree.
+    final currentPath = controller.current?.path;
+    if (_tree && currentPath != null && currentPath != _treePath) {
+      _treePath = currentPath;
+      final c = controller.current!;
+      _openFolders.add(controller.projectOf(c));
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,18 +175,32 @@ class _FoldersPaneState extends State<FoldersPane> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: FilledButton.icon(
-            key: const Key('pane-new-note'),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('New note'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(36),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: widget.onNewNote,
-          ),
+          child: widget.viewsInBar
+              // The tree layout is bare: an outline, not a filled button.
+              ? OutlinedButton.icon(
+                  key: const Key('pane-new-note'),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New note'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(36),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: widget.onNewNote,
+                )
+              : FilledButton.icon(
+                  key: const Key('pane-new-note'),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New note'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(36),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  onPressed: widget.onNewNote,
+                ),
         ),
         Expanded(
           child: ListView(
@@ -216,6 +275,40 @@ class _FoldersPaneState extends State<FoldersPane> {
                   ],
                 ),
               ),
+              // Pinned notes and the chosen tag's notes come first in the tree.
+              if (_tree && pinned > 0) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+                  child: _label(context, 'Pinned'),
+                ),
+                for (final n in notes.where(
+                  (n) => controller.isPinned(n.title),
+                ))
+                  _treeNote(controller, n),
+              ],
+              if (_tree && onNotes && widget.scope.kind == 'tag') ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 4, 2),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _label(context, '#${widget.scope.value}'),
+                      ),
+                      IconButton(
+                        key: const Key('tree-clear-tag'),
+                        tooltip: 'Show all folders',
+                        style: _compactButton,
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () => widget.onScope(NoteScope.all),
+                      ),
+                    ],
+                  ),
+                ),
+                for (final n in notes.where(
+                  (n) => widget.scope.contains(controller, n),
+                ))
+                  _treeNote(controller, n),
+              ],
               // Notes at the vault's root, before the folders inside it.
               if (unfiled > 0)
                 _PaneRow(
@@ -226,9 +319,14 @@ class _FoldersPaneState extends State<FoldersPane> {
                   ),
                   label: 'Root folder',
                   count: unfiled,
-                  active: on(NoteScope.unfiled),
-                  onTap: () => widget.onScope(NoteScope.unfiled),
+                  active: !_tree && on(NoteScope.unfiled),
+                  open: _tree ? _openFolders.contains('') : null,
+                  onTap: _tree
+                      ? () => _toggleFolder('')
+                      : () => widget.onScope(NoteScope.unfiled),
                 ),
+              if (_tree && unfiled > 0 && _openFolders.contains(''))
+                _treeNotes(controller, ''),
               ReorderableListView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -482,8 +580,37 @@ class _FoldersPaneState extends State<FoldersPane> {
   ) {
     final colour = controller.colorOf(folder);
     final scope = NoteScope.folder(folder);
+    final isOpen = _tree && _openFolders.contains(folder);
     return Padding(
       key: ValueKey('folder-$folder'),
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          _folderRowBody(
+            context,
+            controller,
+            index,
+            folder,
+            count,
+            colour,
+            scope,
+          ),
+          if (isOpen) _treeNotes(controller, folder),
+        ],
+      ),
+    );
+  }
+
+  Widget _folderRowBody(
+    BuildContext context,
+    VaultController controller,
+    int index,
+    String folder,
+    int count,
+    int? colour,
+    NoteScope scope,
+  ) {
+    return Padding(
       padding: EdgeInsets.zero,
       child: _renaming == folder
           ? Padding(
@@ -519,8 +646,11 @@ class _FoldersPaneState extends State<FoldersPane> {
               // The full name on hover: a long one is cut to the column.
               tooltip: folder,
               count: count,
-              active: widget.view == 'notes' && widget.scope == scope,
-              onTap: () => widget.onScope(scope),
+              active: !_tree && widget.view == 'notes' && widget.scope == scope,
+              open: _tree ? _openFolders.contains(folder) : null,
+              onTap: _tree
+                  ? () => _toggleFolder(folder)
+                  : () => widget.onScope(scope),
               menu: PopupMenuButton<String>(
                 tooltip: 'Project menu',
                 style: _compactButton,
@@ -593,7 +723,12 @@ class _PaneRow extends StatefulWidget {
     this.menu,
     this.dense = false,
     this.tooltip,
+    this.open,
   });
+
+  /// A tree row: true when its notes are shown, false when folded, null for
+  /// a row that is not a branch.
+  final bool? open;
 
   final Widget icon;
   final String label;
@@ -627,6 +762,7 @@ class _PaneRowState extends State<_PaneRow> {
       :menu,
       :dense,
       :tooltip,
+      :open,
     ) = widget;
     final showMenu = menu != null && (_hover || _focused);
     final tint = color ?? Theme.of(context).colorScheme.primary;
@@ -654,6 +790,15 @@ class _PaneRowState extends State<_PaneRow> {
             child: Row(
               children: [
                 const SizedBox(width: 8),
+                if (open != null)
+                  SizedBox(
+                    width: 16,
+                    child: Icon(
+                      open ? Icons.expand_more : Icons.chevron_right,
+                      size: 16,
+                      color: muted,
+                    ),
+                  ),
                 SizedBox(width: 26, child: Center(child: icon)),
                 const SizedBox(width: 8),
                 Expanded(
@@ -736,6 +881,148 @@ class _TagPill extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               color: selected ? scheme.onPrimary : scheme.primary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A note under its folder in the tree: its title, a line of text and the
+/// date; the menu shows on hover.
+class _TreeNote extends StatefulWidget {
+  const _TreeNote({
+    super.key,
+    required this.note,
+    required this.selected,
+    required this.pinned,
+    required this.secret,
+    required this.onTap,
+  });
+
+  final Note note;
+  final bool selected;
+  final bool pinned;
+  final bool secret;
+  final VoidCallback onTap;
+
+  @override
+  State<_TreeNote> createState() => _TreeNoteState();
+}
+
+class _TreeNoteState extends State<_TreeNote> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final theme = Theme.of(context);
+    final shell = theme.extension<ShellStyle>();
+    final muted =
+        shell?.muted ?? theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final wash =
+        shell?.activeColor ?? theme.colorScheme.primary.withValues(alpha: 0.12);
+    final controller = context.read<VaultController>();
+    final snippet = w.secret ? '🔒 Secret note' : firstLineOf(w.note);
+    final second =
+        '${snippet.isEmpty ? 'No text yet' : snippet} · '
+        '${noteStampLabel(w.note.modified, DateTime.now())}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(26, 0, 6, 0),
+      child: Material(
+        color: w.selected ? wash : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: w.onTap,
+          onHover: (h) => setState(() => _hover = h),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 0, 6),
+            child: Row(
+              children: [
+                Icon(
+                  w.secret ? Icons.lock_outline : Icons.description_outlined,
+                  size: 16,
+                  color: muted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        w.note.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: w.selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        second,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (w.pinned && !_hover)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Icon(
+                      Icons.push_pin,
+                      size: 12,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                Visibility(
+                  visible: _hover || w.selected,
+                  maintainState: true,
+                  maintainSize: false,
+                  child: PopupMenuButton<String>(
+                    tooltip: 'Note actions',
+                    style: _compactButton,
+                    icon: const Icon(Icons.more_horiz, size: 16),
+                    onSelected: (v) => switch (v) {
+                      'pin' => controller.togglePin(w.note.title),
+                      'secret' => controller.toggleSecret(w.note.title),
+                      'rename' => renameNoteWithDialog(context, w.note),
+                      'archive' => controller.archiveNote(w.note),
+                      'delete' => confirmDeleteNote(context, w.note),
+                      _ => null,
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'pin',
+                        child: Text(w.pinned ? 'Unpin' : 'Pin to top'),
+                      ),
+                      PopupMenuItem(
+                        value: 'secret',
+                        child: Text(
+                          w.secret ? 'Unmark secret' : 'Mark as secret',
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'rename',
+                        child: Text('Rename'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'archive',
+                        child: Text('Archive'),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
