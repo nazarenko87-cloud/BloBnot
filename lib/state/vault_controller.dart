@@ -940,6 +940,7 @@ class VaultController extends ChangeNotifier {
     bool? livePreview,
     bool? readableWidth,
     bool? lineNumbers,
+    bool? openForReading,
     String? layout,
   }) async {
     _settings = _settings.copyWith(
@@ -951,6 +952,7 @@ class VaultController extends ChangeNotifier {
       livePreview: livePreview,
       readableWidth: readableWidth,
       lineNumbers: lineNumbers,
+      openForReading: openForReading,
       layout: layout,
     );
     notifyListeners();

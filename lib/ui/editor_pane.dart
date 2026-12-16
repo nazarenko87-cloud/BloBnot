@@ -216,6 +216,12 @@ class _EditorPaneState extends State<EditorPane> {
       final big = note.body.length > _kDeferLoadAbove && _loadedPath != null;
       _loadedPath = note.path;
       _loadedReload = reloadCount;
+      // A note opens for reading (unless settings say otherwise); a blank
+      // new note opens for writing.
+      final reading = context.read<VaultController>().settings.openForReading;
+      _mode = reading && note.body.trim().isNotEmpty
+          ? ViewMode.preview
+          : ViewMode.edit;
       // Leaving a secret note hides it again.
       _revealed = null;
       if (big) {

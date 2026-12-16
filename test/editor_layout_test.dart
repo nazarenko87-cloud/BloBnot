@@ -9,6 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+/// Notes open for reading; tests that look at the editor switch to it.
+Future<void> editMode(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Edit'));
+  await tester.pump();
+}
+
 void main() {
   late Directory tmp;
   late VaultController controller;
@@ -54,6 +60,8 @@ void main() {
     );
     controller.select(controller.notes.single);
     await tester.pump();
+    await tester.pump();
+    await editMode(tester);
     await tester.pump();
 
     final editor = find.byWidgetPredicate(
@@ -105,10 +113,12 @@ void main() {
 
     controller.select(controller.notes.firstWhere((n) => n.title == 'Long'));
     await tester.pump();
+    await editMode(tester);
     expect(excluded(), isFalse);
 
     controller.select(controller.notes.firstWhere((n) => n.title == 'Huge'));
     await tester.pump();
+    await editMode(tester);
     expect(excluded(), isTrue);
   });
 
@@ -139,6 +149,7 @@ void main() {
     expect(find.byKey(const Key('note-loading')), findsOneWidget);
     await tester.pump();
     expect(find.byKey(const Key('note-loading')), findsNothing);
+    await editMode(tester);
     final editor = find.byWidgetPredicate(
       (w) => w is EditableText && w.controller.text.startsWith('# Big'),
     );
@@ -147,5 +158,31 @@ void main() {
     controller.select(controller.notes.firstWhere((n) => n.title == 'Long'));
     await tester.pump();
     expect(find.byKey(const Key('note-loading')), findsNothing);
+  });
+
+  testWidgets('a note opens for reading, with the editor one click away', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: controller),
+          ChangeNotifierProvider(create: (_) => ExternalFilesController()),
+        ],
+        child: const MaterialApp(home: HomePage()),
+      ),
+    );
+    controller.select(controller.notes.single);
+    await tester.pump();
+    await tester.pump();
+    final editor = find.byWidgetPredicate(
+      (w) => w is EditableText && w.controller.text.startsWith('# Long'),
+    );
+    expect(editor, findsNothing);
+    await editMode(tester);
+    expect(editor, findsOneWidget);
   });
 }

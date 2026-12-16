@@ -31,6 +31,9 @@ class VaultSettings {
 
   final bool lineNumbers;
 
+  /// A note opens in reading view (the eye); the pencil switches to editing.
+  final bool openForReading;
+
   /// Window layout on desktop: 'columns' (folders | notes | editor, the
   /// default), 'classic' (icon rail, grouped list, tabs) or 'horizontal'
   /// (views in a top bar). Independent of the colour theme.
@@ -45,6 +48,7 @@ class VaultSettings {
     this.livePreview = true,
     this.readableWidth = true,
     this.lineNumbers = true,
+    this.openForReading = true,
     this.layout = 'columns',
   });
 
@@ -57,6 +61,7 @@ class VaultSettings {
     'livePreview': livePreview,
     'readableWidth': readableWidth,
     'lineNumbers': lineNumbers,
+    'openForReading': openForReading,
     'layout': layout,
   };
 
@@ -87,6 +92,7 @@ class VaultSettings {
       livePreview: (j['livePreview'] as bool?) ?? true,
       readableWidth: (j['readableWidth'] as bool?) ?? true,
       lineNumbers: (j['lineNumbers'] as bool?) ?? true,
+      openForReading: (j['openForReading'] as bool?) ?? true,
       layout: switch (j['layout']) {
         'classic' => 'classic',
         'horizontal' => 'horizontal',
@@ -104,6 +110,7 @@ class VaultSettings {
     bool? livePreview,
     bool? readableWidth,
     bool? lineNumbers,
+    bool? openForReading,
     String? layout,
   }) => VaultSettings(
     themeMode: themeMode ?? this.themeMode,
@@ -114,6 +121,7 @@ class VaultSettings {
     livePreview: livePreview ?? this.livePreview,
     readableWidth: readableWidth ?? this.readableWidth,
     lineNumbers: lineNumbers ?? this.lineNumbers,
+    openForReading: openForReading ?? this.openForReading,
     layout: layout ?? this.layout,
   );
 }

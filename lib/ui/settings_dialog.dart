@@ -1,162 +1,401 @@
-import '../services/vault_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../main.dart' show kAppVersion;
 import '../services/backup_service.dart';
+import '../services/vault_picker.dart';
 import '../state/vault_controller.dart';
 import 'theme.dart';
 
-/// App settings (original v1.3 layout): theme mode + style, accent, glyph
-/// style, editor font size, notes storage with backup, password.
+/// Settings as a page of its own: a list of sections on the left, the
+/// chosen section as cards on the right. (The name is kept from the time it
+/// was a dialog.)
 Future<void> showSettingsDialog(BuildContext context) {
-  return showDialog<void>(
-    context: context,
-    builder: (context) => const _SettingsDialog(),
-  );
+  return Navigator.of(
+    context,
+  ).push<void>(MaterialPageRoute(builder: (_) => const _SettingsPage()));
 }
 
-class _SettingsDialog extends StatelessWidget {
-  const _SettingsDialog();
+enum _Tab {
+  look('Appearance', Icons.palette_outlined),
+  editor('Editor', Icons.edit_note),
+  storage('Notes storage', Icons.folder_outlined),
+  security('Security', Icons.lock_outline),
+  about('About', Icons.info_outline);
+
+  const _Tab(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class _SettingsPage extends StatefulWidget {
+  const _SettingsPage();
+
+  @override
+  State<_SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<_SettingsPage> {
+  _Tab _tab = _Tab.look;
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<VaultController>();
-    final s = controller.settings;
-    final accent = Theme.of(context).colorScheme.primary;
-
-    return AlertDialog(
-      title: const Text('Settings'),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _Section('Layout'),
-              SegmentedButton<String>(
-                key: const Key('setting-layout'),
-                segments: const [
-                  ButtonSegment(
-                    value: 'columns',
-                    icon: Icon(Icons.view_week_outlined, size: 16),
-                    label: Text('Three columns'),
-                  ),
-                  ButtonSegment(
-                    value: 'classic',
-                    icon: Icon(Icons.view_sidebar_outlined, size: 16),
-                    label: Text('Classic'),
-                  ),
-                  ButtonSegment(
-                    value: 'horizontal',
-                    icon: Icon(Icons.web_asset, size: 16),
-                    label: Text('Horizontal'),
-                  ),
-                ],
-                selected: {s.layout},
-                showSelectedIcon: false,
-                onSelectionChanged: (v) => controller.setTheme(layout: v.first),
-              ),
-              const SizedBox(height: 4),
-              Text(switch (s.layout) {
-                'columns' =>
-                  'Folders, notes with their first line, the open note.',
-                'horizontal' =>
-                  'Views and search in a top bar; folders and tags, notes, '
-                      'the open note.',
-                _ => 'Icon rail, notes grouped by folder, tabs on top.',
-              }, style: Theme.of(context).textTheme.bodySmall),
-              const SizedBox(height: 14),
-              const _Section('Theme'),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'system',
-                    icon: Icon(Icons.settings_suggest, size: 16),
-                    label: Text('System'),
-                  ),
-                  ButtonSegment(
-                    value: 'light',
-                    icon: Icon(Icons.light_mode, size: 16),
-                    label: Text('Light'),
-                  ),
-                  ButtonSegment(
-                    value: 'dark',
-                    icon: Icon(Icons.dark_mode, size: 16),
-                    label: Text('Dark'),
-                  ),
-                ],
-                selected: {s.themeMode},
-                showSelectedIcon: false,
-                onSelectionChanged: (v) => controller.setTheme(mode: v.first),
-              ),
-              const SizedBox(height: 14),
-              const _Section('Theme style'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final st in kThemeStyles)
-                    if (st.lightPane != null)
-                      _StyleSwatch(
-                        style: st,
-                        selected: s.themeStyle == st.id,
-                        onTap: () => controller.setTheme(style: st.id),
-                      ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              const _Section('Other styles'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final st in kThemeStyles)
-                    if (st.lightPane == null)
-                      _StyleSwatch(
-                        style: st,
-                        selected: s.themeStyle == st.id,
-                        onTap: () => controller.setTheme(style: st.id),
-                      ),
-                ],
-              ),
-              // Only the older styles take a chosen accent.
-              if (styleById(s.themeStyle).fixedAccent == null &&
-                  !styleById(s.themeStyle).flat) ...[
-                const SizedBox(height: 14),
-                const _Section('Accent color'),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (var i = 0; i < kAccents.length; i++)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(99),
-                        onTap: () => controller.setTheme(accent: i),
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: kAccents[i],
-                            shape: BoxShape.circle,
-                            border: s.accentIndex == i
-                                ? Border.all(width: 3, color: Colors.white)
-                                : null,
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      key: const Key('settings-page'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _header(context),
+            Divider(height: 1, color: scheme.outlineVariant),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final narrow = box.maxWidth < 760;
+                  final content = _content(context);
+                  if (narrow) {
+                    return Column(
+                      children: [
+                        SizedBox(
+                          height: 52,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            children: [
+                              for (final t in _Tab.values)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    avatar: Icon(t.icon, size: 16),
+                                    label: Text(t.label),
+                                    selected: _tab == t,
+                                    onSelected: (_) => setState(() => _tab = t),
+                                  ),
+                                ),
+                            ],
                           ),
-                          child: s.accentIndex == i
-                              ? const Icon(
-                                  Icons.check,
-                                  size: 16,
-                                  color: Colors.black87,
-                                )
-                              : null,
+                        ),
+                        Expanded(child: content),
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 0, 20),
+                        child: _nav(context),
+                      ),
+                      Expanded(child: content),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      child: Row(
+        children: [
+          OutlinedButton(
+            key: const Key('settings-back'),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              side: BorderSide(color: scheme.outlineVariant),
+            ),
+            onPressed: () => Navigator.of(context).maybePop(),
+            child: const Text('← Back'),
+          ),
+          const SizedBox(width: 14),
+          Icon(Icons.settings, color: scheme.primary),
+          const SizedBox(width: 10),
+          Text(
+            'Settings',
+            style: Theme.of(
+              context,
+            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _nav(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 240,
+      padding: const EdgeInsets.all(10),
+      decoration: _cardDecoration(context),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final t in _Tab.values) ...[
+            if (t == _Tab.about)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Divider(height: 1, color: scheme.outlineVariant),
+              ),
+            Material(
+              color: _tab == t
+                  ? scheme.primary.withValues(alpha: 0.14)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(() => _tab = t),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 11,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        t.icon,
+                        size: 20,
+                        color: _tab == t ? scheme.primary : null,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Text(
+                          t.label,
+                          style: TextStyle(
+                            fontWeight: _tab == t
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: _tab == t ? scheme.primary : null,
+                          ),
                         ),
                       ),
-                  ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final controller = context.watch<VaultController>();
+    final cards = switch (_tab) {
+      _Tab.look => _look(context, controller),
+      _Tab.editor => _editor(context, controller),
+      _Tab.storage => _storage(context, controller),
+      _Tab.security => _security(context),
+      _Tab.about => _about(context),
+    };
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 920),
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Text(
+                _tab.label,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            ...cards,
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Sections ──────────────────────────────────────────────────────────
+
+  List<Widget> _look(BuildContext context, VaultController controller) {
+    final s = controller.settings;
+    final style = styleById(s.themeStyle);
+    return [
+      _Card(
+        title: 'Layout',
+        icon: Icons.view_quilt_outlined,
+        rows: [
+          _Row(
+            icon: Icons.space_dashboard_outlined,
+            title: 'Window layout',
+            subtitle: switch (s.layout) {
+              'columns' =>
+                'Folders, notes with their first line, the open note.',
+              'horizontal' =>
+                'Views and search in a top bar; folders and tags, notes, '
+                    'the open note.',
+              _ => 'Icon rail, notes grouped by folder, tabs on top.',
+            },
+            trailing: SegmentedButton<String>(
+              key: const Key('setting-layout'),
+              segments: const [
+                ButtonSegment(
+                  value: 'columns',
+                  icon: Icon(Icons.view_week_outlined, size: 16),
+                  label: Text('Three columns'),
+                ),
+                ButtonSegment(
+                  value: 'classic',
+                  icon: Icon(Icons.view_sidebar_outlined, size: 16),
+                  label: Text('Classic'),
+                ),
+                ButtonSegment(
+                  value: 'horizontal',
+                  icon: Icon(Icons.web_asset, size: 16),
+                  label: Text('Horizontal'),
                 ),
               ],
-              const SizedBox(height: 14),
-              const _Section('Editor font size'),
-              Row(
+              selected: {s.layout},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => controller.setTheme(layout: v.first),
+            ),
+          ),
+        ],
+      ),
+      _Card(
+        title: 'Theme',
+        icon: Icons.brush_outlined,
+        rows: [
+          _Row(
+            icon: Icons.brightness_6_outlined,
+            title: 'Colour mode',
+            subtitle: 'Saved with the vault, so it follows it to other PCs.',
+            trailing: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'system',
+                  icon: Icon(Icons.settings_suggest, size: 16),
+                  label: Text('System'),
+                ),
+                ButtonSegment(
+                  value: 'light',
+                  icon: Icon(Icons.light_mode, size: 16),
+                  label: Text('Light'),
+                ),
+                ButtonSegment(
+                  value: 'dark',
+                  icon: Icon(Icons.dark_mode, size: 16),
+                  label: Text('Dark'),
+                ),
+              ],
+              selected: {s.themeMode},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => controller.setTheme(mode: v.first),
+            ),
+          ),
+          _Row(
+            icon: Icons.color_lens_outlined,
+            title: 'Theme style',
+            below: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final st in kThemeStyles)
+                  if (st.lightPane != null)
+                    _StyleSwatch(
+                      style: st,
+                      selected: s.themeStyle == st.id,
+                      onTap: () => controller.setTheme(style: st.id),
+                    ),
+              ],
+            ),
+          ),
+          _Row(
+            icon: Icons.history_toggle_off,
+            title: 'Other styles',
+            below: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final st in kThemeStyles)
+                  if (st.lightPane == null)
+                    _StyleSwatch(
+                      style: st,
+                      selected: s.themeStyle == st.id,
+                      onTap: () => controller.setTheme(style: st.id),
+                    ),
+              ],
+            ),
+          ),
+          // Only the older styles take a chosen accent.
+          if (style.fixedAccent == null && !style.flat)
+            _Row(
+              icon: Icons.circle_outlined,
+              title: 'Accent colour',
+              below: Wrap(
+                spacing: 8,
+                children: [
+                  for (var i = 0; i < kAccents.length; i++)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () => controller.setTheme(accent: i),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: kAccents[i],
+                          shape: BoxShape.circle,
+                          border: s.accentIndex == i
+                              ? Border.all(width: 3, color: Colors.white)
+                              : null,
+                        ),
+                        child: s.accentIndex == i
+                            ? const Icon(
+                                Icons.check,
+                                size: 16,
+                                color: Colors.black87,
+                              )
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _editor(BuildContext context, VaultController controller) {
+    final s = controller.settings;
+    return [
+      _Card(
+        title: 'Reading and writing',
+        icon: Icons.edit_note,
+        rows: [
+          _Row(
+            icon: Icons.visibility_outlined,
+            title: 'Open notes for reading',
+            subtitle:
+                'A note opens in the reading view; the pencil switches to '
+                'editing. A blank new note always opens for writing.',
+            trailing: Switch(
+              key: const Key('setting-open-reading'),
+              value: s.openForReading,
+              onChanged: (v) => controller.setTheme(openForReading: v),
+            ),
+          ),
+          _Row(
+            icon: Icons.text_fields,
+            title: 'Editor font size',
+            trailing: SizedBox(
+              width: 280,
+              child: Row(
                 children: [
                   Expanded(
                     child: Slider(
@@ -173,102 +412,133 @@ class _SettingsDialog extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              const _Section('Editor'),
-              SwitchListTile(
-                key: const Key('setting-live-preview'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Live preview'),
-                subtitle: const Text(
-                  'Formatted text while you write; Markdown marks show only '
-                  'on the line you are editing',
-                ),
-                value: s.livePreview,
-                onChanged: (v) => controller.setTheme(livePreview: v),
-              ),
-              SwitchListTile(
-                key: const Key('setting-readable-width'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Readable line width'),
-                subtitle: const Text(
-                  'Lines stop at about 100 characters, centred on wide windows',
-                ),
-                value: s.readableWidth,
-                onChanged: (v) => controller.setTheme(readableWidth: v),
-              ),
-              SwitchListTile(
-                key: const Key('setting-line-numbers'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Line numbers'),
-                value: s.lineNumbers,
-                onChanged: (v) => controller.setTheme(lineNumbers: v),
-              ),
-              const SizedBox(height: 6),
-              const _Section('Notes storage'),
-              Text(
+            ),
+          ),
+          _Row(
+            icon: Icons.auto_awesome_outlined,
+            title: 'Live preview',
+            subtitle:
+                'Formatted text while you write; Markdown marks show only on '
+                'the line you are editing.',
+            trailing: Switch(
+              key: const Key('setting-live-preview'),
+              value: s.livePreview,
+              onChanged: (v) => controller.setTheme(livePreview: v),
+            ),
+          ),
+          _Row(
+            icon: Icons.format_align_center,
+            title: 'Readable line width',
+            subtitle:
+                'Lines stop at about 100 characters, centred on wide windows.',
+            trailing: Switch(
+              key: const Key('setting-readable-width'),
+              value: s.readableWidth,
+              onChanged: (v) => controller.setTheme(readableWidth: v),
+            ),
+          ),
+          _Row(
+            icon: Icons.format_list_numbered,
+            title: 'Line numbers',
+            trailing: Switch(
+              key: const Key('setting-line-numbers'),
+              value: s.lineNumbers,
+              onChanged: (v) => controller.setTheme(lineNumbers: v),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _storage(BuildContext context, VaultController controller) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return [
+      _Card(
+        title: 'Notes storage',
+        icon: Icons.folder_outlined,
+        rows: [
+          _Row(
+            icon: Icons.folder_open,
+            title: 'Vault folder',
+            subtitle:
                 'A folder of .md files. Point it at a folder synced by '
                 'Google Drive to access your notes on your phone too.',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                controller.vaultRoot ?? '(no vault selected)',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: accent),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.folder_open, size: 18),
-                    label: const Text('Choose folder…'),
-                    onPressed: () async {
-                      final dir = await pickVaultId();
-                      if (dir == null || !context.mounted) return;
-                      final controller = context.read<VaultController>();
-                      await controller.openVault(dir);
-                      final error = controller.openError;
-                      if (error != null && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(error),
-                            duration: const Duration(seconds: 6),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.archive_outlined, size: 18),
-                    label: const Text('Backup vault (.zip)'),
-                    onPressed: () => _backup(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const _Section('Security'),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.lock_outline, size: 18),
-                label: const Text('Password…'),
-                onPressed: () => _passwordDialog(context),
-              ),
-            ],
+            below: Text(
+              controller.vaultRoot ?? '(no vault selected)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: accent),
+            ),
+            trailing: FilledButton.tonalIcon(
+              icon: const Icon(Icons.folder_open, size: 18),
+              label: const Text('Choose folder…'),
+              onPressed: () => _chooseFolder(context),
+            ),
+          ),
+          _Row(
+            icon: Icons.archive_outlined,
+            title: 'Backup',
+            subtitle: 'Saves the whole vault as one .zip file.',
+            trailing: FilledButton.tonalIcon(
+              icon: const Icon(Icons.archive_outlined, size: 18),
+              label: const Text('Backup vault (.zip)'),
+              onPressed: () => _backup(context),
+            ),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _security(BuildContext context) => [
+    _Card(
+      title: 'Security',
+      icon: Icons.lock_outline,
+      rows: [
+        _Row(
+          icon: Icons.password,
+          title: 'Launch password',
+          subtitle: 'Asked when the app starts. Leave empty to remove it.',
+          trailing: FilledButton.tonalIcon(
+            icon: const Icon(Icons.lock_outline, size: 18),
+            label: const Text('Password…'),
+            onPressed: () => _passwordDialog(context),
           ),
         ),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+      ],
+    ),
+  ];
+
+  List<Widget> _about(BuildContext context) => [
+    _Card(
+      title: 'About',
+      icon: Icons.info_outline,
+      rows: [
+        _Row(
+          icon: Icons.sell_outlined,
+          title: 'BloBnot',
+          subtitle: 'Notes as plain Markdown files in a folder you own.',
+          trailing: Text(
+            'v$kAppVersion',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
         ),
       ],
-    );
+    ),
+  ];
+
+  Future<void> _chooseFolder(BuildContext context) async {
+    final dir = await pickVaultId();
+    if (dir == null || !context.mounted) return;
+    final controller = context.read<VaultController>();
+    await controller.openVault(dir);
+    final error = controller.openError;
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error), duration: const Duration(seconds: 6)),
+      );
+    }
   }
 
   Future<void> _backup(BuildContext context) async {
@@ -365,20 +635,139 @@ class _SettingsDialog extends StatelessWidget {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section(this.text);
-  final String text;
+
+BoxDecoration _cardDecoration(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return BoxDecoration(
+    color: scheme.surface,
+    borderRadius: BorderRadius.circular(16),
+    border: Border.all(color: scheme.outlineVariant),
+    boxShadow: [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: 0.05),
+        blurRadius: 12,
+        offset: const Offset(0, 3),
+      ),
+    ],
+  );
+}
+
+/// A titled card holding rows separated by hairlines.
+class _Card extends StatelessWidget {
+  const _Card({required this.title, required this.icon, required this.rows});
+  final String title;
+  final IconData icon;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: Theme.of(context).colorScheme.primary,
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Container(
+        decoration: _cardDecoration(context),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              child: Row(
+                children: [
+                  Icon(icon, size: 20, color: scheme.primary),
+                  const SizedBox(width: 10),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final r in rows) ...[
+              Divider(height: 1, color: scheme.outlineVariant),
+              r,
+            ],
+          ],
         ),
+      ),
+    );
+  }
+}
+
+/// One setting: icon, title and hint on the left, its control on the right
+/// (or under the text when [below] is given or the card is narrow).
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.below,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget? below;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (subtitle != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              subtitle!,
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+          ),
+        if (below != null)
+          Padding(padding: const EdgeInsets.only(top: 10), child: below),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final stacked = trailing != null && box.maxWidth < 620;
+          final lead = Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(icon, size: 20, color: muted),
+              ),
+              const SizedBox(width: 14),
+              Expanded(child: text),
+            ],
+          );
+          if (trailing == null) return lead;
+          if (stacked) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                lead,
+                const SizedBox(height: 10),
+                Align(alignment: Alignment.centerLeft, child: trailing),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: lead),
+              const SizedBox(width: 16),
+              Flexible(flex: 0, child: trailing!),
+            ],
+          );
+        },
       ),
     );
   }

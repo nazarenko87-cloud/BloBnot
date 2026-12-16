@@ -160,6 +160,8 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, const Size(1280, 800));
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pump();
     expect(find.byKey(const Key('rail')), findsOneWidget);
     expect(find.byTooltip('Bold'), findsWidgets);
 
@@ -170,7 +172,7 @@ void main() {
     expect(find.byKey(const Key('rail')), findsNothing);
     expect(find.text('Search notes…'), findsNothing);
     expect(find.byTooltip('Bold'), findsNothing);
-    expect(find.text('Alpha'), findsOneWidget); // the note's title stays
+    expect(find.text('Alpha'), findsWidgets); // the note's title stays
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
