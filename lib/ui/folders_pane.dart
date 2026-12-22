@@ -60,30 +60,62 @@ class _FoldersPaneState extends State<FoldersPane> {
   static const _tagsShown = 12;
   bool _allTags = false;
 
-  /// Tags start folded; the choice lasts for the session.
+  /// Tags start folded.
   static bool _tagsOpen = false;
 
   /// Folders whose notes are shown in the tree ('' is the vault's root).
   static final Set<String> _openFolders = {};
   String? _treePath;
 
+  /// Open folders and tags are remembered between runs.
+  static bool _restored = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_restored) unawaited(_restore());
+  }
+
+  Future<void> _restore() async {
+    _restored = true;
+    final saved = await AppState.read('tree');
+    if (saved is! Map) return;
+    if (saved['open'] case final List<dynamic> open) {
+      _openFolders.addAll(open.whereType<String>());
+    }
+    if (saved['tags'] case final bool tags) _tagsOpen = tags;
+    if (mounted) setState(() {});
+  }
+
+  void _remember() {
+    final known = context.read<VaultController>().projects;
+    unawaited(
+      AppState.write('tree', {
+        'open': [
+          for (final f in _openFolders)
+            if (f.isEmpty || known.contains(f)) f,
+        ],
+        'tags': _tagsOpen,
+      }),
+    );
+  }
+
   bool get _tree => widget.viewsInBar;
 
-  void _toggleFolder(String key) => setState(
-    () => _openFolders.contains(key)
-        ? _openFolders.remove(key)
-        : _openFolders.add(key),
-  );
+  void _toggleFolder(String key) {
+    setState(() {
+      if (!_openFolders.remove(key)) _openFolders.add(key);
+    });
+    _remember();
+  }
 
   /// The notes of one folder, newest first, as tree rows.
-  Widget _treeNotes(VaultController controller, String folder) {
-    final notes =
-        controller.notes
-            .where((n) => controller.projectOf(n) == folder)
-            .toList()
-          ..sort((a, b) => b.modified.compareTo(a.modified));
-    return Column(children: [for (final n in notes) _treeNote(controller, n)]);
-  }
+  Widget _treeNotes(VaultController controller, String folder) => Column(
+    children: [
+      for (final n in controller.notesByFolder[folder] ?? const <Note>[])
+        _treeNote(controller, n),
+    ],
+  );
 
   Widget _treeNote(VaultController controller, Note n) => _TreeNote(
     key: ValueKey('tree-${n.path}'),
@@ -103,25 +135,12 @@ class _FoldersPaneState extends State<FoldersPane> {
     final notes = controller.notes;
     final onNotes = widget.view == 'notes';
 
-    final counts = <String, int>{};
-    var unfiled = 0;
-    var pinned = 0;
-    final tagCounts = <String, int>{};
-    final tagSpelling = <String, String>{};
-    for (final n in notes) {
-      final folder = controller.projectOf(n);
-      if (folder.isEmpty) {
-        unfiled++;
-      } else {
-        counts[folder] = (counts[folder] ?? 0) + 1;
-      }
-      if (controller.isPinned(n.title)) pinned++;
-      for (final t in n.tags.toSet()) {
-        final key = t.toLowerCase();
-        tagCounts[key] = (tagCounts[key] ?? 0) + 1;
-        tagSpelling.putIfAbsent(key, () => t);
-      }
-    }
+    final counts = {
+      for (final e in controller.notesByFolder.entries) e.key: e.value.length,
+    };
+    final unfiled = counts[''] ?? 0;
+    final pinned = notes.where((n) => controller.isPinned(n.title)).length;
+    final tagCounts = controller.tagCounts;
     final tags = tagCounts.keys.toList()
       ..sort((a, b) {
         final byCount = tagCounts[b]!.compareTo(tagCounts[a]!);
@@ -165,7 +184,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                 if (widget.onToggleCompact != null)
                   IconButton(
                     key: const Key('pane-collapse'),
-                    tooltip: 'Collapse to icons',
+                    tooltip: tr('Collapse to icons'),
                     style: _compactButton,
                     icon: const Icon(Icons.chevron_left, size: 18),
                     onPressed: widget.onToggleCompact,
@@ -180,7 +199,7 @@ class _FoldersPaneState extends State<FoldersPane> {
               ? OutlinedButton.icon(
                   key: const Key('pane-new-note'),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New note'),
+                  label: Text(tr('New note')),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(36),
                     shape: RoundedRectangleBorder(
@@ -192,7 +211,7 @@ class _FoldersPaneState extends State<FoldersPane> {
               : FilledButton.icon(
                   key: const Key('pane-new-note'),
                   icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New note'),
+                  label: Text(tr('New note')),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(36),
                     shape: RoundedRectangleBorder(
@@ -218,14 +237,14 @@ class _FoldersPaneState extends State<FoldersPane> {
                       color: kHotColor,
                     ),
                   ),
-                  label: 'Hot tasks',
+                  label: tr('Hot tasks'),
                   active: widget.view == 'hot',
                   color: kHotColor,
                   onTap: widget.onHot,
                 ),
                 _PaneRow(
                   icon: const Icon(Icons.notes, size: 20),
-                  label: 'All notes',
+                  label: tr('All notes'),
                   count: notes.length,
                   active: on(NoteScope.all),
                   onTap: () => widget.onScope(NoteScope.all),
@@ -233,27 +252,27 @@ class _FoldersPaneState extends State<FoldersPane> {
                 if (pinned > 0)
                   _PaneRow(
                     icon: const Icon(Icons.push_pin_outlined, size: 19),
-                    label: 'Pinned',
+                    label: tr('Pinned'),
                     count: pinned,
                     active: on(NoteScope.pinned),
                     onTap: () => widget.onScope(NoteScope.pinned),
                   ),
                 _PaneRow(
                   icon: const Icon(Icons.dashboard_outlined, size: 19),
-                  label: 'Dashboard',
+                  label: tr('Dashboard'),
                   active: widget.view == 'dashboard',
                   onTap: widget.onDashboard,
                 ),
                 _PaneRow(
                   icon: const Icon(Icons.table_chart_outlined, size: 19),
-                  label: 'Table',
-                  tooltip: 'Table — notes by their fields',
+                  label: tr('Table'),
+                  tooltip: tr('Table — notes by their fields'),
                   active: widget.view == 'table',
                   onTap: widget.onTable,
                 ),
                 _PaneRow(
                   icon: const Icon(Icons.archive_outlined, size: 19),
-                  label: 'Archive',
+                  label: tr('Archive'),
                   active: false,
                   onTap: widget.onArchive,
                 ),
@@ -262,9 +281,9 @@ class _FoldersPaneState extends State<FoldersPane> {
                 padding: const EdgeInsets.fromLTRB(16, 14, 6, 2),
                 child: Row(
                   children: [
-                    Expanded(child: _label(context, 'Folders')),
+                    Expanded(child: _label(context, tr('Folders'))),
                     IconButton(
-                      tooltip: 'New project (folder)',
+                      tooltip: tr('New folder'),
                       style: _compactButton,
                       icon: const Icon(
                         Icons.create_new_folder_outlined,
@@ -279,7 +298,7 @@ class _FoldersPaneState extends State<FoldersPane> {
               if (_tree && pinned > 0) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
-                  child: _label(context, 'Pinned'),
+                  child: _label(context, tr('Pinned')),
                 ),
                 for (final n in notes.where(
                   (n) => controller.isPinned(n.title),
@@ -296,7 +315,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                       ),
                       IconButton(
                         key: const Key('tree-clear-tag'),
-                        tooltip: 'Show all folders',
+                        tooltip: tr('Show all folders'),
                         style: _compactButton,
                         icon: const Icon(Icons.close, size: 16),
                         onPressed: () => widget.onScope(NoteScope.all),
@@ -317,7 +336,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     size: 18,
                     color: _muted(context),
                   ),
-                  label: 'Root folder',
+                  label: tr('Root folder'),
                   count: unfiled,
                   active: !_tree && on(NoteScope.unfiled),
                   open: _tree ? _openFolders.contains('') : null,
@@ -342,7 +361,7 @@ class _FoldersPaneState extends State<FoldersPane> {
               if (widget.viewsInBar && tags.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                  child: _label(context, 'Tags'),
+                  child: _label(context, tr('Tags')),
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -352,7 +371,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     children: [
                       for (final t in shownTags)
                         _TagPill(
-                          label: tagSpelling[t]!,
+                          label: t,
                           selected: on(NoteScope.tag(t)),
                           onTap: () => widget.onScope(NoteScope.tag(t)),
                         ),
@@ -360,7 +379,11 @@ class _FoldersPaneState extends State<FoldersPane> {
                         TextButton(
                           onPressed: () => setState(() => _allTags = !_allTags),
                           child: Text(
-                            _allTags ? 'Show fewer' : 'Show all ${tags.length}',
+                            _allTags
+                                ? tr('Show fewer')
+                                : tr('Show all {count}', {
+                                    'count': tags.length,
+                                  }),
                           ),
                         ),
                     ],
@@ -371,12 +394,15 @@ class _FoldersPaneState extends State<FoldersPane> {
                 InkWell(
                   key: const Key('tags-toggle'),
                   borderRadius: BorderRadius.circular(8),
-                  onTap: () => setState(() => _tagsOpen = !_tagsOpen),
+                  onTap: () {
+                    setState(() => _tagsOpen = !_tagsOpen);
+                    _remember();
+                  },
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                     child: Row(
                       children: [
-                        _label(context, 'Tags'),
+                        _label(context, tr('Tags')),
                         const SizedBox(width: 6),
                         Text(
                           '${tags.length}',
@@ -406,7 +432,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                           color: _muted(context),
                         ),
                       ),
-                      label: tagSpelling[t]!,
+                      label: t,
                       count: tagCounts[t],
                       dense: true,
                       active: on(NoteScope.tag(t)),
@@ -420,7 +446,11 @@ class _FoldersPaneState extends State<FoldersPane> {
                         child: TextButton(
                           onPressed: () => setState(() => _allTags = !_allTags),
                           child: Text(
-                            _allTags ? 'Show fewer' : 'Show all ${tags.length}',
+                            _allTags
+                                ? tr('Show fewer')
+                                : tr('Show all {count}', {
+                                    'count': tags.length,
+                                  }),
                           ),
                         ),
                       ),
@@ -478,14 +508,14 @@ class _FoldersPaneState extends State<FoldersPane> {
         if (widget.onToggleCompact != null)
           IconButton(
             key: const Key('pane-expand'),
-            tooltip: 'Show folder names',
+            tooltip: tr('Show folder names'),
             style: _compactButton,
             icon: const Icon(Icons.chevron_right, size: 18),
             onPressed: widget.onToggleCompact,
           ),
         IconButton.filled(
           key: const Key('pane-new-note'),
-          tooltip: 'New note',
+          tooltip: tr('New note'),
           icon: const Icon(Icons.add, size: 20),
           onPressed: widget.onNewNote,
         ),
@@ -502,39 +532,43 @@ class _FoldersPaneState extends State<FoldersPane> {
                       size: 21,
                       color: kHotColor,
                     ),
-                    'Hot tasks (${controller.hotInProgressCount})',
+                    tr('Hot tasks ({count})', {
+                      'count': controller.hotInProgressCount,
+                    }),
                     widget.view == 'hot',
                     widget.onHot,
                     key: const Key('rail-hot'),
                   ),
                   item(
                     plain(Icons.notes),
-                    'All notes (${controller.notes.length})',
+                    tr('All notes ({count})', {
+                      'count': controller.notes.length,
+                    }),
                     on(NoteScope.all),
                     () => widget.onScope(NoteScope.all),
                   ),
                   if (pinned > 0)
                     item(
                       plain(Icons.push_pin_outlined),
-                      'Pinned ($pinned)',
+                      tr('Pinned ({count})', {'count': pinned}),
                       on(NoteScope.pinned),
                       () => widget.onScope(NoteScope.pinned),
                     ),
                   item(
                     plain(Icons.dashboard_outlined),
-                    'Dashboard',
+                    tr('Dashboard'),
                     widget.view == 'dashboard',
                     widget.onDashboard,
                   ),
                   item(
                     plain(Icons.table_chart_outlined),
-                    'Table',
+                    tr('Table'),
                     widget.view == 'table',
                     widget.onTable,
                   ),
                   item(
                     plain(Icons.archive_outlined),
-                    'Archive',
+                    tr('Archive'),
                     false,
                     widget.onArchive,
                   ),
@@ -542,7 +576,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                   if (unfiled > 0)
                     item(
                       plain(Icons.home_outlined),
-                      'Root folder ($unfiled)',
+                      tr('Root folder ({count})', {'count': unfiled}),
                       on(NoteScope.unfiled),
                       () => widget.onScope(NoteScope.unfiled),
                     ),
@@ -628,10 +662,8 @@ class _FoldersPaneState extends State<FoldersPane> {
               icon: ReorderableDragStartListener(
                 index: index,
                 child: Pulse(
-                  enabled: controller.notes.any(
-                    (n) =>
-                        controller.projectOf(n) == folder &&
-                        controller.hasAnyReminder(n),
+                  enabled: (controller.notesByFolder[folder] ?? const []).any(
+                    controller.hasAnyReminder,
                   ),
                   child: Icon(
                     Icons.folder,
@@ -652,7 +684,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                   ? () => _toggleFolder(folder)
                   : () => widget.onScope(scope),
               menu: PopupMenuButton<String>(
-                tooltip: 'Project menu',
+                tooltip: tr('Folder menu'),
                 style: _compactButton,
                 icon: const Icon(Icons.more_horiz, size: 16),
                 onSelected: (v) => switch (v) {
@@ -662,11 +694,14 @@ class _FoldersPaneState extends State<FoldersPane> {
                   'delete' => _deleteProject(context, folder, count),
                   _ => null,
                 },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'add_note', child: Text('Add note')),
-                  PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  PopupMenuItem(value: 'color', child: Text('Colour…')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete project')),
+                itemBuilder: (context) => [
+                  PopupMenuItem(value: 'add_note', child: Text(tr('Add note'))),
+                  PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
+                  PopupMenuItem(value: 'color', child: Text(tr('Colour…'))),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(tr('Delete folder')),
+                  ),
                 ],
               ),
             ),
@@ -683,13 +718,20 @@ class _FoldersPaneState extends State<FoldersPane> {
       final ok = await controller.renameProject(folder, name);
       if (!ok) {
         messenger?.showSnackBar(
-          SnackBar(content: Text('Could not rename: "$name" is taken')),
+          SnackBar(
+            content: Text(
+              tr('Could not rename: "{name}" is taken', {'name': name}),
+            ),
+          ),
         );
-      } else if (wasOpen) {
-        widget.onScope(NoteScope.folder(name.trim()));
+      } else {
+        if (_openFolders.remove(folder)) _openFolders.add(name.trim());
+        if (wasOpen) widget.onScope(NoteScope.folder(name.trim()));
       }
     } on Exception catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text('Rename failed: $e')));
+      messenger?.showSnackBar(
+        SnackBar(content: Text(tr('Rename failed: {error}', {'error': e}))),
+      );
     }
   }
 
@@ -924,7 +966,7 @@ class _TreeNoteState extends State<_TreeNote> {
     final wash =
         shell?.activeColor ?? theme.colorScheme.primary.withValues(alpha: 0.12);
     final controller = context.read<VaultController>();
-    final snippet = w.secret ? '🔒 Secret note' : firstLineOf(w.note);
+    final snippet = w.secret ? tr('🔒 Secret note') : firstLineOf(w.note);
     final second =
         '${snippet.isEmpty ? 'No text yet' : snippet} · '
         '${noteStampLabel(w.note.modified, DateTime.now())}';
@@ -985,7 +1027,7 @@ class _TreeNoteState extends State<_TreeNote> {
                   maintainState: true,
                   maintainSize: false,
                   child: PopupMenuButton<String>(
-                    tooltip: 'Note actions',
+                    tooltip: tr('Note actions'),
                     style: _compactButton,
                     icon: const Icon(Icons.more_horiz, size: 16),
                     onSelected: (v) => switch (v) {
@@ -993,32 +1035,26 @@ class _TreeNoteState extends State<_TreeNote> {
                       'secret' => controller.toggleSecret(w.note.title),
                       'rename' => renameNoteWithDialog(context, w.note),
                       'archive' => controller.archiveNote(w.note),
-                      'delete' => confirmDeleteNote(context, w.note),
+                      'delete' => deleteNote(context, w.note),
                       _ => null,
                     },
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'pin',
-                        child: Text(w.pinned ? 'Unpin' : 'Pin to top'),
+                        child: Text(w.pinned ? tr('Unpin') : tr('Pin to top')),
                       ),
                       PopupMenuItem(
                         value: 'secret',
                         child: Text(
-                          w.secret ? 'Unmark secret' : 'Mark as secret',
+                          w.secret ? tr('Unmark secret') : tr('Mark as secret'),
                         ),
                       ),
-                      const PopupMenuItem(
-                        value: 'rename',
-                        child: Text('Rename'),
-                      ),
-                      const PopupMenuItem(
+                      PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
+                      PopupMenuItem(
                         value: 'archive',
-                        child: Text('Archive'),
+                        child: Text(tr('Archive')),
                       ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Text('Delete'),
-                      ),
+                      PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
                     ],
                   ),
                 ),

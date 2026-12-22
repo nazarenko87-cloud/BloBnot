@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/tr.dart';
+
 /// Edits a piece of text right where it is shown — a hot task, a table cell —
 /// instead of in a pop-up. Enter or clicking elsewhere saves; Esc cancels.
 /// Owns its controller, so the field stays valid for as long as it is on
@@ -91,7 +93,10 @@ class _InlineTextEditorState extends State<InlineTextEditor> {
             borderRadius: BorderRadius.circular(8),
             borderSide: BorderSide(color: accent, width: 1.5),
           ),
-          helperText: widget.helperText,
+          helperText: switch (widget.helperText) {
+            final text? => tr(text),
+            null => null,
+          },
           helperStyle: const TextStyle(fontSize: 11),
         ),
       ),

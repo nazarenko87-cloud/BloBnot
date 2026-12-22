@@ -34,7 +34,7 @@ extension VaultHotTasks on VaultController {
         }
         _hotError = null;
       } on Exception catch (e) {
-        _hotError = 'Could not load hot tasks: $e';
+        _hotError = tr('Could not load hot tasks: {error}', {'error': e});
       }
     });
   }

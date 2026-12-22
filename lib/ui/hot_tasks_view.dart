@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/dates.dart';
+import '../l10n/tr.dart';
 import '../state/vault_controller.dart';
 import '../utils/hot_tasks.dart';
 import 'inline_editor.dart';
@@ -52,14 +54,14 @@ class _HotTasksViewState extends State<HotTasksView> {
     final gap = narrow ? 8.0 : kShellGap;
 
     final inProgress = _Column(
-      title: 'In progress',
+      title: tr('In progress'),
       dot: kHotColor,
       count: open.length,
       showTitle: !narrow,
       child: _InProgressList(tasks: open),
     );
     final doneColumn = _Column(
-      title: 'Done',
+      title: tr('Done'),
       dot: kTagGreen,
       count: done.length,
       showTitle: !narrow,
@@ -77,13 +79,13 @@ class _HotTasksViewState extends State<HotTasksView> {
           children: [
             // On a phone the app bar already carries the title.
             if (!narrow)
-              const Row(
+              Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.local_fire_department, color: kHotColor, size: 26),
                   SizedBox(width: 8),
                   Text(
-                    'Hot tasks',
+                    tr('Hot tasks'),
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
                   ),
                 ],
@@ -98,7 +100,7 @@ class _HotTasksViewState extends State<HotTasksView> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _add(),
                 decoration: InputDecoration(
-                  hintText: 'New task — what needs doing?',
+                  hintText: tr('New task — what needs doing?'),
                   counterText: '',
                   isDense: true,
                   prefixIcon: const Icon(Icons.add_task, size: 20),
@@ -106,7 +108,7 @@ class _HotTasksViewState extends State<HotTasksView> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   suffixIcon: IconButton(
-                    tooltip: 'Add task (Enter)',
+                    tooltip: tr('Add task (Enter)'),
                     icon: const Icon(Icons.arrow_upward, color: kHotColor),
                     onPressed: _add,
                   ),
@@ -145,8 +147,16 @@ class _HotTasksViewState extends State<HotTasksView> {
                       _card(
                         TabBar(
                           tabs: [
-                            Tab(text: 'In progress · ${open.length}'),
-                            Tab(text: 'Done · ${done.length}'),
+                            Tab(
+                              text: tr('In progress · {count}', {
+                                'count': open.length,
+                              }),
+                            ),
+                            Tab(
+                              text: tr('Done · {count}', {
+                                'count': done.length,
+                              }),
+                            ),
                           ],
                         ),
                       ),
@@ -181,7 +191,9 @@ Future<void> runHotAction(BuildContext context, Future<void> action) async {
     await action;
   } on Exception catch (e) {
     messenger?.showSnackBar(
-      SnackBar(content: Text('Could not save hot tasks: $e')),
+      SnackBar(
+        content: Text(tr('Could not save hot tasks: {error}', {'error': e})),
+      ),
     );
   }
 }
@@ -216,17 +228,17 @@ Future<void> showHotTaskMenu(
           children: [
             Icon(Icons.edit_outlined, size: 18, color: kHotColor),
             const SizedBox(width: 10),
-            const Text('Edit task'),
+            Text(tr('Edit task')),
           ],
         ),
       ),
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'delete',
         child: Row(
           children: [
             Icon(Icons.delete_outline, size: 18),
             SizedBox(width: 10),
-            Text('Delete task'),
+            Text(tr('Delete task')),
           ],
         ),
       ),
@@ -309,7 +321,7 @@ class _InProgressList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (tasks.isEmpty) {
-      return const _Empty('All done. Add a new task above.');
+      return _Empty(tr('All done. Add a new task above.'));
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
@@ -460,7 +472,7 @@ class _InProgressTileState extends State<_InProgressTile> {
                   maintainAnimation: true,
                   maintainState: true,
                   child: IconButton(
-                    tooltip: 'Delete task',
+                    tooltip: tr('Delete task'),
                     iconSize: 18,
                     style: IconButton.styleFrom(
                       minimumSize: const Size(32, 32),
@@ -496,7 +508,7 @@ class _DoneList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tasks.isEmpty) return const _Empty('Nothing done yet.');
+    if (tasks.isEmpty) return _Empty(tr('Nothing done yet.'));
     final muted = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.6);
@@ -565,8 +577,7 @@ class _DoneTileState extends State<_DoneTile> {
     final instant = MediaQuery.of(context).disableAnimations;
     final done = task.done!;
     final created = task.created;
-    final time =
-        '${done.hour.toString().padLeft(2, '0')}:${done.minute.toString().padLeft(2, '0')}';
+    final time = clockTime(done);
     return TweenAnimationBuilder<double>(
       // Plays once, when the just-completed task arrives.
       tween: Tween(begin: widget.highlight && !instant ? 1 : 0, end: 0),
@@ -596,7 +607,7 @@ class _DoneTileState extends State<_DoneTile> {
             ? null
             : () => showHotTaskMenu(context, task, null, onEdit: _startEditing),
         child: Tooltip(
-          message: 'Back to in progress',
+          message: tr('Back to in progress'),
           waitDuration: const Duration(milliseconds: 600),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
@@ -633,7 +644,9 @@ class _DoneTileState extends State<_DoneTile> {
                   Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Text(
-                      'added ${hotAddedLabel(created, DateTime.now())}',
+                      tr('added {date}', {
+                        'date': hotAddedLabel(created, DateTime.now()),
+                      }),
                       style: TextStyle(fontSize: 11, color: muted),
                     ),
                   ),
@@ -684,13 +697,13 @@ class _ArchiveFooter extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Done tasks move to the archive after 30 days',
+              tr('Done tasks move to the archive after 30 days'),
               style: TextStyle(fontSize: 12, color: muted),
             ),
           ),
           TextButton(
             onPressed: () => _showArchive(context),
-            child: const Text('Archive'),
+            child: Text(tr('Archive')),
           ),
         ],
       ),
@@ -702,7 +715,7 @@ class _ArchiveFooter extends StatelessWidget {
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hot tasks archive'),
+        title: Text(tr('Hot tasks archive')),
         content: SizedBox(
           width: 420,
           height: 380,
@@ -710,14 +723,18 @@ class _ArchiveFooter extends StatelessWidget {
             future: load,
             builder: (context, snap) {
               if (snap.hasError) {
-                return Text('Could not read the archive: ${snap.error}');
+                return Text(
+                  tr('Could not read the archive: {error}', {
+                    'error': snap.error,
+                  }),
+                );
               }
               final tasks = snap.data;
               if (tasks == null) {
                 return const Center(child: CircularProgressIndicator());
               }
               if (tasks.isEmpty) {
-                return const _Empty('Nothing archived yet.');
+                return _Empty(tr('Nothing archived yet.'));
               }
               return ListView(
                 children: [
@@ -740,7 +757,7 @@ class _ArchiveFooter extends StatelessWidget {
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(tr('Close')),
           ),
         ],
       ),
@@ -772,33 +789,13 @@ class _Empty extends StatelessWidget {
   }
 }
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
 /// When a task was added, short: "09:15" today, "Yesterday 18:40", else
 /// "Sep 18 11:05".
 String hotAddedLabel(DateTime added, DateTime now) {
-  final time =
-      '${added.hour.toString().padLeft(2, '0')}:'
-      '${added.minute.toString().padLeft(2, '0')}';
-  final date = '${_months[added.month - 1]} ${added.day}';
   // Always the date too — "09:15" alone is ambiguous once a list spans days.
   // The year only appears when it is not the current one.
   final year = added.year == now.year ? '' : ' ${added.year}';
-  return '$date$year, $time';
+  return '${shortDate(added)}$year, ${clockTime(added)}';
 }
 
 /// "Today", "Yesterday", else e.g. "Thu, Sep 18".
@@ -808,9 +805,9 @@ String dayLabel(DateTime d, DateTime now) {
   final day = DateTime.utc(d.year, d.month, d.day);
   final today = DateTime.utc(now.year, now.month, now.day);
   final diff = today.difference(day).inDays;
-  if (diff == 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  return '${_weekdays[d.weekday - 1]}, ${_months[d.month - 1]} ${d.day}';
+  if (diff == 0) return tr('Today');
+  if (diff == 1) return tr('Yesterday');
+  return '${weekdayNames[d.weekday - 1]}, ${shortDate(d)}';
 }
 
 /// Rail/drawer badge with the number of tasks in progress.

@@ -18,14 +18,14 @@ class PinnedStore {
   final String vaultRoot;
   final String fileName;
 
-  File get _file => File(p.join(vaultRoot, fileName));
+  File get file => File(p.join(vaultRoot, fileName));
 
   Future<Set<String>> load() async {
-    final raw = await readJsonFile(_file);
+    final raw = await readJsonFile(file);
     return raw is List ? raw.whereType<String>().toSet() : {};
   }
 
   Future<void> save(Set<String> titles) async {
-    await writeFileAtomic(_file, jsonEncode(titles.toList()..sort()));
+    await writeFileAtomic(file, jsonEncode(titles.toList()..sort()));
   }
 }

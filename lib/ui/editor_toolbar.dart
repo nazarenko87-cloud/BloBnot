@@ -7,9 +7,6 @@ class _Toolbar extends StatelessWidget {
     required this.onAttach,
     required this.onSticker,
     required this.onAddField,
-    required this.onExportHtml,
-    required this.onExportPdf,
-    required this.onAiContext,
     required this.onLinkPicker,
   });
 
@@ -18,9 +15,6 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onAttach;
   final VoidCallback onSticker;
   final VoidCallback onAddField;
-  final VoidCallback onExportHtml;
-  final VoidCallback onExportPdf;
-  final VoidCallback onAiContext;
   final VoidCallback onLinkPicker;
 
   void _wrap(String left, String right) {
@@ -58,7 +52,7 @@ class _Toolbar extends StatelessWidget {
         child: Row(
           children: [
             // Group: linking.
-            btn(Icons.link, 'Wiki link', () {
+            btn(Icons.link, tr('Wiki link'), () {
               final sel = controller.selection;
               if (sel.isValid && !sel.isCollapsed) {
                 _wrap('[[', ']]');
@@ -66,42 +60,37 @@ class _Toolbar extends StatelessWidget {
                 onLinkPicker();
               }
             }),
-            btn(Icons.attach_file, 'Attach file', onAttach),
+            btn(Icons.attach_file, tr('Attach file'), onAttach),
             sep(),
             // Group: text formatting.
-            btn(Icons.format_bold, 'Bold', () => _wrap('**', '**')),
-            btn(Icons.format_italic, 'Italic', () => _wrap('*', '*')),
-            btn(Icons.title, 'Heading', () => _prefixLine('# ')),
+            btn(Icons.format_bold, tr('Bold'), () => _wrap('**', '**')),
+            btn(Icons.format_italic, tr('Italic'), () => _wrap('*', '*')),
+            btn(Icons.title, tr('Heading'), () => _prefixLine('# ')),
             sep(),
             // Group: lists.
             btn(
               Icons.format_list_bulleted,
-              'Bullet list',
+              tr('Bullet list'),
               () => _prefixLine('- '),
             ),
             btn(
               Icons.format_list_numbered,
-              'Numbered list',
+              tr('Numbered list'),
               () => _prefixLine('1. '),
             ),
             btn(
               Icons.check_box_outlined,
-              'Checklist',
+              tr('Checklist'),
               () => _prefixLine('- [ ] '),
             ),
             sep(),
             // Group: insert.
-            btn(Icons.emoji_emotions_outlined, 'Sticker', onSticker),
+            btn(Icons.emoji_emotions_outlined, tr('Sticker'), onSticker),
             btn(
               Icons.view_list_outlined,
-              'Add a field (shows in Table)',
+              tr('Add a field (shows in Table)'),
               onAddField,
             ),
-            sep(),
-            // Group: export & AI.
-            btn(Icons.code, 'Export HTML', onExportHtml),
-            btn(Icons.picture_as_pdf_outlined, 'Export PDF', onExportPdf),
-            btn(Icons.smart_toy_outlined, 'Copy AI context', onAiContext),
           ],
         ),
       ),

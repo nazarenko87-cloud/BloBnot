@@ -15,6 +15,36 @@ class UnreadableFileException implements IOException {
   String toString() => 'Could not read $path ($cause)';
 }
 
+/// Upper half of Windows-1251, the usual encoding of older Russian and
+/// Ukrainian text files.
+const _cp1251 =
+    'ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u0098™љ›њќћџ'
+    '\u00a0ЎўЈ¤Ґ¦§Ё©Є«¬\u00ad®Ї°±Ііґµ¶·ё№є»јЅѕї'
+    'АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ'
+    'абвгдежзийклмнопрстуфхцчшщъыьэюя';
+
+/// Text of a file made by some other program: UTF-8, UTF-16 with a mark at
+/// the start, or else Windows-1251.
+String decodeForeignText(List<int> bytes) {
+  if (bytes.length >= 2) {
+    final little = bytes[0] == 0xff && bytes[1] == 0xfe;
+    final big = bytes[0] == 0xfe && bytes[1] == 0xff;
+    if (little || big) {
+      return String.fromCharCodes([
+        for (var i = 2; i + 1 < bytes.length; i += 2)
+          little ? bytes[i] | bytes[i + 1] << 8 : bytes[i] << 8 | bytes[i + 1],
+      ]);
+    }
+  }
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return String.fromCharCodes([
+      for (final b in bytes) b < 0x80 ? b : _cp1251.codeUnitAt(b - 0x80),
+    ]);
+  }
+}
+
 const _readAttempts = 4;
 const _readPause = Duration(milliseconds: 150);
 
@@ -54,6 +84,18 @@ Future<Object?> readJsonFile(File file) async {
       // The backup is best effort.
     }
     return null;
+  }
+}
+
+/// Whether [file] is there and holds valid JSON (even an empty list).
+Future<bool> holdsJson(File file) async {
+  final text = await readTextFile(file);
+  if (text == null || text.trim().isEmpty) return false;
+  try {
+    jsonDecode(text);
+    return true;
+  } on FormatException {
+    return false;
   }
 }
 

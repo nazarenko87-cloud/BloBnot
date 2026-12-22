@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -12,15 +15,20 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:pasteboard/pasteboard.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../services/attachment_store.dart';
 import '../services/export_service.dart';
+import '../services/open_external.dart';
 import '../services/settings_store.dart';
 import '../state/vault_controller.dart';
 import '../utils/editor_ops.dart';
 import '../utils/line_reminders.dart';
 import '../utils/markdown_highlight.dart';
+import '../utils/note_sections.dart';
+import '../utils/preview_links.dart';
 import '../utils/properties.dart';
+import '../utils/shown_text.dart';
 import 'focus_mode.dart';
 import 'note_list.dart' show noteStampLabel;
 import 'preview_blocks.dart';
@@ -29,11 +37,24 @@ import 'preview_tables.dart';
 import 'sticker_picker.dart';
 import 'theme.dart';
 
+part 'editor_find.dart';
+part 'editor_insert.dart';
 part 'editor_line_numbers.dart';
 part 'editor_panels.dart';
+part 'editor_preview.dart';
 part 'editor_toolbar.dart';
 
 enum ViewMode { edit, split, preview }
+
+/// What the window can ask of the open note's editor (its shortcuts work
+/// wherever the keyboard focus is).
+abstract interface class EditorCommands {
+  /// Opens "Find in note", looking for [text] when given.
+  void find({String? text, bool replace = false});
+
+  /// From reading to writing and back, at the same place.
+  void toggleReading();
+}
 
 class EditorPane extends StatefulWidget {
   const EditorPane({super.key});
@@ -50,13 +71,21 @@ const int _kDeferLoadAbove = 100000;
 /// accessibility tree (see [_EditorPaneState._editor]).
 const int _kSemanticsLimit = 50000;
 
-class _EditorPaneState extends State<EditorPane> {
+class _EditorPaneState extends State<EditorPane> implements EditorCommands {
   final _textController = HighlightingTextController();
   final _scroll = ScrollController();
   final _focus = FocusNode();
-  final _fieldKey = GlobalKey();
+  final _previewScroll = ScrollController();
+
+  /// A new one for every text put in the editor, so the undo steps of one
+  /// note can never be applied to another.
+  GlobalKey _fieldKey = GlobalKey();
+
+  /// Keeps the scroll place when the preview opens beside the text.
+  final _writingKey = GlobalKey();
   final _findController = TextEditingController();
   final _replaceController = TextEditingController();
+  final _findFocus = FocusNode();
   ViewMode _mode = ViewMode.edit;
   String? _loadedPath;
 
@@ -67,6 +96,34 @@ class _EditorPaneState extends State<EditorPane> {
   /// hidden again.
   String? _revealed;
   bool _findVisible = false;
+  bool _replaceVisible = false;
+
+  /// The find bar was opened while reading: closing it goes back there.
+  bool _findFromReading = false;
+
+  /// Where the looked-up text is in the note, and which place is shown.
+  List<int> _matches = const [];
+  int _match = 0;
+
+  /// A long note is edited part by part (see note_sections.dart): the parts,
+  /// the one in the text field, and the text around it. All empty for a note
+  /// that is shown whole.
+  List<NoteSection> _parts = const [];
+  int _part = 0;
+  String _before = '';
+  String _after = '';
+  int _linesBefore = 0;
+
+  /// The whole text of the note as edited here.
+  String get _fullText => _before.isEmpty && _after.isEmpty
+      ? _textController.text
+      : '$_before${_textController.text}$_after';
+
+  /// Where the caret is in the whole text.
+  int get _caret {
+    final sel = _textController.selection;
+    return _before.length + (sel.isValid ? sel.start : 0);
+  }
 
   /// Body shown in the preview pane, refreshed on a 200ms debounce so the
   /// Markdown tree is not re-parsed on every keystroke.
@@ -75,6 +132,15 @@ class _EditorPaneState extends State<EditorPane> {
 
   /// Joins a copied preview selection with line breaks and tabs.
   final _previewSelection = ReadingOrderSelectionDelegate();
+  _PreviewText? _previewText;
+  Object? _previewKey;
+  Widget? _previewWidget;
+
+  /// Clicks in the preview, for telling a double click.
+  PointerDownEvent? _lastPress;
+  bool _doublePress = false;
+  DateTime _linkTapped = DateTime(0);
+
   bool _dropActive = false;
   StreamSubscription<String>? _inserts;
 
@@ -99,23 +165,36 @@ class _EditorPaneState extends State<EditorPane> {
     _previewSelection.dispose();
     _textController.dispose();
     _scroll.dispose();
+    _previewScroll.dispose();
     _focus.dispose();
+    _findFocus.dispose();
     _findController.dispose();
     _replaceController.dispose();
     super.dispose();
   }
 
+  /// [setState] for the part files.
+  void _update(VoidCallback change) => setState(change);
+
+  /// Sends the text to be saved. A dialog may outlive the note it was opened
+  /// for; the text of one note must never reach another.
   void _commitText() {
-    context.read<VaultController>().editCurrentBody(_textController.text);
+    final controller = context.read<VaultController>();
+    if (controller.current?.path != _loadedPath) return;
+    controller.editCurrentBody(_fullText);
     _schedulePreview();
   }
 
   void _schedulePreview() {
     _previewTimer?.cancel();
     _previewTimer = Timer(const Duration(milliseconds: 200), () {
-      if (mounted && _previewBody != _textController.text) {
-        setState(() => _previewBody = _textController.text);
-      }
+      if (!mounted) return;
+      if (_findVisible) _search();
+      // Nothing to draw while only the editor is on screen; the preview
+      // takes the text when it is opened.
+      if (_mode == ViewMode.edit) return;
+      final body = _fullText;
+      if (_previewBody != body) setState(() => _previewBody = body);
     });
   }
 
@@ -177,12 +256,150 @@ class _EditorPaneState extends State<EditorPane> {
     return found;
   }
 
+  /// Puts [full] in the editor: all of it, or, when it is long, the part of
+  /// it around [at]. The scroll place and the undo steps are kept when it is
+  /// the part shown already, unless the note is a [fresh] one.
+  void _showText(String full, {int at = 0, bool fresh = false}) {
+    final parts = full.length > kSectionAbove
+        ? splitSections(full)
+        : const <NoteSection>[];
+    final whole = parts.length < 2;
+    _parts = whole ? const [] : parts;
+    _part = whole ? 0 : sectionAt(parts, at);
+    final start = whole ? 0 : parts[_part].start;
+    final end = whole ? full.length : parts[_part].end;
+    final same = !fresh && start == _before.length;
+    _before = full.substring(0, start);
+    _after = full.substring(end);
+    _linesBefore = '\n'.allMatches(_before).length;
+    if (!same) {
+      _fieldKey = GlobalKey();
+      if (_scroll.hasClients) _scroll.position.correctPixels(0);
+    }
+    _textController.startsNote = start == 0;
+    _textController.value = TextEditingValue(text: full.substring(start, end));
+  }
+
+  /// Puts an edited version of the same note in, with the caret at [caret].
+  void _replaceText(String full, {required int caret}) {
+    final at = caret.clamp(0, full.length);
+    _showText(full, at: at);
+    _textController.selection = TextSelection.collapsed(
+      offset: (at - _before.length).clamp(0, _textController.text.length),
+    );
+  }
+
   /// Replace the whole body from outside the TextField (checkbox toggles,
   /// find&replace) and persist.
   void _setBody(String body) {
-    _textController.text = body;
-    _previewBody = body; // immediate — these are discrete edits
+    _replaceText(body, caret: _caret);
+    setState(() => _previewBody = body); // immediate — discrete edits
     _commitText();
+  }
+
+  /// Puts the caret at [offset] of the whole note, [length] characters of it
+  /// selected, turning to that part of a long note, and scrolls there.
+  void _caretTo(
+    int offset, {
+    int length = 0,
+    double alignment = 0.3,
+    bool focus = true,
+  }) {
+    final full = _fullText;
+    final at = offset.clamp(0, full.length);
+    final end = _before.length + _textController.text.length;
+    if (at < _before.length || (at >= end && _after.isNotEmpty)) {
+      _showText(full, at: at);
+    }
+    final size = _textController.text.length;
+    final local = at - _before.length;
+    _textController.selection = TextSelection(
+      baseOffset: local.clamp(0, size),
+      extentOffset: (local + length).clamp(0, size),
+    );
+    setState(() {});
+    if (focus) _focus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(alignment));
+  }
+
+  /// Scrolls the editor so that the caret's line is [alignment] of the way
+  /// down the visible part.
+  void _reveal(double alignment) {
+    final editable = mounted ? _editable() : null;
+    if (editable == null || !editable.hasSize || !_scroll.hasClients) return;
+    final sel = _textController.selection;
+    final caret = editable.getLocalRectForCaret(
+      TextPosition(offset: math.max(0, sel.start)),
+    );
+    final position = _scroll.position;
+    _scroll.jumpTo(
+      (caret.top - position.viewportDimension * alignment).clamp(
+        0,
+        position.maxScrollExtent,
+      ),
+    );
+  }
+
+  /// Goes to the editor, where the caret is.
+  void _startWriting({double alignment = 0.3}) {
+    if (_mode == ViewMode.preview) _mode = ViewMode.edit;
+    _caretTo(_caret, alignment: alignment);
+  }
+
+  /// Switches between reading, writing and both, staying at the same place of
+  /// the text — or going to [at].
+  void _setMode(ViewMode mode, {int? at, bool focus = true}) {
+    if (mode == _mode) return;
+    if (_mode == ViewMode.preview) {
+      final place = at ?? _readingOffset();
+      setState(() => _mode = mode);
+      // An exact place gets the caret there; a rough one its line's start.
+      final line = place == 0 ? 0 : _fullText.lastIndexOf('\n', place - 1) + 1;
+      _caretTo(at ?? line, alignment: at == null ? 0.02 : 0.35, focus: focus);
+      return;
+    }
+    final length = _fullText.length;
+    final place = _writingOffset();
+    setState(() {
+      _mode = mode;
+      _previewBody = _fullText;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_previewScroll.hasClients || length == 0) return;
+      final position = _previewScroll.position;
+      _previewScroll.jumpTo(position.maxScrollExtent * place / length);
+    });
+  }
+
+  /// Where in the whole text the top line of the editor is.
+  int _writingOffset() {
+    final editable = _editable();
+    if (editable == null || !editable.hasSize || !_scroll.hasClients) return 0;
+    final y = _scroll.position.pixels;
+    if (y <= 1) return _before.length;
+    return _before.length +
+        editable
+            .getPositionForPoint(editable.localToGlobal(Offset(0, y + 4)))
+            .offset;
+  }
+
+  @override
+  void toggleReading() {
+    if (_loadedPath == null || _hidden) return;
+    _setMode(_mode == ViewMode.preview ? ViewMode.edit : ViewMode.preview);
+  }
+
+  @override
+  void find({String? text, bool replace = false}) =>
+      _openFind(text: text, replace: replace);
+
+  /// The note is secret and its text was not asked for.
+  bool get _hidden {
+    final controller = context.read<VaultController>();
+    final note = controller.current;
+    return note != null &&
+        controller.isSecret(note.title) &&
+        _revealed != note.path;
   }
 
   int _loadedReload = 0;
@@ -213,50 +430,56 @@ class _EditorPaneState extends State<EditorPane> {
       return;
     }
     if (note.path != _loadedPath) {
+      final controller = context.read<VaultController>();
+      final created = note.path == controller.createdPath;
       final big = note.body.length > _kDeferLoadAbove && _loadedPath != null;
       _loadedPath = note.path;
       _loadedReload = reloadCount;
-      // A note opens for reading (unless settings say otherwise); a blank
-      // new note opens for writing.
-      final reading = context.read<VaultController>().settings.openForReading;
-      _mode = reading && note.body.trim().isNotEmpty
+      // A note opens for reading (unless settings say otherwise); a new or a
+      // blank one opens for writing.
+      _mode = controller.settings.openForReading && !created && !_isBlank(note)
           ? ViewMode.preview
           : ViewMode.edit;
       // Leaving a secret note hides it again.
       _revealed = null;
-      if (big) {
-        // Laying a very long note out takes a moment of its own. The new
-        // note is shown at once, with a spinner for the text, and the text
-        // follows in the next frame — the click is answered, not waited for.
-        _loading = true;
+      _findVisible = false;
+      _matches = const [];
+      _textController.showMatches(const [], -1);
+      _showText(note.body, fresh: true);
+      _previewBody = note.body;
+      if (_previewScroll.hasClients) _previewScroll.position.correctPixels(0);
+      // Laying a very long note out takes a moment of its own. The new note
+      // is shown at once, with a spinner for the text, and the text follows
+      // in the next frame — the click is answered, not waited for.
+      _loading = big;
+      if (big || created) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || _loadedPath != note.path) return;
-          final current = context.read<VaultController>().current;
-          final body = current?.path == note.path ? current!.body : note.body;
-          _textController.text = body;
-          setState(() {
-            _previewBody = body;
-            _loading = false;
-          });
+          if (_loading) setState(() => _loading = false);
+          if (created) _caretTo(_fullText.length, alignment: 0.6);
         });
-      } else {
-        _textController.text = note.body;
-        _previewBody = note.body;
-        _loading = false;
       }
     } else if (reloadCount != _loadedReload && !dirty) {
       // While an edit is buffered the editor holds the newer text (typed
       // during the reload); its pending save will write it out.
       _loadedReload = reloadCount;
-      if (_textController.text != note.body) {
-        final caret = _textController.selection.baseOffset;
-        _textController.text = note.body;
-        _textController.selection = TextSelection.collapsed(
-          offset: caret.clamp(0, note.body.length),
-        );
+      if (_fullText != note.body) {
+        final had = _textController.selection.isValid;
+        final caret = _caret;
+        if (had) {
+          _replaceText(note.body, caret: caret);
+        } else {
+          _showText(note.body, at: _before.length);
+        }
         _previewBody = note.body;
       }
     }
+  }
+
+  /// Nothing in the note yet but its own title.
+  static bool _isBlank(Note note) {
+    final text = stripFrontMatter(note.body).trim();
+    return text.isEmpty || text == '# ${note.title}';
   }
 
   @override
@@ -267,25 +490,30 @@ class _EditorPaneState extends State<EditorPane> {
     _showConflictNotice(controller);
 
     if (note == null) {
-      return const Center(child: Text('No note selected'));
+      return Center(child: Text(tr('No note selected')));
     }
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true): () {
-          EditorOps.wrapSelection(_textController, '**', '**');
-          _commitText();
+        // Not while reading: there is no caret to see the change at.
+        if (_mode != ViewMode.preview) ...{
+          const SingleActivator(LogicalKeyboardKey.keyB, control: true): () =>
+              _wrap('**', '**'),
+          const SingleActivator(LogicalKeyboardKey.keyI, control: true): () =>
+              _wrap('*', '*'),
+          const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
+              _wrap('[[', ']]'),
         },
-        const SingleActivator(LogicalKeyboardKey.keyI, control: true): () {
-          EditorOps.wrapSelection(_textController, '*', '*');
-          _commitText();
-        },
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
-          EditorOps.wrapSelection(_textController, '[[', ']]');
-          _commitText();
-        },
-        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
-          setState(() => _findVisible = !_findVisible);
+        const SingleActivator(LogicalKeyboardKey.keyE, control: true):
+            toggleReading,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): find,
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () =>
+            find(replace: true),
+        if (_findVisible) ...{
+          const SingleActivator(LogicalKeyboardKey.f3): () => _stepMatch(1),
+          const SingleActivator(LogicalKeyboardKey.f3, shift: true): () =>
+              _stepMatch(-1),
+          const SingleActivator(LogicalKeyboardKey.escape): _closeFind,
         },
       },
       child: Column(
@@ -297,12 +525,11 @@ class _EditorPaneState extends State<EditorPane> {
             onAttach: () => _attachFile(context),
             onSticker: () => _pickSticker(context),
             onAddField: _addField,
-            onExportHtml: () => _export(context, note, ExportService.toHtml),
-            onExportPdf: () => _export(context, note, ExportService.toPdf),
-            onAiContext: () => _copyAiContext(context, note),
             onLinkPicker: () => _pickLink(context),
           );
           final body = Expanded(
+            // Found again when the bars around it come and go.
+            key: const ValueKey('note-body'),
             child: DropTarget(
               onDragDone: (detail) => _attachPaths(
                 context,
@@ -321,9 +548,9 @@ class _EditorPaneState extends State<EditorPane> {
                             context,
                           ).colorScheme.primary.withValues(alpha: 0.12),
                           alignment: Alignment.center,
-                          child: const Text(
-                            'Drop files to attach',
-                            style: TextStyle(
+                          child: Text(
+                            tr('Drop files to attach'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
                             ),
@@ -349,271 +576,30 @@ class _EditorPaneState extends State<EditorPane> {
               _AttachmentsPanel(
                 note: note,
                 onAttach: () => _attachFile(context),
-                onDeleted: (name) => _setBody(
-                  AttachmentStore.stripLink(_textController.text, name),
-                ),
+                onDeleted: (name) =>
+                    _setBody(AttachmentStore.stripLink(_fullText, name)),
               ),
             ],
           ];
           // Thumb-reachable: on a phone the formatting toolbar sits at the
           // bottom instead of just under the header.
           final isMobile = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
+          // Formatting buttons only where there is something to format.
+          final writing = _mode != ViewMode.preview;
           return [
             _header(context, controller, note),
-            if (!isMobile && !focus) toolbar,
+            if (writing && !isMobile && !focus) toolbar,
             ...rest,
-            if (isMobile) toolbar,
+            if (writing && isMobile) toolbar,
           ];
         }(),
       ),
     );
   }
 
-  Widget _findBar(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _findController,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'Find',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextField(
-              controller: _replaceController,
-              decoration: const InputDecoration(
-                hintText: 'Replace with',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(
-            onPressed: () {
-              final find = _findController.text;
-              if (find.isEmpty) return;
-              final count = find.allMatches(_textController.text).length;
-              if (count > 0) {
-                _setBody(
-                  _textController.text.replaceAll(
-                    find,
-                    _replaceController.text,
-                  ),
-                );
-              }
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Replaced $count occurrence(s)')),
-              );
-            },
-            child: const Text('Replace all'),
-          ),
-          IconButton(
-            tooltip: 'Close (Ctrl+H)',
-            icon: const Icon(Icons.close, size: 18),
-            onPressed: () => setState(() => _findVisible = false),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _export(
-    BuildContext context,
-    Note note,
-    Future<String> Function(Note) exporter,
-  ) async {
-    try {
-      final path = await exporter(note);
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Saved: $path')));
-      }
-    } on Exception catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Export failed: $e')));
-      }
-    }
-  }
-
-  /// Copy this note plus every note it wiki-links to as one plain-text block,
-  /// ready to paste into any AI chat (v1.3 "Copy AI context").
-  Future<void> _copyAiContext(BuildContext context, Note note) async {
-    final controller = context.read<VaultController>();
-    final buf = StringBuffer('# ${note.title}\n\n${note.body}\n');
-    for (final title in note.outgoingLinks) {
-      for (final n in controller.notes) {
-        if (n.title == title) {
-          buf.write('\n---\n# ${n.title} (linked)\n\n${n.body}\n');
-          break;
-        }
-      }
-    }
-    await Clipboard.setData(ClipboardData(text: buf.toString()));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('AI context copied to clipboard')),
-      );
-    }
-  }
-
-  /// Fires when the user has just typed `[[`: opens the note picker so the
-  /// link can be completed inline (autocomplete).
-  Future<void> _maybeAutocomplete(BuildContext context) async {
-    final sel = _textController.selection;
-    if (!sel.isValid || !sel.isCollapsed) return;
-    final caret = sel.start;
-    final text = _textController.text;
-    if (caret < 2 || text.substring(caret - 2, caret) != '[[') return;
-    // Skip if this `[[` is already closed just ahead.
-    if (caret <= text.length - 2 && text.substring(caret, caret + 2) == ']]') {
-      return;
-    }
-    final title = await _chooseNoteTitle(context);
-    if (title == null || !mounted) return;
-    // `[[` is already typed — insert `title]]` after the caret.
-    final at = _textController.selection.baseOffset.clamp(0, text.length);
-    final insert = '$title]]';
-    _textController.text = _textController.text.replaceRange(at, at, insert);
-    _textController.selection = TextSelection.collapsed(
-      offset: at + insert.length,
-    );
+  void _wrap(String left, String right) {
+    EditorOps.wrapSelection(_textController, left, right);
     _commitText();
-  }
-
-  /// Note picker for the link button when nothing is selected: choose a note
-  /// and `[[Title]]` is inserted at the cursor.
-  Future<void> _pickLink(BuildContext context) async {
-    final title = await _chooseNoteTitle(context);
-    if (title == null || title.isEmpty) return;
-    final link = '[[$title]]';
-    final sel = _textController.selection;
-    final offset = sel.isValid ? sel.start : _textController.text.length;
-    _textController.text = _textController.text.replaceRange(
-      offset,
-      sel.isValid ? sel.end : offset,
-      link,
-    );
-    _textController.selection = TextSelection.collapsed(
-      offset: offset + link.length,
-    );
-    _commitText();
-  }
-
-  /// Shared searchable note picker; returns the chosen title or null.
-  Future<String?> _chooseNoteTitle(BuildContext context) async {
-    final controller = context.read<VaultController>();
-    final searchCtrl = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Link to note'),
-        contentPadding: const EdgeInsets.all(12),
-        content: StatefulBuilder(
-          builder: (context, setDialogState) {
-            final q = searchCtrl.text.toLowerCase();
-            final matches = controller.notes
-                .where(
-                  (n) =>
-                      n.path != controller.current?.path &&
-                      n.title.toLowerCase().contains(q),
-                )
-                .take(10)
-                .toList();
-            return SizedBox(
-              width: 380,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: searchCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      hintText: 'Search notes…',
-                      prefixIcon: Icon(Icons.link),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => setDialogState(() {}),
-                    onSubmitted: (_) {
-                      if (matches.isNotEmpty) {
-                        Navigator.pop(context, matches.first.title);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  for (final n in matches)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.description_outlined, size: 16),
-                      title: Text(n.title),
-                      onTap: () => Navigator.pop(context, n.title),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Future<void> _insertLineReminder(BuildContext context) async {
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: now,
-      firstDate: now,
-      lastDate: now.add(const Duration(days: 365 * 5)),
-    );
-    if (date == null || !context.mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(now),
-    );
-    if (time == null) return;
-    final tag = LineReminders.buildTag(
-      DateTime(date.year, date.month, date.day, time.hour, time.minute),
-    );
-    final sel = _textController.selection;
-    final offset = sel.isValid ? sel.end : _textController.text.length;
-    _textController.text = _textController.text.replaceRange(
-      offset,
-      offset,
-      ' $tag',
-    );
-    _textController.selection = TextSelection.collapsed(
-      offset: offset + tag.length + 1,
-    );
-    _commitText();
-  }
-
-  Future<void> _pickSticker(BuildContext context) async {
-    final controller = context.read<VaultController>();
-    final asset = await showStickerPicker(context);
-    if (asset == null) return;
-    final snippet = '![sticker]($asset)';
-    final sel = _textController.selection;
-    final offset = sel.isValid ? sel.start : _textController.text.length;
-    _textController.text = _textController.text.replaceRange(
-      offset,
-      sel.isValid ? sel.end : offset,
-      snippet,
-    );
-    _textController.selection = TextSelection.collapsed(
-      offset: offset + snippet.length,
-    );
-    controller.editCurrentBody(_textController.text);
   }
 
   // Reminder bell and Edit/Split/Preview: 15% over Material's 24 and 18.
@@ -642,7 +628,7 @@ class _EditorPaneState extends State<EditorPane> {
       if (isMobile)
         Flexible(
           child: Text(
-            '${note.wordCount} words · ${note.readMinutes} min'
+            '${tr('{n} words · {m} min', {'n': note.wordCount, 'm': note.readMinutes})}'
             '${reminder != null ? '  ·  🔔 ${_fmt(reminder)}' : ''}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -651,15 +637,14 @@ class _EditorPaneState extends State<EditorPane> {
         ),
       // Save indicator (icon-only; label in the tooltip).
       _SaveStatus(
-        error: controller.saveError,
-        dirty: controller.isDirty,
+        status: controller.saveStatus,
         words: MediaQuery.sizeOf(context).width >= _statusWordsMinWidth,
       ),
       // Copyable file path (v1.3): click puts it on the clipboard.
       Tooltip(
         message:
             '${_breadcrumb(controller.vaultRoot, note.path)}\n'
-            'Click to copy the file path',
+            '${tr('Click to copy the file path')}',
         child: InkWell(
           key: const Key('copy-note-path'),
           borderRadius: BorderRadius.circular(4),
@@ -668,7 +653,7 @@ class _EditorPaneState extends State<EditorPane> {
             if (context.mounted) {
               ScaffoldMessenger.of(
                 context,
-              ).showSnackBar(const SnackBar(content: Text('Path copied')));
+              ).showSnackBar(SnackBar(content: Text(tr('Path copied'))));
             }
           },
           child: Padding(
@@ -733,8 +718,8 @@ class _EditorPaneState extends State<EditorPane> {
               IconButton(
                 key: const Key('header-pin'),
                 tooltip: controller.isPinned(note.title)
-                    ? 'Unpin'
-                    : 'Pin to top',
+                    ? tr('Unpin')
+                    : tr('Pin to top'),
                 icon: Icon(
                   controller.isPinned(note.title)
                       ? Icons.push_pin
@@ -750,8 +735,8 @@ class _EditorPaneState extends State<EditorPane> {
               IconButton(
                 key: const Key('focus-toggle'),
                 tooltip: focus.active
-                    ? 'Leave focus mode (Esc)'
-                    : 'Focus mode (Ctrl+.)',
+                    ? tr('Leave focus mode (Esc)')
+                    : tr('Focus mode (Ctrl+.)'),
                 icon: Icon(
                   focus.active ? Icons.close_fullscreen : Icons.open_in_full,
                   size: 20,
@@ -759,7 +744,7 @@ class _EditorPaneState extends State<EditorPane> {
                 onPressed: focus.toggle,
               ),
             PopupMenuButton<String>(
-              tooltip: 'Reminders',
+              tooltip: tr('Reminders'),
               iconSize: _headerIconSize,
               icon: Icon(
                 reminder == null
@@ -772,26 +757,60 @@ class _EditorPaneState extends State<EditorPane> {
               onSelected: (v) => switch (v) {
                 'note' => _editReminder(context, controller, note, reminder),
                 'line' => _insertLineReminder(context),
+                'remove' => controller.clearReminder(note.title),
                 _ => null,
               },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: 'note',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.sticky_note_2_outlined, size: 18),
-                    title: Text('Reminder on note'),
-                  ),
+              itemBuilder: (context) => [
+                _menuItem(
+                  'note',
+                  Icons.sticky_note_2_outlined,
+                  reminder == null
+                      ? tr('Reminder on note')
+                      : tr('Change the reminder ({when})', {
+                          'when': _fmt(reminder),
+                        }),
                 ),
-                PopupMenuItem(
-                  value: 'line',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.alarm_add, size: 18),
-                    title: Text('Reminder on line (at cursor)'),
+                if (reminder != null)
+                  _menuItem(
+                    'remove',
+                    Icons.notifications_off_outlined,
+                    tr('Remove the reminder'),
                   ),
+                _menuItem(
+                  'line',
+                  Icons.alarm_add,
+                  tr('Reminder on line (at cursor)'),
+                ),
+              ],
+            ),
+            PopupMenuButton<String>(
+              key: const Key('note-menu'),
+              tooltip: tr('Find, export'),
+              icon: const Icon(Icons.more_vert, size: 21),
+              onSelected: (v) => switch (v) {
+                'find' => _openFind(),
+                'html' => _export(context, note, ExportService.toHtml),
+                'pdf' => _export(context, note, ExportService.toPdf),
+                'ai' => _copyAiContext(context, note),
+                _ => null,
+              },
+              itemBuilder: (context) => [
+                _menuItem(
+                  'find',
+                  Icons.search,
+                  tr('Find in note'),
+                  shortcut: isMobile ? null : 'Ctrl+F',
+                ),
+                _menuItem('html', Icons.code, tr('Export HTML')),
+                _menuItem(
+                  'pdf',
+                  Icons.picture_as_pdf_outlined,
+                  tr('Export PDF'),
+                ),
+                _menuItem(
+                  'ai',
+                  Icons.smart_toy_outlined,
+                  tr('Copy AI context'),
                 ),
               ],
             ),
@@ -804,21 +823,21 @@ class _EditorPaneState extends State<EditorPane> {
                 child: SegmentedButton<ViewMode>(
                   // Side by side has no room on a phone.
                   segments: [
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: ViewMode.edit,
-                      icon: Icon(Icons.edit),
-                      tooltip: 'Edit',
+                      icon: const Icon(Icons.edit),
+                      tooltip: tr('Edit (Ctrl+E)'),
                     ),
                     if (!isMobile)
-                      const ButtonSegment(
+                      ButtonSegment(
                         value: ViewMode.split,
-                        icon: Icon(Icons.vertical_split),
-                        tooltip: 'Edit and preview side by side',
+                        icon: const Icon(Icons.vertical_split),
+                        tooltip: tr('Edit and preview side by side'),
                       ),
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: ViewMode.preview,
-                      icon: Icon(Icons.visibility),
-                      tooltip: 'Preview',
+                      icon: const Icon(Icons.visibility),
+                      tooltip: tr('Read (Ctrl+E)'),
                     ),
                   ],
                   selected: {
@@ -829,7 +848,7 @@ class _EditorPaneState extends State<EditorPane> {
                     iconSize: WidgetStatePropertyAll(_modeIconSize),
                     minimumSize: WidgetStatePropertyAll(Size(0, 46)),
                   ),
-                  onSelectionChanged: (s) => setState(() => _mode = s.first),
+                  onSelectionChanged: (s) => _setMode(s.first),
                 ),
               ),
             ),
@@ -838,6 +857,24 @@ class _EditorPaneState extends State<EditorPane> {
       ),
     );
   }
+
+  static PopupMenuItem<String> _menuItem(
+    String value,
+    IconData icon,
+    String label, {
+    String? shortcut,
+  }) => PopupMenuItem(
+    value: value,
+    child: ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, size: 18),
+      title: Text(label),
+      trailing: shortcut == null
+          ? null
+          : Text(shortcut, style: TextStyle(color: Colors.grey.shade500)),
+    ),
+  );
 
   /// Breadcrumb like "Vault / Project / Note.md" from an absolute path.
   static String _breadcrumb(String? vaultRoot, String path) {
@@ -860,164 +897,6 @@ class _EditorPaneState extends State<EditorPane> {
       '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')} '
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-  Future<void> _editReminder(
-    BuildContext context,
-    VaultController controller,
-    Note note,
-    DateTime? existing,
-  ) async {
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: existing ?? now,
-      firstDate: now.subtract(const Duration(days: 1)),
-      lastDate: now.add(const Duration(days: 365 * 5)),
-    );
-    if (date == null || !context.mounted) {
-      // Allow clearing an existing reminder by cancelling the date picker.
-      if (existing != null && context.mounted) {
-        final clear = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Remove reminder?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Keep'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Remove'),
-              ),
-            ],
-          ),
-        );
-        if (clear == true) await controller.clearReminder(note.title);
-      }
-      return;
-    }
-    if (!context.mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(existing ?? now),
-    );
-    if (time == null) return;
-    await controller.setReminder(
-      note.title,
-      DateTime(date.year, date.month, date.day, time.hour, time.minute),
-    );
-  }
-
-  Future<void> _attachFile(BuildContext context) async {
-    final file = await openFile();
-    if (file == null || !context.mounted) return;
-    await _attachPaths(context, [file.path]);
-  }
-
-  /// Copy one or more files into the vault's attachments and insert links
-  /// at the cursor. Shared by the picker button and drag-drop.
-  Future<void> _attachPaths(BuildContext context, List<String> paths) async {
-    final controller = context.read<VaultController>();
-    final root = controller.vaultRoot;
-    if (root == null) return;
-    final store = AttachmentStore(root);
-    final links = StringBuffer();
-    for (final path in paths) {
-      links.write(_linkFor(await store.add(path)));
-    }
-    _insertAtCursor(links.toString());
-    controller.editCurrentBody(_textController.text);
-  }
-
-  static const _imageExts = {'.png', '.jpg', '.jpeg', '.gif', '.webp'};
-
-  /// Markdown snippet for an attachment already saved under [name] — an
-  /// image embed for picture types, a plain file link otherwise. Shared by
-  /// the file picker/drag-drop path and the clipboard-paste path.
-  static String _linkFor(String name) {
-    final ext = name.contains('.')
-        ? name.substring(name.lastIndexOf('.')).toLowerCase()
-        : '';
-    final encoded = 'attachments/${Uri.encodeComponent(name)}';
-    return _imageExts.contains(ext)
-        ? '![$name]($encoded)\n'
-        : '[📎 $name]($encoded)\n';
-  }
-
-  /// Types a `#` on a new line at the end of the note, ready for a tag
-  /// name: tags stay part of the note's text.
-  void _addTag() {
-    if (_mode == ViewMode.preview) setState(() => _mode = ViewMode.edit);
-    final text = _textController.text;
-    final next = '$text${text.isEmpty || text.endsWith('\n') ? '' : '\n'}#';
-    _textController.text = next;
-    _textController.selection = TextSelection.collapsed(offset: next.length);
-    _commitText();
-    _focus.requestFocus();
-  }
-
-  /// Opens a new `key: value` line in the note's fields block — creating the
-  /// block at the top when there is none — and puts the caret on it.
-  void _addField() {
-    final text = _textController.text;
-    final front = parseFrontMatter(text);
-    final lines = text.split('\n');
-    final int caretLine;
-    if (front.hasBlock) {
-      caretLine = front.lineCount - 1; // just above the closing fence
-      lines.insert(caretLine, '');
-    } else {
-      lines.insertAll(0, ['---', '', '---']);
-      caretLine = 1;
-    }
-    final caret = lines
-        .take(caretLine)
-        .fold<int>(0, (sum, l) => sum + l.length + 1);
-    _textController.text = lines.join('\n');
-    _textController.selection = TextSelection.collapsed(offset: caret);
-    _commitText();
-    if (_mode == ViewMode.preview) setState(() => _mode = ViewMode.edit);
-    _focus.requestFocus();
-  }
-
-  void _insertAtCursor(String text) {
-    final sel = _textController.selection;
-    final offset = sel.isValid ? sel.start : _textController.text.length;
-    _textController.text = _textController.text.replaceRange(
-      offset,
-      sel.isValid ? sel.end : offset,
-      text,
-    );
-    _textController.selection = TextSelection.collapsed(
-      offset: offset + text.length,
-    );
-  }
-
-  /// Overrides the TextField's default Ctrl+V: an image on the clipboard
-  /// (e.g. a screenshot) is saved into the vault's attachments and inserted
-  /// inline, exactly like a dragged-in file; plain text falls back to the
-  /// normal paste.
-  Future<void> _handlePaste(BuildContext context) async {
-    final image = await Pasteboard.image;
-    if (!context.mounted) return;
-    if (image != null) {
-      final controller = context.read<VaultController>();
-      final root = controller.vaultRoot;
-      if (root == null) return;
-      final store = AttachmentStore(root);
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      final name = await store.addBytes('screenshot-$stamp.png', image);
-      _insertAtCursor(_linkFor(name));
-      controller.editCurrentBody(_textController.text);
-      _schedulePreview();
-      return;
-    }
-    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (text == null || text.isEmpty) return;
-    _insertAtCursor(text);
-    _commitText();
-  }
-
   Widget _body(BuildContext context, Note note) {
     final secret = context.select<VaultController, bool>(
       (c) => c.isSecret(note.title),
@@ -1039,19 +918,18 @@ class _EditorPaneState extends State<EditorPane> {
     final mode = phone && _mode == ViewMode.split ? ViewMode.edit : _mode;
     return switch (mode) {
       ViewMode.edit => _editor(context),
-      ViewMode.preview => _preview(note),
+      ViewMode.preview => _preview(),
       ViewMode.split => Row(
         children: [
           Expanded(child: _editor(context)),
           const VerticalDivider(width: 1),
-          Expanded(child: _preview(note)),
+          Expanded(child: _preview()),
         ],
       ),
     };
   }
 
   Widget _editor(BuildContext context) {
-    final controller = context.read<VaultController>();
     final settings = context.select<VaultController, VaultSettings>(
       (c) => c.settings,
     );
@@ -1062,7 +940,8 @@ class _EditorPaneState extends State<EditorPane> {
         (_) => _textController.live = settings.livePreview,
       );
     }
-    return Scrollbar(
+    final field = Scrollbar(
+      key: _writingKey,
       controller: _scroll,
       child: SingleChildScrollView(
         controller: _scroll,
@@ -1085,6 +964,7 @@ class _EditorPaneState extends State<EditorPane> {
                   scale: scale,
                   editable: _editable,
                   scroll: _scroll,
+                  before: _linesBefore,
                 ),
               Expanded(
                 child: Padding(
@@ -1139,7 +1019,7 @@ class _EditorPaneState extends State<EditorPane> {
                               buttonItems: [
                                 ...editableTextState.contextMenuButtonItems,
                                 ContextMenuButtonItem(
-                                  label: 'Reminder on line…',
+                                  label: tr('Reminder on line…'),
                                   onPressed: () {
                                     ContextMenuController.removeAny();
                                     _insertLineReminder(context);
@@ -1147,9 +1027,8 @@ class _EditorPaneState extends State<EditorPane> {
                                 ),
                               ],
                             ),
-                        onChanged: (v) {
-                          controller.editCurrentBody(v);
-                          _schedulePreview();
+                        onChanged: (_) {
+                          _commitText();
                           _maybeAutocomplete(context);
                           WidgetsBinding.instance.addPostFrameCallback(
                             (_) => _ensureCaretVisible(scale),
@@ -1165,6 +1044,25 @@ class _EditorPaneState extends State<EditorPane> {
         ),
       ),
     );
+    if (_parts.isEmpty) return field;
+    return Column(
+      children: [
+        _PartBar(
+          parts: _parts,
+          index: _part,
+          onOpen: (i) => _caretTo(_partStart(i), alignment: 0),
+        ),
+        Expanded(child: field),
+      ],
+    );
+  }
+
+  /// Where part [i] begins now: the parts after the shown one have moved by
+  /// what was typed since the note was split.
+  int _partStart(int i) {
+    final typed =
+        _before.length + _textController.text.length - _parts[_part].end;
+    return _parts[i].start + (i > _part ? typed : 0);
   }
 
   /// At most about 100 characters per line, centred, when the window is
@@ -1179,206 +1077,6 @@ class _EditorPaneState extends State<EditorPane> {
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: child,
       ),
-    );
-  }
-
-  Widget _preview(Note note) {
-    final settings = context.select<VaultController, VaultSettings>(
-      (c) => c.settings,
-    );
-    final scale = settings.editorScale;
-    // Render the debounced body (not note.body) so parsing is throttled.
-    final source = _previewBody;
-    final linked = LineReminders.linkify(Checklist.linkify(source))
-        .replaceAllMapped(
-          RegExp(r'\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]'),
-          (m) => '**${(m.group(2) ?? m.group(1))!.trim()}**',
-        );
-    // The fields block is shown as a card above the text, not as raw lines.
-    // Linkify keeps line counts, so dropping the block's lines from the
-    // rendered text leaves checkbox line numbers pointing at `source`.
-    final front = parseFrontMatter(source);
-    final rendered = front.hasBlock
-        ? linked.split('\n').skip(front.lineCount).join('\n')
-        : linked;
-    return MediaQuery.withClampedTextScaling(
-      minScaleFactor: scale,
-      maxScaleFactor: scale,
-      child: _readable(
-        settings,
-        // One selection over the whole preview, so a drag runs across
-        // paragraphs, lists and headings and Ctrl+C / right-click copies it.
-        // Markdown's own `selectable` makes each block a separate field.
-        SelectionArea(
-          key: const Key('preview-selection'),
-          child: rendered.length <= kWholePreviewLimit
-              ? _wholePreview(front, rendered, source)
-              : _piecedPreview(front, rendered, source),
-        ),
-      ),
-    );
-  }
-
-  /// The note built whole, not lazily: a lazy list dropped the pieces
-  /// scrolled out of view, and with them a selection being dragged past the
-  /// screen edge or taken with Ctrl+A.
-  Widget _wholePreview(FrontMatter front, String rendered, String source) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      // Inside the scroll view: a Scrollable joins its own pieces with
-      // nothing between them, so this has to sit below it.
-      child: SelectionContainer(
-        delegate: _previewSelection,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (front.properties.isNotEmpty)
-              _PropertiesCard(properties: front.properties),
-            _markdown(rendered, source),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// A very long note, built piece by piece as it scrolls into view.
-  Widget _piecedPreview(FrontMatter front, String rendered, String source) {
-    final pieces = splitMarkdownForPreview(rendered);
-    final card = front.properties.isNotEmpty ? 1 : 0;
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: pieces.length + card,
-      itemBuilder: (context, i) => i < card
-          ? _PropertiesCard(properties: front.properties)
-          : PreviewPiece(child: _markdown(pieces[i - card], source)),
-    );
-  }
-
-  /// Tables drawn quietly: hairline rules between rows instead of a black
-  /// grid, a faint wash on every other row, headings left-aligned like their
-  /// cells.
-  static MarkdownStyleSheet _previewStyle(BuildContext context) {
-    final theme = Theme.of(context);
-    final ink = theme.colorScheme.onSurface;
-    TextStyle heading(double size) =>
-        TextStyle(fontSize: size, fontWeight: FontWeight.w700, color: ink);
-    final rule = BorderSide(color: ink.withValues(alpha: 0.12), width: 0.8);
-    return MarkdownStyleSheet.fromTheme(theme).copyWith(
-      // Cells sit at the top of their row. Centred, a one-line cell lies
-      // below the top of a taller neighbour, and a selection started at
-      // that neighbour's first line jumped back to the row's first cell.
-      tableVerticalAlignment: TableCellVerticalAlignment.top,
-      p: theme.textTheme.bodyMedium?.copyWith(fontSize: 15.5, height: 1.55),
-      h1: heading(26),
-      h2: heading(22),
-      h3: heading(19),
-      h1Padding: const EdgeInsets.only(top: 12, bottom: 4),
-      h2Padding: const EdgeInsets.only(top: 10, bottom: 2),
-      blockSpacing: 12,
-      tableBorder: TableBorder(top: rule, bottom: rule, horizontalInside: rule),
-      tableHeadAlign: TextAlign.left,
-      tableHead: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: FontWeight.w600,
-        color: ink.withValues(alpha: 0.75),
-      ),
-      tableCellsPadding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 6,
-      ),
-      tableCellsDecoration: BoxDecoration(color: ink.withValues(alpha: 0.03)),
-    );
-  }
-
-  /// The note's Markdown, with each table in a block of its own that can be
-  /// copied whole (see [TableBlock]).
-  Widget _markdown(String rendered, String source) {
-    final parts = splitOutTables(rendered);
-    if (parts.length == 1 && !parts.single.isTable) {
-      return _blocks(rendered, source);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final part in parts)
-          if (part.isTable)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: TableBlock(
-                markdown: part.text,
-                child: _markdownBody(part.text, source),
-              ),
-            )
-          else if (part.text.trim().isNotEmpty)
-            _blocks(part.text, source),
-      ],
-    );
-  }
-
-  /// Text between the tables: code blocks get a copy button and
-  /// `> [!NOTE]` quotes are drawn as callouts.
-  Widget _blocks(String rendered, String source) {
-    final parts = splitPreviewBlocks(rendered);
-    if (parts.length == 1 && parts.single.kind == BlockKind.text) {
-      return _markdownBody(rendered, source);
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final part in parts)
-          if (part.kind == BlockKind.code)
-            CodeBlock(
-              code: codeOf(part.text),
-              child: _markdownBody(part.text, source),
-            )
-          else if (part.kind != BlockKind.text)
-            Callout(kind: part.kind, child: _markdownBody(part.text, source))
-          else if (part.text.trim().isNotEmpty)
-            _markdownBody(part.text, source),
-      ],
-    );
-  }
-
-  Widget _markdownBody(String rendered, String source) {
-    return MarkdownBody(
-      data: rendered,
-      styleSheet: _previewStyle(context),
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-      onTapLink: (text, href, title) {
-        if (href == null || !href.startsWith('checkbox:')) return;
-        final line = int.tryParse(href.substring('checkbox:'.length));
-        if (line == null) return;
-        // Toggle against the rendered source so the line index matches.
-        final toggled = Checklist.toggleLine(source, line);
-        if (toggled != null) _setBody(toggled);
-      },
-      sizedImageBuilder: (config) {
-        final src = config.uri.toString();
-        if (src.startsWith('assets/stickers/')) {
-          // Small squircle emoji-style tile — the sticker art is already a
-          // square face with no baked-in caption, so just fit it in.
-          return ClipRSuperellipse(
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Image.asset(src, fit: BoxFit.contain),
-            ),
-          );
-        }
-        if (src.startsWith('assets/')) {
-          return Image.asset(src, width: 72, height: 72);
-        }
-        if (src.startsWith('attachments/')) {
-          final root = context.read<VaultController>().vaultRoot;
-          if (root == null) return Text(config.alt ?? src);
-          final name = Uri.decodeComponent(
-            src.substring('attachments/'.length),
-          );
-          final file = File(AttachmentStore(root).pathOf(name));
-          return _AttachmentThumbnail(file: file, alt: config.alt ?? name);
-        }
-        return Text(config.alt ?? src);
-      },
     );
   }
 }

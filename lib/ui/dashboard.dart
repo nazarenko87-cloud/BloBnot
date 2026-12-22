@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/dates.dart';
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
-import '../utils/line_reminders.dart';
 import 'theme.dart';
 
 /// Full-width dashboard: vault stats + a card per note.
@@ -19,108 +22,129 @@ class DashboardView extends StatelessWidget {
     final notes = controller.notes;
     final reminderCount =
         notes.where((n) => controller.reminderFor(n.title) != null).length +
-        notes
-            .map((n) => LineReminders.parseAll(n.body).length)
-            .fold<int>(0, (a, b) => a + b);
+        notes.map((n) => n.lineReminders.length).fold<int>(0, (a, b) => a + b);
     final pinned = notes.where((n) => controller.isPinned(n.title)).toList()
       ..sort((a, b) => b.modified.compareTo(a.modified));
     final rest = notes.where((n) => !controller.isPinned(n.title)).toList()
       ..sort((a, b) => b.modified.compareTo(a.modified));
 
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final stats = [
-              _Stat(
-                label: 'Notes',
-                value: '${notes.length}',
-                icon: Icons.description_outlined,
-                tint: Theme.of(context).colorScheme.primary,
-              ),
-              _Stat(
-                label: 'Projects',
-                value: '${controller.projects.length}',
-                icon: Icons.folder_outlined,
-                tint: kTagGreen,
-              ),
-              _Stat(
-                label: 'Reminders',
-                value: '$reminderCount',
-                icon: Icons.notifications_none,
-                tint: const Color(0xFFB98B4E),
-              ),
-              _Stat(
-                label: 'Hot tasks',
-                value: '${controller.hotInProgressCount}',
-                icon: Icons.local_fire_department,
-                tint: kHotColor,
-              ),
-            ];
-            Widget row(List<Widget> items) => Row(
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 16),
-                  items[i],
-                ],
-              ],
-            );
-            // Four cards do not fit side by side on a phone.
-            if (constraints.maxWidth < 620) {
-              return Column(
+    return LayoutBuilder(
+      builder: (context, box) => ListView(
+        padding: const EdgeInsets.all(_padding),
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stats = [
+                _Stat(
+                  label: tr('Notes'),
+                  value: '${notes.length}',
+                  icon: Icons.description_outlined,
+                  tint: Theme.of(context).colorScheme.primary,
+                ),
+                _Stat(
+                  label: tr('Folders'),
+                  value: '${controller.projects.length}',
+                  icon: Icons.folder_outlined,
+                  tint: kTagGreen,
+                ),
+                _Stat(
+                  label: tr('Reminders'),
+                  value: '$reminderCount',
+                  icon: Icons.notifications_none,
+                  tint: const Color(0xFFB98B4E),
+                ),
+                _Stat(
+                  label: tr('Hot tasks'),
+                  value: '${controller.hotInProgressCount}',
+                  icon: Icons.local_fire_department,
+                  tint: kHotColor,
+                ),
+              ];
+              Widget row(List<Widget> items) => Row(
                 children: [
-                  row(stats.sublist(0, 2)),
-                  const SizedBox(height: 16),
-                  row(stats.sublist(2)),
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 16),
+                    items[i],
+                  ],
                 ],
               );
-            }
-            return row(stats);
-          },
-        ),
-        const SizedBox(height: 24),
-        _CalendarCard(controller: controller, onOpenNote: onOpenNote),
-        const SizedBox(height: 24),
-        if (pinned.isNotEmpty) ...[
-          const _Label('Pinned'),
-          _cards(context, controller, pinned),
-          const SizedBox(height: 20),
+              // Four cards do not fit side by side on a phone.
+              if (constraints.maxWidth < 620) {
+                return Column(
+                  children: [
+                    row(stats.sublist(0, 2)),
+                    const SizedBox(height: 16),
+                    row(stats.sublist(2)),
+                  ],
+                );
+              }
+              return row(stats);
+            },
+          ),
+          const SizedBox(height: 24),
+          _CalendarCard(controller: controller, onOpenNote: onOpenNote),
+          const SizedBox(height: 24),
+          if (pinned.isNotEmpty) ...[
+            _Label(tr('Pinned')),
+            ..._cards(controller, pinned, box.maxWidth),
+            const SizedBox(height: 8),
+          ],
+          _Label(tr('All notes'), trailing: tr('sorted by last edit')),
+          ..._cards(controller, rest, box.maxWidth),
+          const SizedBox(height: 12),
+          _ActivityCard(notes: notes),
         ],
-        const _Label('All notes', trailing: 'sorted by last edit'),
-        _cards(context, controller, rest),
-        const SizedBox(height: 24),
-        _ActivityCard(notes: notes),
-      ],
+      ),
     );
   }
 
-  Widget _cards(
-    BuildContext context,
+  static const _padding = 24.0;
+  static const _gap = 12.0;
+  static const _cardWidth = 250.0;
+
+  /// The cards as rows that fill the page from edge to edge. Each row is an
+  /// item of the page's list, so rows out of sight are not built.
+  List<Widget> _cards(
     VaultController controller,
     List<Note> notes,
+    double pageWidth,
   ) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        for (final note in notes)
-          _NoteCard(
-            note: note,
-            project: controller.projectOf(note),
-            pinned: controller.isPinned(note.title),
-            hasReminder:
-                controller.reminderFor(note.title) != null ||
-                LineReminders.parseAll(note.body).isNotEmpty,
-            glyph: controller.glyphFor(note),
-            onTap: () {
-              controller.select(note);
-              onOpenNote();
-            },
+    final width = pageWidth - _padding * 2;
+    final columns = math.max(1, (width + _gap) ~/ (_cardWidth + _gap));
+    return [
+      for (var from = 0; from < notes.length; from += columns)
+        Padding(
+          padding: const EdgeInsets.only(bottom: _gap),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = from; i < from + columns; i++) ...[
+                if (i > from) const SizedBox(width: _gap),
+                Expanded(
+                  child: i < notes.length
+                      ? _card(controller, notes[i])
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ],
           ),
-      ],
-    );
+        ),
+    ];
   }
+
+  Widget _card(VaultController controller, Note note) => _NoteCard(
+    note: note,
+    project: controller.projectOf(note),
+    pinned: controller.isPinned(note.title),
+    hasReminder:
+        controller.reminderFor(note.title) != null ||
+        note.lineReminders.isNotEmpty,
+    glyph: controller.glyphFor(note),
+    onTap: () {
+      controller.select(note);
+      onOpenNote();
+    },
+  );
 }
 
 /// Activity heatmap wrapped in its own titled card with a less/more legend
@@ -172,10 +196,10 @@ class _ActivityCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const _Label('Activity', trailing: 'last 26 weeks'),
+              _Label(tr('Activity'), trailing: tr('last 26 weeks')),
               const Spacer(),
               Text(
-                'less',
+                tr('less'),
                 style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
               ),
               const SizedBox(width: 4),
@@ -191,7 +215,7 @@ class _ActivityCard extends StatelessWidget {
                 ),
               const SizedBox(width: 4),
               Text(
-                'more',
+                tr('more'),
                 style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
               ),
             ],
@@ -259,23 +283,6 @@ class _Marker {
 
 DateTime _dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
 
-const _monthNames = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const _weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
 /// Interactive month calendar: note reminders, `{{remind:}}` line tags, and
 /// standalone events (not tied to any note) all show up as dots on their
 /// day. Tapping a day lists that day's reminders and offers "Add reminder"
@@ -313,7 +320,7 @@ class _CalendarCardState extends State<_CalendarCard> {
       );
     }
     for (final note in controller.notes) {
-      for (final when in LineReminders.parseAll(note.body)) {
+      for (final when in note.lineReminders) {
         markers.add(
           _Marker(
             when: when,
@@ -362,7 +369,7 @@ class _CalendarCardState extends State<_CalendarCard> {
         children: [
           Row(
             children: [
-              const _Label('Calendar'),
+              _Label(tr('Calendar')),
               const Spacer(),
               IconButton(
                 icon: const Icon(Icons.chevron_left, size: 20),
@@ -371,7 +378,7 @@ class _CalendarCardState extends State<_CalendarCard> {
                 ),
               ),
               Text(
-                '${_monthNames[_month.month - 1]} ${_month.year}',
+                monthTitle(_month),
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
@@ -388,7 +395,7 @@ class _CalendarCardState extends State<_CalendarCard> {
           const SizedBox(height: 4),
           Row(
             children: [
-              for (final label in _weekdayLabels)
+              for (final label in weekdayNames)
                 Expanded(
                   child: Center(
                     child: Text(
@@ -533,7 +540,7 @@ class _DayDialog extends StatelessWidget {
       );
     }
     for (final note in live.notes) {
-      for (final when in LineReminders.parseAll(note.body)) {
+      for (final when in note.lineReminders) {
         if (_dayOf(when) != day) continue;
         markers.add(
           _Marker(
@@ -566,9 +573,9 @@ class _DayDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (markers.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No reminders on this day.'),
+                child: Text(tr('No reminders on this day.')),
               ),
             for (final m in markers)
               ListTile(
@@ -598,7 +605,7 @@ class _DayDialog extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add reminder'),
+                label: Text(tr('Add reminder')),
                 onPressed: () => _addEvent(context, live),
               ),
             ),
@@ -608,7 +615,7 @@ class _DayDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+          child: Text(tr('Close')),
         ),
       ],
     );
@@ -622,21 +629,21 @@ class _DayDialog extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('New reminder'),
+        title: Text(tr('New reminder')),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Reminder text'),
+          decoration: InputDecoration(hintText: tr('Reminder text')),
           onSubmitted: (_) => Navigator.pop(context, true),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Next'),
+            child: Text(tr('Next')),
           ),
         ],
       ),
@@ -765,20 +772,28 @@ class _NoteCard extends StatelessWidget {
   final String? glyph;
   final VoidCallback onTap;
 
-  String get _snippet {
-    final lines = note.body
-        .split('\n')
-        .where((l) => l.trim().isNotEmpty && !l.trimLeft().startsWith('#'))
-        .take(3)
-        .join('\n');
-    return lines.length > 120 ? '${lines.substring(0, 120)}…' : lines;
+  static final _snippets = Expando<String>();
+  String get _snippet => _snippets[note] ??= _findSnippet(note.body);
+
+  /// The first three lines of text, headings aside.
+  static String _findSnippet(String body) {
+    final lines = <String>[];
+    for (var at = 0; at < body.length && lines.length < 3;) {
+      final end = body.indexOf('\n', at);
+      final line = body.substring(at, end < 0 ? body.length : end);
+      at = end < 0 ? body.length : end + 1;
+      if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
+      lines.add(line);
+    }
+    final text = lines.join('\n');
+    return text.length > 120 ? '${text.substring(0, 120)}…' : text;
   }
 
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     return SizedBox(
-      width: 250,
+      width: double.infinity,
       child: Material(
         color: Theme.of(context).colorScheme.surface,
         elevation: 0,
@@ -826,7 +841,7 @@ class _NoteCard extends StatelessWidget {
                   context.select<VaultController, bool>(
                         (c) => c.isSecret(note.title),
                       )
-                      ? '🔒 Secret note'
+                      ? tr('🔒 Secret note')
                       : _snippet,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -863,7 +878,7 @@ class _NoteCard extends StatelessWidget {
                       ),
                     const Spacer(),
                     Text(
-                      '${note.wordCount} w',
+                      tr('{count} w', {'count': note.wordCount}),
                       style: TextStyle(
                         fontSize: 10,
                         color: Colors.grey.shade600,

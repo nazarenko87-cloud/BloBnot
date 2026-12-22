@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show PlatformException;
+
 import '../models/note.dart';
 import 'saf_channel.dart';
 import 'vault_backend.dart';
@@ -18,7 +20,6 @@ class SafVaultStorage implements VaultBackend {
   @override
   Future<bool> available() => SafChannel.hasPermission(treeUri);
 
-  static const _archive = '_archive';
   static const _templates = '_templates';
 
   String _basename(String rel) => rel.split('/').last;
@@ -38,28 +39,51 @@ class SafVaultStorage implements VaultBackend {
 
   /// Read many notes in bounded-parallel batches so a large vault does not
   /// fire hundreds of channel calls at once.
-  Future<List<Note>> _readAll(List<Map<String, dynamic>> entries) async {
+  ///
+  /// A file that cannot be read is left out and named in [skipped]; it must
+  /// not stop the whole vault from opening.
+  Future<List<Note>> _readAll(
+    List<Map<String, dynamic>> entries, {
+    List<Note> known = const [],
+  }) async {
+    final byPath = {for (final n in known) n.path: n};
     final notes = <Note>[];
+    final unreadable = <String>[];
     const batch = 16;
     for (var i = 0; i < entries.length; i += batch) {
       final chunk = entries.skip(i).take(batch);
       notes.addAll(
-        await Future.wait(
+        (await Future.wait(
           chunk.map((e) async {
             final rel = e['relPath'] as String;
-            final body = await SafChannel.readFile(treeUri, rel);
-            return _note(rel, body, (e['modified'] as num?)?.toInt() ?? 0);
+            final time = (e['modified'] as num?)?.toInt() ?? 0;
+            final have = byPath[encodeSafPath(treeUri, rel)];
+            if (have != null &&
+                time > 0 &&
+                have.modified.millisecondsSinceEpoch == time) {
+              return have;
+            }
+            try {
+              return _note(rel, await SafChannel.readFile(treeUri, rel), time);
+            } on PlatformException {
+              unreadable.add(_titleOf(rel));
+              return null;
+            }
           }),
-        ),
+        )).nonNulls,
       );
     }
+    skipped = unreadable..sort();
     return notes;
   }
 
   @override
-  Future<List<Note>> loadNotes() async {
+  List<String> skipped = const [];
+
+  @override
+  Future<List<Note>> loadNotes({List<Note> known = const []}) async {
     final entries = await SafChannel.listMarkdown(treeUri);
-    final notes = await _readAll(entries);
+    final notes = await _readAll(entries, known: known);
     notes.sort((a, b) => a.titleLower.compareTo(b.titleLower));
     return notes;
   }
@@ -78,10 +102,10 @@ class SafVaultStorage implements VaultBackend {
 
   @override
   Future<Note> create(String title, {String? subfolder, String? body}) async {
-    final rel = (subfolder == null || subfolder.isEmpty)
-        ? '$title.md'
-        : '$subfolder/$title.md';
-    final text = body ?? '# $title\n\n';
+    final folder = subfolder ?? '';
+    final name = await _uniqueName(folder, title);
+    final rel = folder.isEmpty ? name : '$folder/$name';
+    final text = body ?? '# ${_titleOf(rel)}\n\n';
     await SafChannel.writeFile(treeUri, rel, text);
     return _note(rel, text, DateTime.now().millisecondsSinceEpoch);
   }
@@ -127,17 +151,19 @@ class SafVaultStorage implements VaultBackend {
       SafChannel.rename(treeUri, name, newName);
 
   @override
-  Future<void> deleteProject(String name) async {
+  Future<List<String>> deleteProject(String name) async {
+    final shelved = <String>[];
     // Archive the project's notes first (soft delete), then drop the folder.
     final all = await SafChannel.listMarkdown(treeUri);
     for (final e in all) {
       final rel = e['relPath'] as String;
       if (rel == '$name/${_basename(rel)}' || rel.startsWith('$name/')) {
         final body = await SafChannel.readFile(treeUri, rel);
-        await archive(_note(rel, body, 0));
+        shelved.add(await shelve(_note(rel, body, 0), kArchiveFolder));
       }
     }
     await SafChannel.delete(treeUri, name);
+    return shelved;
   }
 
   @override
@@ -148,47 +174,52 @@ class SafVaultStorage implements VaultBackend {
   }
 
   @override
-  Future<void> archive(Note note) async {
+  Future<String> shelve(Note note, String folder) async {
     final rel = safRelPath(note.path);
     final body = await SafChannel.readFile(treeUri, rel);
     // SAF cannot move, only copy and delete. If an earlier attempt copied
     // this note and then failed to delete it, the copy is already there:
     // do not make a second "(1)" one, just finish the delete.
-    if (!await _archivedCopyExists(note.title, body)) {
-      final dest = await _uniqueName(_archive, note.title);
-      await SafChannel.writeFile(treeUri, '$_archive/$dest', body);
+    var dest = '${note.title}.md';
+    if (!await _shelvedCopyExists(folder, note.title, body)) {
+      dest = await _uniqueName(folder, note.title);
+      await SafChannel.writeFile(treeUri, '$folder/$dest', body);
     }
     await SafChannel.delete(treeUri, rel);
+    return dest;
   }
 
-  Future<bool> _archivedCopyExists(String title, String body) async {
+  Future<bool> _shelvedCopyExists(
+    String folder,
+    String title,
+    String body,
+  ) async {
     final wanted = '$title.md'.toLowerCase();
-    final entries = await SafChannel.listFolder(treeUri, _archive);
+    final entries = await SafChannel.listFolder(treeUri, folder);
     for (final e in entries) {
       final name = e['relPath'] as String;
       if (name.toLowerCase() != wanted) continue;
-      return await SafChannel.readFile(treeUri, '$_archive/$name') == body;
+      return await SafChannel.readFile(treeUri, '$folder/$name') == body;
     }
     return false;
   }
 
   @override
-  Future<List<Note>> loadArchived() async {
-    final entries = await SafChannel.listFolder(treeUri, _archive);
+  Future<List<Note>> loadShelf(String folder) async {
+    final entries = await SafChannel.listFolder(treeUri, folder);
     final notes = await _readAll(
-      entries
-          .map((e) => {...e, 'relPath': '$_archive/${e['relPath']}'})
-          .toList(),
+      entries.map((e) => {...e, 'relPath': '$folder/${e['relPath']}'}).toList(),
     );
     notes.sort((a, b) => a.titleLower.compareTo(b.titleLower));
     return notes;
   }
 
   @override
-  Future<void> restore(Note note) async {
+  Future<void> restore(Note note, {String subfolder = ''}) async {
     final rel = safRelPath(note.path);
     final body = await SafChannel.readFile(treeUri, rel);
-    final dest = await _uniqueName('', note.title);
+    final name = await _uniqueName(subfolder, note.title);
+    final dest = subfolder.isEmpty ? name : '$subfolder/$name';
     await SafChannel.writeFile(treeUri, dest, body);
     await SafChannel.delete(treeUri, rel);
   }

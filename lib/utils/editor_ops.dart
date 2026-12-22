@@ -51,20 +51,16 @@ class Checklist {
     return lines.join('\n');
   }
 
-  /// Rewrite checklist markers as tappable links carrying the line number:
-  /// `- [ ] task` → `- [☐](checkbox:5) task`.
-  static String linkify(String body) {
-    final lines = body.split('\n');
-    for (var i = 0; i < lines.length; i++) {
-      final m = _boxPattern.firstMatch(lines[i]);
-      if (m == null) continue;
-      final checked = m.group(2)!.toLowerCase() == 'x';
-      lines[i] = lines[i].replaceRange(
-        m.start,
-        m.end,
-        '${m.group(1)}[${checked ? '☑' : '☐'}](checkbox:$i)',
-      );
-    }
-    return lines.join('\n');
+  /// Rewrite a checklist marker as a tappable link carrying the number of
+  /// its line: `- [ ] task` → `- [☐](checkbox:5) task`.
+  static String linkifyLine(String line, int number) {
+    final m = _boxPattern.firstMatch(line);
+    if (m == null) return line;
+    final checked = m.group(2)!.toLowerCase() == 'x';
+    return line.replaceRange(
+      m.start,
+      m.end,
+      '${m.group(1)}[${checked ? '☑' : '☐'}](checkbox:$number)',
+    );
   }
 }

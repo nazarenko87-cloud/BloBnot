@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/tr.dart';
+
 /// A stretch of a note's Markdown: either a table or everything between
 /// tables.
 typedef MarkdownPart = ({bool isTable, String text});
@@ -103,7 +105,9 @@ class _TableBlockState extends State<TableBlock> {
       SnackBar(
         duration: const Duration(seconds: 2),
         content: Text(
-          how == 'tsv' ? 'Table copied for Excel' : 'Table copied as Markdown',
+          how == 'tsv'
+              ? tr('Table copied for Excel')
+              : tr('Table copied as Markdown'),
         ),
       ),
     );
@@ -131,12 +135,18 @@ class _TableBlockState extends State<TableBlock> {
                 elevation: 1,
                 child: PopupMenuButton<String>(
                   key: const Key('copy-table'),
-                  tooltip: 'Copy table',
+                  tooltip: tr('Copy table'),
                   icon: const Icon(Icons.content_copy, size: 16),
                   onSelected: _copy,
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'tsv', child: Text('Copy for Excel')),
-                    PopupMenuItem(value: 'md', child: Text('Copy as Markdown')),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'tsv',
+                      child: Text(tr('Copy for Excel')),
+                    ),
+                    PopupMenuItem(
+                      value: 'md',
+                      child: Text(tr('Copy as Markdown')),
+                    ),
                   ],
                 ),
               ),

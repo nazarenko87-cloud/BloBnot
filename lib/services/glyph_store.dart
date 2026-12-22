@@ -16,8 +16,8 @@ class GlyphStore {
 
   final String vaultRoot;
 
-  File get _tagsFile => File(p.join(vaultRoot, 'glyphs.json'));
-  File get _overridesFile => File(p.join(vaultRoot, 'glyph_overrides.json'));
+  File get tagsFile => File(p.join(vaultRoot, 'glyphs.json'));
+  File get overridesFile => File(p.join(vaultRoot, 'glyph_overrides.json'));
 
   static bool _usable(Object? v) =>
       v is String && v.isNotEmpty && v.length <= 4;
@@ -39,12 +39,12 @@ class GlyphStore {
   }
 
   Future<Map<String, String>> loadTagGlyphs() =>
-      _load(_tagsFile, lowercaseKeys: true);
-  Future<Map<String, String>> loadOverrides() => _load(_overridesFile);
+      _load(tagsFile, lowercaseKeys: true);
+  Future<Map<String, String>> loadOverrides() => _load(overridesFile);
 
   Future<void> saveTagGlyphs(Map<String, String> glyphs) =>
-      writeFileAtomic(_tagsFile, jsonEncode(glyphs));
+      writeFileAtomic(tagsFile, jsonEncode(glyphs));
 
   Future<void> saveOverrides(Map<String, String> overrides) =>
-      writeFileAtomic(_overridesFile, jsonEncode(overrides));
+      writeFileAtomic(overridesFile, jsonEncode(overrides));
 }

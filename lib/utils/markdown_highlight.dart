@@ -123,12 +123,14 @@ typedef LineRange = ({int first, int last});
 /// on every line outside [active], where the caret is; there they show,
 /// dimmed, for editing. Hidden marks are drawn at a near-zero size rather
 /// than removed, so the spans still concatenate back to exactly [text] and
-/// every offset lines up with the source.
+/// every offset lines up with the source. [startsNote] is false for a later
+/// part of a long note, where a leading `---` is a rule, not a fields block.
 List<TextSpan> livePreviewMarkdown(
   String text,
   TextStyle base,
   HighlightPalette p, {
   LineRange? active,
+  bool startsNote = true,
 }) {
   final hidden = base.copyWith(
     fontSize: 0.01,
@@ -141,7 +143,7 @@ List<TextSpan> livePreviewMarkdown(
   final size = base.fontSize ?? 14;
   final spans = <TextSpan>[];
   final lines = text.split('\n');
-  final frontEnd = _frontMatterEnd(lines);
+  final frontEnd = startsNote ? _frontMatterEnd(lines) : -1;
   for (var i = 0; i < lines.length; i++) {
     final line = i < lines.length - 1 ? '${lines[i]}\n' : lines[i];
     final editing = active != null && i >= active.first && i <= active.last;
@@ -284,6 +286,78 @@ void _liveToken(
   }
 }
 
+/// Neighbours in the same style joined into one span: the fewer there are,
+/// the quicker the text is laid out.
+List<TextSpan> mergeSpans(List<TextSpan> spans) {
+  final merged = <TextSpan>[];
+  final run = StringBuffer();
+  TextStyle? style;
+  void flush() {
+    if (run.isEmpty) return;
+    merged.add(TextSpan(text: run.toString(), style: style));
+    run.clear();
+  }
+
+  for (final s in spans) {
+    if (!identical(s.style, style)) flush();
+    style = s.style;
+    run.write(s.text);
+  }
+  flush();
+  return merged;
+}
+
+/// Washes [matches] (in text order) with [color], the [current] one stronger.
+List<TextSpan> markMatches(
+  List<TextSpan> spans,
+  List<TextRange> matches,
+  int current,
+  Color color,
+) {
+  if (matches.isEmpty) return spans;
+  final marked = <TextSpan>[];
+  var next = 0;
+  var start = 0;
+  for (final span in spans) {
+    final text = span.text!;
+    final end = start + text.length;
+    var at = start;
+    while (next < matches.length && matches[next].start < end) {
+      final m = matches[next];
+      final from = m.start < at ? at : m.start;
+      final to = m.end > end ? end : m.end;
+      if (from > at) {
+        marked.add(
+          TextSpan(
+            text: text.substring(at - start, from - start),
+            style: span.style,
+          ),
+        );
+      }
+      if (to > from) {
+        marked.add(
+          TextSpan(
+            text: text.substring(from - start, to - start),
+            style: span.style?.copyWith(
+              backgroundColor: color.withValues(
+                alpha: next == current ? 0.45 : 0.18,
+              ),
+            ),
+          ),
+        );
+      }
+      at = to > at ? to : at;
+      if (m.end > end) break; // goes on in the next span
+      next++;
+    }
+    if (at < end) {
+      marked.add(TextSpan(text: text.substring(at - start), style: span.style));
+    }
+    start = end;
+  }
+  return marked;
+}
+
 /// TextEditingController that renders its value with markdown highlighting.
 ///
 /// The highlighted spans are cached and only recomputed when the text or the
@@ -315,6 +389,22 @@ class HighlightingTextController extends TextEditingController {
     notifyListeners();
   }
 
+  /// Whether the text is the beginning of its note (see
+  /// [livePreviewMarkdown]).
+  bool startsNote = true;
+
+  List<TextRange> _matches = const [];
+  int _currentMatch = -1;
+
+  /// Marks what "Find in note" found; [current] is the index of the match
+  /// being looked at, or -1.
+  void showMatches(List<TextRange> matches, int current) {
+    if (matches.isEmpty && _matches.isEmpty) return;
+    _matches = matches;
+    _currentMatch = current;
+    notifyListeners();
+  }
+
   /// Lines the selection touches, while editing.
   LineRange? get _activeLines {
     if (!_editing || !selection.isValid) return null;
@@ -333,7 +423,12 @@ class HighlightingTextController extends TextEditingController {
     required bool withComposing,
   }) {
     final base = style ?? const TextStyle();
-    final Object mode = _live ? (_activeLines ?? 'live') : 'source';
+    final Object mode = (
+      _live ? (_activeLines ?? 'live') : 'source',
+      startsNote,
+      identityHashCode(_matches),
+      _currentMatch,
+    );
     if (_cacheSpans == null ||
         _cacheText != text ||
         _cacheBase != base ||
@@ -352,14 +447,21 @@ class HighlightingTextController extends TextEditingController {
         code: scheme.onSurface.withValues(alpha: 0.62),
         marker: scheme.onSurface.withValues(alpha: 0.45),
       );
-      _cacheSpans = _live
+      final spans = _live
           ? livePreviewMarkdown(
               text,
               base,
               palette,
-              active: mode is LineRange ? mode : null,
+              active: _activeLines,
+              startsNote: startsNote,
             )
           : highlightMarkdown(text, base, palette);
+      _cacheSpans = markMatches(
+        mergeSpans(spans),
+        _matches,
+        _currentMatch,
+        scheme.primary,
+      );
       _cacheText = text;
       _cacheBase = base;
       _cacheMode = mode;

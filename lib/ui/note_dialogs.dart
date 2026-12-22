@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 
@@ -13,7 +14,7 @@ Future<void> showGlyphPicker(BuildContext context, Note note) async {
   final result = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Glyph for "${note.title}"'),
+      title: Text(tr('Glyph for "{title}"', {'title': note.title})),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -21,8 +22,8 @@ Future<void> showGlyphPicker(BuildContext context, Note note) async {
             controller: ctrl,
             autofocus: true,
             maxLength: 4,
-            decoration: const InputDecoration(
-              hintText: 'Paste an emoji, e.g. 🚀',
+            decoration: InputDecoration(
+              hintText: tr('Paste an emoji, e.g. 🚀'),
             ),
           ),
           Wrap(
@@ -40,11 +41,11 @@ Future<void> showGlyphPicker(BuildContext context, Note note) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, ''),
-          child: const Text('Clear'),
+          child: Text(tr('Clear')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-          child: const Text('Save'),
+          child: Text(tr('Save')),
         ),
       ],
     ),
@@ -53,82 +54,28 @@ Future<void> showGlyphPicker(BuildContext context, Note note) async {
   await controller.setNoteGlyph(note.title, result.isEmpty ? null : result);
 }
 
-/// Archived notes, with restore and delete-forever.
-Future<void> showArchiveDialog(BuildContext context) async {
+/// Moves a note to the trash; a snack bar offers to take it back.
+Future<void> deleteNote(BuildContext context, Note note) async {
   final controller = context.read<VaultController>();
-  final archived = await controller.loadArchived();
-  if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Archive (${archived.length})'),
-      content: SizedBox(
-        width: 420,
-        child: archived.isEmpty
-            ? const Text('Archive is empty.')
-            : ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final note in archived)
-                    ListTile(
-                      dense: true,
-                      title: Text(note.title),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Restore',
-                            icon: const Icon(Icons.unarchive, size: 18),
-                            onPressed: () async {
-                              await controller.restoreArchived(note);
-                              if (context.mounted) Navigator.pop(context);
-                            },
-                          ),
-                          IconButton(
-                            tooltip: 'Delete forever',
-                            icon: const Icon(Icons.delete_forever, size: 18),
-                            onPressed: () async {
-                              await controller.deleteArchivedForever(note);
-                              if (context.mounted) Navigator.pop(context);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    final name = await controller.deleteNote(note);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(tr('"{title}" is in the trash', {'title': note.title})),
+        duration: const Duration(seconds: 6),
+        action: name == null
+            ? null
+            : SnackBarAction(
+                label: tr('Undo'),
+                onPressed: () => controller.undoDelete(name),
               ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    ),
-  );
-}
-
-/// Ask, then delete the note file.
-Future<void> confirmDeleteNote(BuildContext context, Note note) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Delete "${note.title}"?'),
-      content: const Text('The file will be removed from the vault.'),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
-        ),
-      ],
-    ),
-  );
-  if (ok == true && context.mounted) {
-    await context.read<VaultController>().deleteNote(note);
+    );
+  } on Exception catch (e) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text(tr('Could not delete: {error}', {'error': e}))),
+    );
   }
 }
 
@@ -155,11 +102,11 @@ Future<String?> askNewName(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, ctrl.text),
-          child: const Text('Rename'),
+          child: Text(tr('Rename')),
         ),
       ],
     ),
@@ -173,7 +120,7 @@ Future<String?> askNewName(
 Future<void> renameNoteWithDialog(BuildContext context, Note note) async {
   final name = await askNewName(
     context,
-    title: 'Rename note',
+    title: tr('Rename note'),
     current: note.title,
   );
   if (name == null || !context.mounted) return;
@@ -181,6 +128,8 @@ Future<void> renameNoteWithDialog(BuildContext context, Note note) async {
   try {
     await context.read<VaultController>().renameNote(note, name);
   } on Exception catch (e) {
-    messenger?.showSnackBar(SnackBar(content: Text('Rename failed: $e')));
+    messenger?.showSnackBar(
+      SnackBar(content: Text(tr('Rename failed: {error}', {'error': e}))),
+    );
   }
 }

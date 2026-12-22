@@ -47,6 +47,7 @@ class GraphLayout {
     int? dragging,
   }) {
     final n = bodies.length;
+    final pull = Offset(_pullFor(n, bounds.width), _pullFor(n, bounds.height));
     for (var i = 0; i < n; i++) {
       final a = bodies[i];
       if (a.pinned || dragging == i) continue;
@@ -64,7 +65,7 @@ class GraphLayout {
         final eff = max(dist, minDistance);
         force += d / dist * (repulsion / (eff * eff));
       }
-      force += (center - a.pos) * centerPull;
+      force += (center - a.pos).scale(pull.dx, pull.dy);
       a.vel = _limit((a.vel + force) * damping);
     }
     for (final (from, to) in edges) {
@@ -90,6 +91,13 @@ class GraphLayout {
       energy += a.vel.distanceSquared;
     }
     return energy;
+  }
+
+  /// How hard nodes are drawn to the middle along one side of the view: many
+  /// nodes in a narrow graph need more, or they line up along its edges.
+  static double _pullFor(int count, double extent) {
+    final reach = max(20.0, extent / 2 - margin);
+    return max(centerPull, count * repulsion / (reach * reach * reach));
   }
 
   static Offset _limit(Offset v) =>

@@ -77,26 +77,32 @@ void main() {
       );
     });
 
-    test('a corrupt file is kept as .corrupt before it reads as empty',
-        () async {
-      final f = File('${tmp.path}/reminders.json')
-        ..writeAsStringSync('{"a": "2026-01-01T10:00:00", ');
-      expect(await ReminderStore(tmp.path).load(), isEmpty);
-      expect(
-        File('${f.path}.corrupt').readAsStringSync(),
-        '{"a": "2026-01-01T10:00:00", ',
-      );
-    });
+    test(
+      'a corrupt file is kept as .corrupt before it reads as empty',
+      () async {
+        final f = File('${tmp.path}/reminders.json')
+          ..writeAsStringSync('{"a": "2026-01-01T10:00:00", ');
+        expect(await ReminderStore(tmp.path).load(), isEmpty);
+        expect(
+          File('${f.path}.corrupt').readAsStringSync(),
+          '{"a": "2026-01-01T10:00:00", ',
+        );
+      },
+    );
 
-    test('valid JSON of the wrong shape reads as empty, without throwing',
-        () async {
-      File('${tmp.path}/pinned.json').writeAsStringSync('{"not": "a list"}');
-      File('${tmp.path}/reminders.json').writeAsStringSync('[1, 2]');
-      File('${tmp.path}/settings.json').writeAsStringSync('{"accentIndex":"x"}');
-      expect(await PinnedStore(tmp.path).load(), isEmpty);
-      expect(await ReminderStore(tmp.path).load(), isEmpty);
-      expect((await SettingsStore(tmp.path).load()).accentIndex, 0);
-    });
+    test(
+      'valid JSON of the wrong shape reads as empty, without throwing',
+      () async {
+        File('${tmp.path}/pinned.json').writeAsStringSync('{"not": "a list"}');
+        File('${tmp.path}/reminders.json').writeAsStringSync('[1, 2]');
+        File(
+          '${tmp.path}/settings.json',
+        ).writeAsStringSync('{"accentIndex":"x"}');
+        expect(await PinnedStore(tmp.path).load(), isEmpty);
+        expect(await ReminderStore(tmp.path).load(), isEmpty);
+        expect((await SettingsStore(tmp.path).load()).accentIndex, 0);
+      },
+    );
   });
 
   group('writeFileAtomic', () {
@@ -116,8 +122,7 @@ void main() {
   });
 
   group('the settings file that holds the launch password', () {
-    test('a locked file keeps the app locked and is not overwritten',
-        () async {
+    test('a locked file keeps the app locked and is not overwritten', () async {
       final locked = _LockedFile('${tmp.path}/settings.json');
       AppSettings.overrideFile = locked;
       final controller = VaultController(
@@ -133,20 +138,22 @@ void main() {
       controller.dispose();
     });
 
-    test('remembering the same vault again does not rewrite the file',
-        () async {
-      final f = File('${tmp.path}/settings.json');
-      AppSettings.overrideFile = f;
-      await PasswordStore(file: f).setPassword('secret');
-      await AppSettings.setLastVault(tmp.path);
-      final stamp = f.lastModifiedSync();
-      final before = f.readAsStringSync();
-      await Future<void>.delayed(const Duration(milliseconds: 1100));
-      await AppSettings.setLastVault(tmp.path);
-      expect(f.readAsStringSync(), before);
-      expect(f.lastModifiedSync(), stamp);
-      expect(await PasswordStore(file: f).verify('secret'), isTrue);
-    });
+    test(
+      'remembering the same vault again does not rewrite the file',
+      () async {
+        final f = File('${tmp.path}/settings.json');
+        AppSettings.overrideFile = f;
+        await PasswordStore(file: f).setPassword('secret');
+        await AppSettings.setLastVault(tmp.path);
+        final stamp = f.lastModifiedSync();
+        final before = f.readAsStringSync();
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        await AppSettings.setLastVault(tmp.path);
+        expect(f.readAsStringSync(), before);
+        expect(f.lastModifiedSync(), stamp);
+        expect(await PasswordStore(file: f).verify('secret'), isTrue);
+      },
+    );
   });
 
   group('vault', () {
@@ -177,30 +184,33 @@ void main() {
       );
     });
 
-    test('a burst of typing notifies listeners twice, not per key', () async {
+    test('typing redraws the window once it is saved, not per key', () async {
       controller.select(controller.notes.firstWhere((n) => n.title == 'A'));
       var notified = 0;
       controller.addListener(() => notified++);
       for (var i = 0; i < 10; i++) {
         controller.editCurrentBody('# A\n${'x' * i}');
       }
-      expect(notified, 1, reason: 'the save indicator flips at once');
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      expect(notified, 2, reason: 'one catch-up for the rest of the UI');
+      expect(notified, 0, reason: 'the editor shows the text by itself');
+      expect(controller.saveStatus.value.dirty, isTrue, reason: 'the icon');
       expect(controller.current?.body, '# A\n${'x' * 9}');
       await controller.flushPendingSave();
+      expect(notified, inInclusiveRange(1, 2));
+      expect(controller.saveStatus.value.dirty, isFalse);
     });
 
-    test('opening a vault reads its metadata and leaves the file alone',
-        () async {
-      final other = Directory('${tmp.path}/other')..createSync();
-      File('${other.path}/N.md').writeAsStringSync('# N');
-      final reminders = File('${other.path}/reminders.json')
-        ..writeAsStringSync('{"N": "2030-01-01T10:00:00.000"}');
-      await controller.openVault(other.path);
-      expect(controller.openError, isNull);
-      expect(controller.reminders.keys, ['N']);
-      expect(reminders.readAsStringSync(), contains('2030-01-01'));
-    });
+    test(
+      'opening a vault reads its metadata and leaves the file alone',
+      () async {
+        final other = Directory('${tmp.path}/other')..createSync();
+        File('${other.path}/N.md').writeAsStringSync('# N');
+        final reminders = File('${other.path}/reminders.json')
+          ..writeAsStringSync('{"N": "2030-01-01T10:00:00.000"}');
+        await controller.openVault(other.path);
+        expect(controller.openError, isNull);
+        expect(controller.reminders.keys, ['N']);
+        expect(reminders.readAsStringSync(), contains('2030-01-01'));
+      },
+    );
   });
 }

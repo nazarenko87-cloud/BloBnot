@@ -36,19 +36,21 @@ class LineReminders {
     return changed ? result : null;
   }
 
-  /// Rewrite tags as markdown links so the preview shows a themed chip:
-  /// `{{remind:...}}` → `[🔔 13.07 10:00](linereminder:0)`.
-  static String linkify(String body) {
-    var i = 0;
-    return body.replaceAllMapped(tagPattern, (m) {
+  /// Moves every tag that is due at [now] to [until]. Null when none is due.
+  static String? moveDue(String body, DateTime now, DateTime until) {
+    var changed = false;
+    final result = body.replaceAllMapped(tagPattern, (m) {
       final t = DateTime.tryParse(m.group(1)!.trim());
-      if (t == null) return m.group(0)!;
-      final label =
-          '🔔 ${_two(t.day)}.${_two(t.month)} '
-          '${_two(t.hour)}:${_two(t.minute)}';
-      return '[$label](linereminder:${i++})';
+      if (t == null || t.isAfter(now)) return m.group(0)!;
+      changed = true;
+      return buildTag(until);
     });
+    return changed ? result : null;
   }
+
+  /// How the preview shows a tag: `🔔 13.07 10:00`.
+  static String chip(DateTime t) =>
+      '🔔 ${_two(t.day)}.${_two(t.month)} ${_two(t.hour)}:${_two(t.minute)}';
 
   static String _two(int v) => v.toString().padLeft(2, '0');
 }

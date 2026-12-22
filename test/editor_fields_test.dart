@@ -61,6 +61,10 @@ void main() {
     tester,
   ) async {
     await pumpWith(tester, '# Report\ntext');
+    // The formatting buttons are there only while writing.
+    expect(find.byTooltip('Add a field (shows in Table)'), findsNothing);
+    await tester.tap(find.byTooltip('Edit (Ctrl+E)'));
+    await tester.pump();
     await tester.tap(find.byTooltip('Add a field (shows in Table)'));
     await tester.pump();
     expect(controller.current!.body, '---\n\n---\n# Report\ntext');
@@ -79,7 +83,7 @@ void main() {
       tester,
       '---\nmanager: Oleg\nstatus: needs fixes\n---\n# Report\n- [ ] item',
     );
-    await tester.tap(find.byTooltip('Preview'));
+    await tester.tap(find.byTooltip('Read (Ctrl+E)'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('properties-card')), findsOneWidget);
     expect(find.text('manager'), findsOneWidget);
@@ -109,7 +113,7 @@ void main() {
       ),
     );
     await pumpWith(tester, '# Report\nFirst part.\n\nSecond part.\n- [ ] item');
-    await tester.tap(find.byTooltip('Preview'));
+    await tester.tap(find.byTooltip('Read (Ctrl+E)'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('preview-selection')), findsOneWidget);
 
@@ -161,7 +165,7 @@ void main() {
         ),
       );
       await pumpWith(tester, body);
-      await tester.tap(find.byTooltip('Preview'));
+      await tester.tap(find.byTooltip('Read (Ctrl+E)'));
       await tester.pumpAndSettle();
     }
 

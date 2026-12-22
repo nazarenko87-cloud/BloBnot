@@ -429,7 +429,21 @@ ThemeMode themeModeOf(String mode) => switch (mode) {
   _ => ThemeMode.system,
 };
 
+final _built = <(String, int, bool), ThemeData>{};
+
+/// The theme for one choice of style, accent and brightness. Made once: the
+/// same object tells the framework that nothing under it has to be redrawn.
 ThemeData buildTheme({
+  required String styleId,
+  required int accentIndex,
+  required bool dark,
+}) => _built[(styleId, accentIndex, dark)] ??= _buildTheme(
+  styleId: styleId,
+  accentIndex: accentIndex,
+  dark: dark,
+);
+
+ThemeData _buildTheme({
   required String styleId,
   required int accentIndex,
   required bool dark,

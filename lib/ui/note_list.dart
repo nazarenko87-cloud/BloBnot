@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/dates.dart';
+import '../l10n/tr.dart';
 import '../models/note.dart';
+import '../services/settings_store.dart' show AppState;
 import '../state/vault_controller.dart';
 import '../utils/properties.dart' show stripFrontMatter;
 import 'hot_tasks_view.dart' show HotBadge;
@@ -9,6 +14,7 @@ import 'theme.dart' show ShellStyle, kHotColor;
 import 'inline_editor.dart';
 import 'note_dialogs.dart';
 import 'pulse.dart';
+import 'shelf_dialog.dart';
 
 part 'folders_pane.dart';
 
@@ -63,7 +69,32 @@ final ButtonStyle _compactButton = IconButton.styleFrom(
 class _NoteListState extends State<NoteList> {
   final _searchController = TextEditingController();
   String _query = '';
-  _Sort _sort = _Sort.name;
+
+  /// Remembered between runs, for this list and the next one shown.
+  static _Sort _sort = _Sort.name;
+  static bool _restored = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_restored) unawaited(_restoreSort());
+  }
+
+  Future<void> _restoreSort() async {
+    _restored = true;
+    final saved = await AppState.read('list');
+    if (saved is! Map) return;
+    final sort = _Sort.values.asNameMap()[saved['sort']];
+    if (sort == null) return;
+    _sort = sort;
+    if (mounted) setState(() {});
+  }
+
+  void _setSort(_Sort sort) {
+    setState(() => _sort = sort);
+    unawaited(AppState.write('list', {'sort': sort.name}));
+  }
+
   String? _glyphFilter;
 
   /// The project or note (by path) whose name is being edited in place.
@@ -134,12 +165,12 @@ class _NoteListState extends State<NoteList> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'Search notes…',
+                    hintText: tr('Search notes…'),
                     prefixIcon: const Icon(Icons.search, size: 18),
                     suffixIcon: _query.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Clear search',
+                            tooltip: tr('Clear search'),
                             icon: const Icon(Icons.close, size: 16),
                             onPressed: _clearSearch,
                           ),
@@ -177,7 +208,7 @@ class _NoteListState extends State<NoteList> {
           child: Row(
             children: [
               Text(
-                'Notes  ${controller.notes.length}',
+                tr('Notes  {count}', {'count': controller.notes.length}),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               if (controller.loadWarning != null) ...[
@@ -185,7 +216,7 @@ class _NoteListState extends State<NoteList> {
                 Tooltip(
                   message:
                       '${controller.loadWarning}. '
-                      'Refresh (Ctrl+R) to try again.',
+                      '${tr('Refresh (Ctrl+R) to try again.')}',
                   child: Icon(
                     Icons.warning_amber_rounded,
                     size: 16,
@@ -195,19 +226,19 @@ class _NoteListState extends State<NoteList> {
               ],
               const Spacer(),
               PopupMenuButton<_Sort>(
-                tooltip: 'Sort',
+                tooltip: tr('Sort'),
                 icon: const Icon(Icons.sort_by_alpha, size: 18),
                 style: _compactButton,
                 initialValue: _sort,
-                onSelected: (v) => setState(() => _sort = v),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: _Sort.name, child: Text('By name')),
-                  PopupMenuItem(value: _Sort.date, child: Text('By date')),
-                  PopupMenuItem(value: _Sort.size, child: Text('By size')),
+                onSelected: _setSort,
+                itemBuilder: (context) => [
+                  PopupMenuItem(value: _Sort.name, child: Text(tr('By name'))),
+                  PopupMenuItem(value: _Sort.date, child: Text(tr('By date'))),
+                  PopupMenuItem(value: _Sort.size, child: Text(tr('By size'))),
                 ],
               ),
               IconButton(
-                tooltip: 'New project (folder)',
+                tooltip: tr('New folder'),
                 style: _compactButton,
                 icon: const Icon(Icons.create_new_folder_outlined, size: 18),
                 onPressed: () => _newProject(context),
@@ -221,7 +252,7 @@ class _NoteListState extends State<NoteList> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: InputChip(
-                label: Text('Glyph: $_glyphFilter'),
+                label: Text(tr('Glyph: {glyph}', {'glyph': _glyphFilter})),
                 onDeleted: () => setState(() => _glyphFilter = null),
               ),
             ),
@@ -238,7 +269,7 @@ class _NoteListState extends State<NoteList> {
           child: ListView(
             children: [
               if (pinned.isNotEmpty) ...[
-                const _SectionLabel('Pinned'),
+                _SectionLabel(tr('Pinned')),
                 for (final note in pinned) _tile(context, controller, note),
                 const Divider(height: 8),
               ],
@@ -311,7 +342,7 @@ class _NoteListState extends State<NoteList> {
                               },
                             ),
                       trailing: PopupMenuButton<String>(
-                        tooltip: 'Project menu',
+                        tooltip: tr('Folder menu'),
                         style: _compactButton,
                         icon: const Icon(Icons.more_horiz, size: 16),
                         onSelected: (v) => switch (v) {
@@ -325,16 +356,22 @@ class _NoteListState extends State<NoteList> {
                           ),
                           _ => null,
                         },
-                        itemBuilder: (context) => const [
+                        itemBuilder: (context) => [
                           PopupMenuItem(
                             value: 'add_note',
-                            child: Text('Add note'),
+                            child: Text(tr('Add note')),
                           ),
-                          PopupMenuItem(value: 'rename', child: Text('Rename')),
-                          PopupMenuItem(value: 'color', child: Text('Colour…')),
+                          PopupMenuItem(
+                            value: 'rename',
+                            child: Text(tr('Rename')),
+                          ),
+                          PopupMenuItem(
+                            value: 'color',
+                            child: Text(tr('Colour…')),
+                          ),
                           PopupMenuItem(
                             value: 'delete',
-                            child: Text('Delete project'),
+                            child: Text(tr('Delete folder')),
                           ),
                         ],
                       ),
@@ -354,7 +391,7 @@ class _NoteListState extends State<NoteList> {
             width: double.infinity,
             child: OutlinedButton.icon(
               icon: const Icon(Icons.archive_outlined, size: 16),
-              label: const Text('Archive'),
+              label: Text(tr('Archive')),
               style: OutlinedButton.styleFrom(
                 shape: const StadiumBorder(),
                 side: BorderSide(color: Theme.of(context).dividerColor),
@@ -401,7 +438,7 @@ class _NoteListState extends State<NoteList> {
       onSecret: () => controller.toggleSecret(note.title),
       onArchive: () => controller.archiveNote(note),
       onSetGlyph: () => showGlyphPicker(context, note),
-      onDelete: () => confirmDeleteNote(context, note),
+      onDelete: () => deleteNote(context, note),
     );
   }
 
@@ -414,11 +451,17 @@ class _NoteListState extends State<NoteList> {
       final ok = await controller.renameProject(project, name);
       if (!ok) {
         messenger?.showSnackBar(
-          SnackBar(content: Text('Could not rename: "$name" is taken')),
+          SnackBar(
+            content: Text(
+              tr('Could not rename: "{name}" is taken', {'name': name}),
+            ),
+          ),
         );
       }
     } on Exception catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text('Rename failed: $e')));
+      messenger?.showSnackBar(
+        SnackBar(content: Text(tr('Rename failed: {error}', {'error': e}))),
+      );
     }
   }
 
@@ -430,7 +473,9 @@ class _NoteListState extends State<NoteList> {
     try {
       await controller.renameNote(note, name);
     } on Exception catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text('Rename failed: $e')));
+      messenger?.showSnackBar(
+        SnackBar(content: Text(tr('Rename failed: {error}', {'error': e}))),
+      );
     }
   }
 
@@ -489,7 +534,7 @@ class _NoteListState extends State<NoteList> {
                 Tooltip(
                   message:
                       '${controller.loadWarning}. '
-                      'Refresh (Ctrl+R) to try again.',
+                      '${tr('Refresh (Ctrl+R) to try again.')}',
                   child: Icon(
                     Icons.warning_amber_rounded,
                     size: 16,
@@ -498,19 +543,21 @@ class _NoteListState extends State<NoteList> {
                 ),
               ],
               PopupMenuButton<_Sort>(
-                tooltip: 'Sort',
+                tooltip: tr('Sort'),
                 icon: const Icon(Icons.sort, size: 18),
                 style: _compactButton,
                 initialValue: _sort,
-                onSelected: (v) => setState(() => _sort = v),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: _Sort.name, child: Text('By name')),
-                  PopupMenuItem(value: _Sort.date, child: Text('By date')),
-                  PopupMenuItem(value: _Sort.size, child: Text('By size')),
+                onSelected: _setSort,
+                itemBuilder: (context) => [
+                  PopupMenuItem(value: _Sort.name, child: Text(tr('By name'))),
+                  PopupMenuItem(value: _Sort.date, child: Text(tr('By date'))),
+                  PopupMenuItem(value: _Sort.size, child: Text(tr('By size'))),
                 ],
               ),
               IconButton(
-                tooltip: folder == null ? 'New note' : 'New note in "$folder"',
+                tooltip: folder == null
+                    ? tr('New note')
+                    : tr('New note in "{folder}"', {'folder': folder}),
                 style: _compactButton,
                 icon: Icon(Icons.add_circle, size: 22, color: accent),
                 onPressed: folder == null
@@ -525,12 +572,12 @@ class _NoteListState extends State<NoteList> {
           child: TextField(
             controller: _searchController,
             decoration: InputDecoration(
-              hintText: 'Search in ${scope.title}…',
+              hintText: tr('Search in {title}…', {'title': scope.title}),
               prefixIcon: const Icon(Icons.search, size: 18),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      tooltip: 'Clear search',
+                      tooltip: tr('Clear search'),
                       icon: const Icon(Icons.close, size: 16),
                       onPressed: _clearSearch,
                     ),
@@ -552,8 +599,8 @@ class _NoteListState extends State<NoteList> {
                     padding: const EdgeInsets.all(24),
                     child: Text(
                       _query.isEmpty
-                          ? 'No notes here yet.\nUse + to add one.'
-                          : 'Nothing matches "$_query".',
+                          ? tr('No notes here yet.\nUse + to add one.')
+                          : tr('Nothing matches "{query}".', {'query': _query}),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Theme.of(
@@ -587,21 +634,24 @@ Future<void> _deleteProject(
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Delete project "$project"?'),
+      title: Text(tr('Delete folder "{project}"?', {'project': project})),
       content: Text(
         noteCount == 0
-            ? 'The empty folder will be removed.'
-            : '$noteCount note(s) inside will be moved to the archive, '
-                  'then the folder will be removed.',
+            ? tr('The empty folder will be removed.')
+            : tr(
+                '{count} note(s) inside will be moved to the archive, '
+                'then the folder will be removed.',
+                {'count': noteCount},
+              ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Delete'),
+          child: Text(tr('Delete')),
         ),
       ],
     ),
@@ -614,8 +664,11 @@ Future<void> _deleteProject(
       messenger?.showSnackBar(
         SnackBar(
           content: Text(
-            'Could not delete the whole project: $e. '
-            'Notes already moved are in the Archive; try again.',
+            tr(
+              'Could not delete the whole folder: {error}. '
+              'Notes already moved are in the Archive; try again.',
+              {'error': e},
+            ),
           ),
           duration: const Duration(seconds: 8),
         ),
@@ -629,7 +682,7 @@ Future<void> _pickColor(BuildContext context, String project) async {
   await showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Colour for "$project"'),
+      title: Text(tr('Colour for "{project}"', {'project': project})),
       content: Wrap(
         spacing: 10,
         runSpacing: 10,
@@ -666,21 +719,21 @@ Future<void> _newProject(BuildContext context) async {
   final name = await showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('New project'),
+      title: Text(tr('New folder')),
       content: TextField(
         controller: ctrl,
         autofocus: true,
-        decoration: const InputDecoration(hintText: 'Folder name'),
+        decoration: InputDecoration(hintText: tr('Folder name')),
         onSubmitted: (v) => Navigator.pop(context, v.trim()),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-          child: const Text('Create'),
+          child: Text(tr('Create')),
         ),
       ],
     ),
@@ -730,7 +783,7 @@ class _RecentRowState extends State<_RecentRow> {
             padding: const EdgeInsets.fromLTRB(16, 8, 12, 4),
             child: Row(
               children: [
-                Text('RECENT', style: label),
+                Text(tr('RECENT'), style: label),
                 Text('  ${widget.notes.length}', style: label),
                 const Spacer(),
                 Icon(
@@ -852,23 +905,13 @@ class _NoteTileState extends State<_NoteTile> {
   bool _hover = false;
   bool _focused = false;
 
-  static final _box = RegExp(r'^\s*[-*] \[( |x|X)\]', multiLine: true);
-
-  /// "3/5" for a note with a checklist, else null.
-  String? get _checklist {
-    final boxes = _box.allMatches(widget.note.body).toList();
-    if (boxes.isEmpty) return null;
-    final done = boxes.where((m) => m.group(1) != ' ').length;
-    return '$done/${boxes.length}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final w = widget;
     final scheme = Theme.of(context).colorScheme;
     final accent = scheme.primary;
     final muted = scheme.onSurface.withValues(alpha: 0.55);
-    final checklist = _checklist;
+    final checklist = w.secret ? null : w.note.checklistLabel;
     final stamp = noteStampLabel(w.note.modified, DateTime.now());
     final keyboardFocus =
         _focused &&
@@ -931,7 +974,7 @@ class _NoteTileState extends State<_NoteTile> {
 
     final snippet = w.secret ? '' : (w.snippet ?? '');
     final second = w.secret
-        ? '🔒 Secret note'
+        ? tr('🔒 Secret note')
         : [?checklist, if (snippet.isNotEmpty) snippet].join('  ·  ');
     // Three columns show a line of text under every title; a note without
     // any says so, so its row keeps the height of the others.
@@ -995,7 +1038,7 @@ class _NoteTileState extends State<_NoteTile> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          empty ? 'No text yet' : second,
+                                          empty ? tr('No text yet') : second,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -1027,7 +1070,7 @@ class _NoteTileState extends State<_NoteTile> {
                     opacity: _hover || w.selected || keyboardFocus ? 1 : 0,
                     child: PopupMenuButton<String>(
                       icon: const Icon(Icons.more_horiz, size: 18),
-                      tooltip: 'Note actions',
+                      tooltip: tr('Note actions'),
                       onSelected: (v) => switch (v) {
                         'rename' => w.onRename(),
                         'pin' => w.onPin(),
@@ -1038,31 +1081,35 @@ class _NoteTileState extends State<_NoteTile> {
                         _ => null,
                       },
                       itemBuilder: (context) => [
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'rename',
-                          child: Text('Rename'),
+                          child: Text(tr('Rename')),
                         ),
                         PopupMenuItem(
                           value: 'pin',
-                          child: Text(w.pinned ? 'Unpin' : 'Pin to top'),
+                          child: Text(
+                            w.pinned ? tr('Unpin') : tr('Pin to top'),
+                          ),
                         ),
                         PopupMenuItem(
                           value: 'secret',
                           child: Text(
-                            w.secret ? 'Unmark secret' : 'Mark as secret',
+                            w.secret
+                                ? tr('Unmark secret')
+                                : tr('Mark as secret'),
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'glyph',
-                          child: Text('Set glyph…'),
+                          child: Text(tr('Set glyph…')),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'archive',
-                          child: Text('Archive'),
+                          child: Text(tr('Archive')),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'delete',
-                          child: Text('Delete'),
+                          child: Text(tr('Delete')),
                         ),
                       ],
                     ),
@@ -1122,11 +1169,11 @@ class NoteScope {
   String? get folder => kind == 'folder' ? value : null;
 
   String get title => switch (kind) {
-    'pinned' => 'Pinned',
-    'unfiled' => 'Root folder',
+    'pinned' => tr('Pinned'),
+    'unfiled' => tr('Root folder'),
     'folder' => value!,
     'tag' => '#$value',
-    _ => 'All notes',
+    _ => tr('All notes'),
   };
 
   bool contains(VaultController c, Note n) => switch (kind) {
@@ -1155,38 +1202,36 @@ class NoteScope {
 
 final _tableRule = RegExp(r'^\|?[\s:|-]+\|?$');
 
-const _monthNames = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
 /// When a note last changed, as short as it can be: "14:05" today,
 /// "Yesterday", "Dec 9" this year, "Dec 9, 2025" before.
 String noteStampLabel(DateTime when, DateTime now) {
-  String two(int n) => n.toString().padLeft(2, '0');
   final day = DateTime(when.year, when.month, when.day);
   final today = DateTime(now.year, now.month, now.day);
-  if (day == today) return '${two(when.hour)}:${two(when.minute)}';
-  if (day == today.subtract(const Duration(days: 1))) return 'Yesterday';
-  final date = '${_monthNames[when.month - 1]} ${when.day}';
-  return when.year == now.year ? date : '$date, ${when.year}';
+  if (day == today) return clockTime(when);
+  // By the calendar: a day is 23 or 25 hours long when the clocks change.
+  if (day == DateTime(now.year, now.month, now.day - 1)) {
+    return tr('Yesterday');
+  }
+  final date = shortDate(when);
+  if (when.year == now.year) return date;
+  return appLanguage == 'en' ? '$date, ${when.year}' : '$date ${when.year}';
 }
 
 /// The first line a reader would see in [note]: no front matter, no title
 /// heading, Markdown marks stripped, at most ~140 characters.
-String firstLineOf(Note note) {
-  final lines = stripFrontMatter(note.body).split('\n');
-  for (final raw in lines) {
+///
+/// Asked for on every build of a list, so remembered with the note.
+String firstLineOf(Note note) => _firstLines[note] ??= _findFirstLine(note);
+
+final _firstLines = Expando<String>();
+
+String _findFirstLine(Note note) {
+  final text = stripFrontMatter(note.body);
+  // Line by line, not all at once: a long note has the answer at its top.
+  for (var at = 0; at < text.length;) {
+    final end = text.indexOf('\n', at);
+    final raw = text.substring(at, end < 0 ? text.length : end);
+    at = end < 0 ? text.length : end + 1;
     var line = raw.trim();
     if (line.isEmpty || line == '# ${note.title}') continue;
     // A table row reads as its cells; the |---| row under the header is

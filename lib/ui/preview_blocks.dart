@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/tr.dart';
+
 /// A stretch of preview text that is drawn on its own: a fenced code block,
 /// a `> [!NOTE]` callout, or the ordinary Markdown between them.
 enum BlockKind { text, code, note, warning, important }
@@ -90,9 +92,9 @@ class _CodeBlockState extends State<CodeBlock> {
     await Clipboard.setData(ClipboardData(text: widget.code));
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(
+      SnackBar(
         duration: Duration(seconds: 2),
-        content: Text('Code copied'),
+        content: Text(tr('Code copied')),
       ),
     );
   }
@@ -116,7 +118,7 @@ class _CodeBlockState extends State<CodeBlock> {
                 elevation: 1,
                 child: IconButton(
                   key: const Key('copy-code'),
-                  tooltip: 'Copy code',
+                  tooltip: tr('Copy code'),
                   icon: const Icon(Icons.content_copy, size: 16),
                   onPressed: _copy,
                 ),
@@ -144,14 +146,18 @@ class Callout extends StatelessWidget {
       BlockKind.warning => (
         dark ? const Color(0xFFE99A18) : const Color(0xFF9A6200),
         Icons.warning_amber_rounded,
-        'Warning',
+        tr('Warning'),
       ),
       BlockKind.important => (
         dark ? const Color(0xFFF08080) : const Color(0xFFC62F2F),
         Icons.error_outline,
-        'Important',
+        tr('Important'),
       ),
-      _ => (Theme.of(context).colorScheme.primary, Icons.info_outline, 'Note'),
+      _ => (
+        Theme.of(context).colorScheme.primary,
+        Icons.info_outline,
+        tr('Note'),
+      ),
     };
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),

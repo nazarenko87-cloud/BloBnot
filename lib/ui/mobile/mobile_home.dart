@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/tr.dart';
 import '../../models/note.dart';
 import '../../state/vault_controller.dart';
 import '../../utils/properties.dart';
@@ -10,6 +11,7 @@ import '../hot_tasks_view.dart';
 import '../note_dialogs.dart';
 import '../note_list.dart' show kProjectColors;
 import '../settings_dialog.dart';
+import '../shelf_dialog.dart';
 import '../table_view.dart';
 import '../theme.dart';
 import 'mobile_pages.dart';
@@ -83,7 +85,7 @@ class _MobileHomeState extends State<MobileHome> {
       drawer: _drawer(context, controller),
       floatingActionButton: FloatingActionButton(
         key: const Key('mobile-fab'),
-        tooltip: 'New note',
+        tooltip: tr('New note'),
         onPressed: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => QuickNoteScreen(project: _project),
@@ -112,16 +114,18 @@ class _MobileHomeState extends State<MobileHome> {
                         child: Center(
                           child: Text(
                             _query.isEmpty
-                                ? 'No notes yet — tap + to write one.'
-                                : 'Nothing matches "$_query".',
+                                ? tr('No notes yet — tap + to write one.')
+                                : tr('Nothing matches "{query}".', {
+                                    'query': _query,
+                                  }),
                             style: TextStyle(color: _muted(context)),
                           ),
                         ),
                       ),
                     if (pinned.isNotEmpty) ...[
-                      _label(context, 'PINNED'),
+                      _label(context, tr('PINNED')),
                       _cards(context, controller, pinned),
-                      if (others.isNotEmpty) _label(context, 'OTHERS'),
+                      if (others.isNotEmpty) _label(context, tr('OTHERS')),
                     ],
                     _cards(context, controller, others),
                   ],
@@ -148,7 +152,7 @@ class _MobileHomeState extends State<MobileHome> {
           children: [
             Builder(
               builder: (context) => IconButton(
-                tooltip: 'Open navigation menu',
+                tooltip: tr('Open navigation menu'),
                 icon: const Icon(Icons.menu),
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
@@ -159,8 +163,8 @@ class _MobileHomeState extends State<MobileHome> {
                 controller: _search,
                 onChanged: (v) => setState(() => _query = v),
                 textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  hintText: 'Search notes',
+                decoration: InputDecoration(
+                  hintText: tr('Search notes'),
                   border: InputBorder.none,
                   isDense: true,
                 ),
@@ -168,7 +172,7 @@ class _MobileHomeState extends State<MobileHome> {
             ),
             if (_query.isNotEmpty)
               IconButton(
-                tooltip: 'Clear search',
+                tooltip: tr('Clear search'),
                 icon: const Icon(Icons.close),
                 onPressed: () => setState(() {
                   _search.clear();
@@ -177,7 +181,7 @@ class _MobileHomeState extends State<MobileHome> {
               ),
             IconButton(
               key: const Key('mobile-layout-toggle'),
-              tooltip: _grid ? 'List view' : 'Grid view',
+              tooltip: _grid ? tr('List view') : tr('Grid view'),
               icon: Icon(
                 _grid ? Icons.view_agenda_outlined : Icons.grid_view_outlined,
               ),
@@ -190,7 +194,7 @@ class _MobileHomeState extends State<MobileHome> {
   }
 
   Widget _filterChip(BuildContext context) {
-    final label = _project ?? 'Glyph $_glyph';
+    final label = _project ?? tr('Glyph {glyph}', {'glyph': _glyph});
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
       child: Align(
@@ -199,7 +203,7 @@ class _MobileHomeState extends State<MobileHome> {
           key: const Key('mobile-filter-chip'),
           avatar: Icon(_project != null ? Icons.folder : Icons.star, size: 16),
           label: Text(label),
-          deleteButtonTooltipMessage: 'Clear filter',
+          deleteButtonTooltipMessage: tr('Clear filter'),
           onDeleted: _clearFilters,
         ),
       ),
@@ -272,11 +276,15 @@ class _MobileHomeState extends State<MobileHome> {
               ),
             ),
             for (final (value, icon, label) in [
-              ('pin', Icons.push_pin_outlined, pinned ? 'Unpin' : 'Pin'),
-              ('rename', Icons.edit_outlined, 'Rename'),
-              ('glyph', Icons.emoji_emotions_outlined, 'Set glyph'),
-              ('archive', Icons.archive_outlined, 'Archive'),
-              ('delete', Icons.delete_outline, 'Delete'),
+              (
+                'pin',
+                Icons.push_pin_outlined,
+                pinned ? tr('Unpin') : tr('Pin'),
+              ),
+              ('rename', Icons.edit_outlined, tr('Rename')),
+              ('glyph', Icons.emoji_emotions_outlined, tr('Set glyph')),
+              ('archive', Icons.archive_outlined, tr('Archive')),
+              ('delete', Icons.delete_outline, tr('Delete')),
             ])
               ListTile(
                 leading: Icon(icon),
@@ -298,13 +306,13 @@ class _MobileHomeState extends State<MobileHome> {
       case 'archive':
         await controller.archiveNote(note);
       case 'delete':
-        await confirmDeleteNote(context, note);
+        await deleteNote(context, note);
     }
   }
 
   void _openHot(BuildContext context) => pushMobilePage(
     context,
-    title: 'Hot tasks',
+    title: tr('Hot tasks'),
     body: const Padding(padding: EdgeInsets.all(8), child: HotTasksView()),
   );
 
@@ -346,7 +354,7 @@ class _MobileHomeState extends State<MobileHome> {
             _DrawerItem(
               key: const Key('drawer-notes'),
               icon: Icons.lightbulb_outline,
-              label: 'Notes',
+              label: tr('Notes'),
               selected: _project == null && _glyph == null,
               onTap: () => go(_clearFilters),
             ),
@@ -354,18 +362,18 @@ class _MobileHomeState extends State<MobileHome> {
               key: const Key('drawer-hot'),
               icon: Icons.local_fire_department,
               iconColor: kHotColor,
-              label: 'Hot tasks',
+              label: tr('Hot tasks'),
               badge: controller.hotInProgressCount,
               onTap: () => go(() => _openHot(context)),
             ),
             _DrawerItem(
               key: const Key('drawer-dashboard'),
               icon: Icons.dashboard_outlined,
-              label: 'Dashboard',
+              label: tr('Dashboard'),
               onTap: () => go(
                 () => pushMobilePage(
                   context,
-                  title: 'Dashboard',
+                  title: tr('Dashboard'),
                   body: Builder(
                     builder: (page) =>
                         DashboardView(onOpenNote: () => _openFromPage(page)),
@@ -376,11 +384,11 @@ class _MobileHomeState extends State<MobileHome> {
             _DrawerItem(
               key: const Key('drawer-table'),
               icon: Icons.table_chart_outlined,
-              label: 'Table',
+              label: tr('Table'),
               onTap: () => go(
                 () => pushMobilePage(
                   context,
-                  title: 'Table',
+                  title: tr('Table'),
                   body: Builder(
                     builder: (page) => Padding(
                       padding: const EdgeInsets.all(8),
@@ -394,7 +402,7 @@ class _MobileHomeState extends State<MobileHome> {
             ),
             if (controller.projects.isNotEmpty) ...[
               const Divider(),
-              _section(context, 'Projects'),
+              _section(context, tr('Folders')),
               for (final p in controller.projects)
                 _DrawerItem(
                   key: Key('drawer-project-$p'),
@@ -415,7 +423,7 @@ class _MobileHomeState extends State<MobileHome> {
             ],
             if (glyphs.isNotEmpty) ...[
               const Divider(),
-              _section(context, 'Glyphs'),
+              _section(context, tr('Glyphs')),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Wrap(
@@ -441,28 +449,28 @@ class _MobileHomeState extends State<MobileHome> {
             _DrawerItem(
               key: const Key('drawer-archive'),
               icon: Icons.archive_outlined,
-              label: 'Archive',
+              label: tr('Archive'),
               onTap: () => go(() => showArchiveDialog(context)),
             ),
             _DrawerItem(
               icon: Icons.calculate_outlined,
-              label: 'Calculator',
+              label: tr('Calculator'),
               onTap: () => go(() => showCalculatorDialog(context)),
             ),
             _DrawerItem(
               icon: Icons.file_open_outlined,
-              label: 'Open file',
+              label: tr('Open file'),
               onTap: () => go(widget.onOpenFile),
             ),
             _DrawerItem(
               key: const Key('drawer-settings'),
               icon: Icons.settings_outlined,
-              label: 'Settings',
+              label: tr('Settings'),
               onTap: () => go(() => showSettingsDialog(context)),
             ),
             _DrawerItem(
               icon: Icons.info_outline,
-              label: 'About',
+              label: tr('About'),
               onTap: () => go(widget.onAbout),
             ),
           ],
@@ -559,7 +567,9 @@ class _HotStrip extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Hot tasks · ${controller.hotInProgressCount}',
+                        tr('Hot tasks · {count}', {
+                          'count': controller.hotInProgressCount,
+                        }),
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       for (final t in tasks)
@@ -625,7 +635,7 @@ class NoteCard extends StatelessWidget {
     final colourIndex = project.isEmpty ? null : controller.colorOf(project);
     final glyph = controller.glyphFor(note);
     final text = controller.isSecret(note.title)
-        ? '🔒 Secret note'
+        ? tr('🔒 Secret note')
         : preview(note);
     return Padding(
       padding: const EdgeInsets.all(4),

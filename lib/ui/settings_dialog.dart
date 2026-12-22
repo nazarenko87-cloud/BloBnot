@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../main.dart' show kAppVersion;
 import '../services/backup_service.dart';
 import '../services/vault_picker.dart';
@@ -70,7 +71,7 @@ class _SettingsPageState extends State<_SettingsPage> {
                                   padding: const EdgeInsets.only(right: 8),
                                   child: ChoiceChip(
                                     avatar: Icon(t.icon, size: 16),
-                                    label: Text(t.label),
+                                    label: Text(tr(t.label)),
                                     selected: _tab == t,
                                     onSelected: (_) => setState(() => _tab = t),
                                   ),
@@ -114,13 +115,13 @@ class _SettingsPageState extends State<_SettingsPage> {
               side: BorderSide(color: scheme.outlineVariant),
             ),
             onPressed: () => Navigator.of(context).maybePop(),
-            child: const Text('← Back'),
+            child: Text(tr('← Back')),
           ),
           const SizedBox(width: 14),
           Icon(Icons.settings, color: scheme.primary),
           const SizedBox(width: 10),
           Text(
-            'Settings',
+            tr('Settings'),
             style: Theme.of(
               context,
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
@@ -168,7 +169,7 @@ class _SettingsPageState extends State<_SettingsPage> {
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          t.label,
+                          tr(t.label),
                           style: TextStyle(
                             fontWeight: _tab == t
                                 ? FontWeight.w700
@@ -207,10 +208,10 @@ class _SettingsPageState extends State<_SettingsPage> {
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Text(
-                _tab.label,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                tr(_tab.label),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             ...cards,
@@ -227,37 +228,39 @@ class _SettingsPageState extends State<_SettingsPage> {
     final style = styleById(s.themeStyle);
     return [
       _Card(
-        title: 'Layout',
+        title: tr('Layout'),
         icon: Icons.view_quilt_outlined,
         rows: [
           _Row(
             icon: Icons.space_dashboard_outlined,
-            title: 'Window layout',
+            title: tr('Window layout'),
             subtitle: switch (s.layout) {
-              'columns' =>
+              'columns' => tr(
                 'Folders, notes with their first line, the open note.',
-              'horizontal' =>
+              ),
+              'horizontal' => tr(
                 'Views and search in a top bar; folders and tags, notes, '
-                    'the open note.',
-              _ => 'Icon rail, notes grouped by folder, tabs on top.',
+                'the open note.',
+              ),
+              _ => tr('Icon rail, notes grouped by folder, tabs on top.'),
             },
             trailing: SegmentedButton<String>(
               key: const Key('setting-layout'),
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: 'columns',
                   icon: Icon(Icons.view_week_outlined, size: 16),
-                  label: Text('Three columns'),
+                  label: Text(tr('Three columns')),
                 ),
                 ButtonSegment(
                   value: 'classic',
                   icon: Icon(Icons.view_sidebar_outlined, size: 16),
-                  label: Text('Classic'),
+                  label: Text(tr('Classic')),
                 ),
                 ButtonSegment(
                   value: 'horizontal',
                   icon: Icon(Icons.web_asset, size: 16),
-                  label: Text('Horizontal'),
+                  label: Text(tr('Horizontal')),
                 ),
               ],
               selected: {s.layout},
@@ -265,32 +268,56 @@ class _SettingsPageState extends State<_SettingsPage> {
               onSelectionChanged: (v) => controller.setTheme(layout: v.first),
             ),
           ),
+          _Row(
+            icon: Icons.language,
+            title: tr('Language'),
+            subtitle: tr(
+              'Saved with the vault, so it follows it to other PCs.',
+            ),
+            trailing: DropdownButton<String>(
+              key: const Key('setting-language'),
+              value: s.language,
+              underline: const SizedBox.shrink(),
+              items: [
+                DropdownMenuItem(
+                  value: 'system',
+                  child: Text(tr('As on this computer')),
+                ),
+                const DropdownMenuItem(value: 'en', child: Text('English')),
+                const DropdownMenuItem(value: 'ru', child: Text('Русский')),
+                const DropdownMenuItem(value: 'uk', child: Text('Українська')),
+              ],
+              onChanged: (v) => controller.setTheme(language: v),
+            ),
+          ),
         ],
       ),
       _Card(
-        title: 'Theme',
+        title: tr('Theme'),
         icon: Icons.brush_outlined,
         rows: [
           _Row(
             icon: Icons.brightness_6_outlined,
-            title: 'Colour mode',
-            subtitle: 'Saved with the vault, so it follows it to other PCs.',
+            title: tr('Colour mode'),
+            subtitle: tr(
+              'Saved with the vault, so it follows it to other PCs.',
+            ),
             trailing: SegmentedButton<String>(
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: 'system',
                   icon: Icon(Icons.settings_suggest, size: 16),
-                  label: Text('System'),
+                  label: Text(tr('System')),
                 ),
                 ButtonSegment(
                   value: 'light',
                   icon: Icon(Icons.light_mode, size: 16),
-                  label: Text('Light'),
+                  label: Text(tr('Light')),
                 ),
                 ButtonSegment(
                   value: 'dark',
                   icon: Icon(Icons.dark_mode, size: 16),
-                  label: Text('Dark'),
+                  label: Text(tr('Dark')),
                 ),
               ],
               selected: {s.themeMode},
@@ -300,7 +327,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           ),
           _Row(
             icon: Icons.color_lens_outlined,
-            title: 'Theme style',
+            title: tr('Theme style'),
             below: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -317,7 +344,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           ),
           _Row(
             icon: Icons.history_toggle_off,
-            title: 'Other styles',
+            title: tr('Other styles'),
             below: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -336,7 +363,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           if (style.fixedAccent == null && !style.flat)
             _Row(
               icon: Icons.circle_outlined,
-              title: 'Accent colour',
+              title: tr('Accent colour'),
               below: Wrap(
                 spacing: 8,
                 children: [
@@ -375,15 +402,16 @@ class _SettingsPageState extends State<_SettingsPage> {
     final s = controller.settings;
     return [
       _Card(
-        title: 'Reading and writing',
+        title: tr('Reading and writing'),
         icon: Icons.edit_note,
         rows: [
           _Row(
             icon: Icons.visibility_outlined,
-            title: 'Open notes for reading',
-            subtitle:
-                'A note opens in the reading view; the pencil switches to '
-                'editing. A blank new note always opens for writing.',
+            title: tr('Open notes for reading'),
+            subtitle: tr(
+              'A note opens in the reading view; the pencil switches to '
+              'editing. A blank new note always opens for writing.',
+            ),
             trailing: Switch(
               key: const Key('setting-open-reading'),
               value: s.openForReading,
@@ -392,7 +420,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           ),
           _Row(
             icon: Icons.text_fields,
-            title: 'Editor font size',
+            title: tr('Editor font size'),
             trailing: SizedBox(
               width: 280,
               child: Row(
@@ -416,10 +444,11 @@ class _SettingsPageState extends State<_SettingsPage> {
           ),
           _Row(
             icon: Icons.auto_awesome_outlined,
-            title: 'Live preview',
-            subtitle:
-                'Formatted text while you write; Markdown marks show only on '
-                'the line you are editing.',
+            title: tr('Live preview'),
+            subtitle: tr(
+              'Formatted text while you write; Markdown marks show only on '
+              'the line you are editing.',
+            ),
             trailing: Switch(
               key: const Key('setting-live-preview'),
               value: s.livePreview,
@@ -428,9 +457,10 @@ class _SettingsPageState extends State<_SettingsPage> {
           ),
           _Row(
             icon: Icons.format_align_center,
-            title: 'Readable line width',
-            subtitle:
-                'Lines stop at about 100 characters, centred on wide windows.',
+            title: tr('Readable line width'),
+            subtitle: tr(
+              'Lines stop at about 100 characters, centred on wide windows.',
+            ),
             trailing: Switch(
               key: const Key('setting-readable-width'),
               value: s.readableWidth,
@@ -439,7 +469,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           ),
           _Row(
             icon: Icons.format_list_numbered,
-            title: 'Line numbers',
+            title: tr('Line numbers'),
             trailing: Switch(
               key: const Key('setting-line-numbers'),
               value: s.lineNumbers,
@@ -455,34 +485,35 @@ class _SettingsPageState extends State<_SettingsPage> {
     final accent = Theme.of(context).colorScheme.primary;
     return [
       _Card(
-        title: 'Notes storage',
+        title: tr('Notes storage'),
         icon: Icons.folder_outlined,
         rows: [
           _Row(
             icon: Icons.folder_open,
-            title: 'Vault folder',
-            subtitle:
-                'A folder of .md files. Point it at a folder synced by '
-                'Google Drive to access your notes on your phone too.',
+            title: tr('Vault folder'),
+            subtitle: tr(
+              'A folder of .md files. Point it at a folder synced by '
+              'Google Drive to access your notes on your phone too.',
+            ),
             below: Text(
-              controller.vaultRoot ?? '(no vault selected)',
+              controller.vaultRoot ?? tr('(no vault selected)'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12.5, color: accent),
             ),
             trailing: FilledButton.tonalIcon(
               icon: const Icon(Icons.folder_open, size: 18),
-              label: const Text('Choose folder…'),
+              label: Text(tr('Choose folder…')),
               onPressed: () => _chooseFolder(context),
             ),
           ),
           _Row(
             icon: Icons.archive_outlined,
-            title: 'Backup',
-            subtitle: 'Saves the whole vault as one .zip file.',
+            title: tr('Backup'),
+            subtitle: tr('Saves the whole vault as one .zip file.'),
             trailing: FilledButton.tonalIcon(
               icon: const Icon(Icons.archive_outlined, size: 18),
-              label: const Text('Backup vault (.zip)'),
+              label: Text(tr('Backup vault (.zip)')),
               onPressed: () => _backup(context),
             ),
           ),
@@ -493,16 +524,16 @@ class _SettingsPageState extends State<_SettingsPage> {
 
   List<Widget> _security(BuildContext context) => [
     _Card(
-      title: 'Security',
+      title: tr('Security'),
       icon: Icons.lock_outline,
       rows: [
         _Row(
           icon: Icons.password,
-          title: 'Launch password',
-          subtitle: 'Asked when the app starts. Leave empty to remove it.',
+          title: tr('Launch password'),
+          subtitle: tr('Asked when the app starts. Leave empty to remove it.'),
           trailing: FilledButton.tonalIcon(
             icon: const Icon(Icons.lock_outline, size: 18),
-            label: const Text('Password…'),
+            label: Text(tr('Password…')),
             onPressed: () => _passwordDialog(context),
           ),
         ),
@@ -512,13 +543,13 @@ class _SettingsPageState extends State<_SettingsPage> {
 
   List<Widget> _about(BuildContext context) => [
     _Card(
-      title: 'About',
+      title: tr('About'),
       icon: Icons.info_outline,
       rows: [
         _Row(
           icon: Icons.sell_outlined,
           title: 'BloBnot',
-          subtitle: 'Notes as plain Markdown files in a folder you own.',
+          subtitle: tr('Notes as plain Markdown files in a folder you own.'),
           trailing: Text(
             'v$kAppVersion',
             style: const TextStyle(fontWeight: FontWeight.w600),
@@ -547,15 +578,15 @@ class _SettingsPageState extends State<_SettingsPage> {
     try {
       final path = await BackupService.backupVault(root);
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Backup saved: $path')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('Backup saved: {path}', {'path': path}))),
+        );
       }
     } on Exception catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Backup failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('Backup failed: {error}', {'error': e}))),
+        );
       }
     }
   }
@@ -572,7 +603,7 @@ class _SettingsPageState extends State<_SettingsPage> {
     final action = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(has ? 'Change password' : 'Set password'),
+        title: Text(has ? tr('Change password') : tr('Set password')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -580,16 +611,14 @@ class _SettingsPageState extends State<_SettingsPage> {
               TextField(
                 controller: currentCtrl,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current password',
-                ),
+                decoration: InputDecoration(labelText: tr('Current password')),
               ),
             TextField(
               controller: newCtrl,
               obscureText: true,
               autofocus: !has,
-              decoration: const InputDecoration(
-                labelText: 'New password (empty = remove)',
+              decoration: InputDecoration(
+                labelText: tr('New password (empty = remove)'),
               ),
             ),
           ],
@@ -597,11 +626,11 @@ class _SettingsPageState extends State<_SettingsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, 'save'),
-            child: const Text('Save'),
+            child: Text(tr('Save')),
           ),
         ],
       ),
@@ -612,7 +641,7 @@ class _SettingsPageState extends State<_SettingsPage> {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('Wrong current password')));
+        ).showSnackBar(SnackBar(content: Text(tr('Wrong current password'))));
       }
       return;
     }
@@ -626,15 +655,14 @@ class _SettingsPageState extends State<_SettingsPage> {
         SnackBar(
           content: Text(
             newCtrl.text.isEmpty
-                ? 'Password removed'
-                : 'Password set — app will lock on next launch',
+                ? tr('Password removed')
+                : tr('Password set — app will lock on next launch'),
           ),
         ),
       );
     }
   }
 }
-
 
 BoxDecoration _cardDecoration(BuildContext context) {
   final scheme = Theme.of(context).colorScheme;
@@ -827,7 +855,7 @@ class _StyleSwatch extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 3),
-          Text(style.label, style: const TextStyle(fontSize: 11)),
+          Text(tr(style.label), style: const TextStyle(fontSize: 11)),
         ],
       ),
     );

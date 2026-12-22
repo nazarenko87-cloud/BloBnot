@@ -18,6 +18,16 @@ class CalendarEvent {
     'when': when.toIso8601String(),
   };
 
+  @override
+  bool operator ==(Object other) =>
+      other is CalendarEvent &&
+      other.id == id &&
+      other.title == title &&
+      other.when == when;
+
+  @override
+  int get hashCode => Object.hash(id, title, when);
+
   static CalendarEvent? fromJson(Map<String, dynamic> j) {
     final when = DateTime.tryParse(j['when'] as String? ?? '');
     final id = j['id'] as String?;

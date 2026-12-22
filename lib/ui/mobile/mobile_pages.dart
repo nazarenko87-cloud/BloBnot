@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../l10n/tr.dart';
 import '../../models/note.dart';
 import '../../state/vault_controller.dart';
 import '../editor_pane.dart';
@@ -71,12 +72,12 @@ class MobileNoteScreen extends StatelessWidget {
     final pinned = controller.isPinned(note.title);
     return [
       IconButton(
-        tooltip: pinned ? 'Unpin' : 'Pin',
+        tooltip: pinned ? tr('Unpin') : tr('Pin'),
         icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
         onPressed: () => controller.togglePin(note.title),
       ),
       IconButton(
-        tooltip: 'Archive',
+        tooltip: tr('Archive'),
         icon: const Icon(Icons.archive_outlined),
         onPressed: () async {
           Navigator.of(context).pop();
@@ -84,7 +85,7 @@ class MobileNoteScreen extends StatelessWidget {
         },
       ),
       PopupMenuButton<String>(
-        tooltip: 'More',
+        tooltip: tr('More'),
         onSelected: (v) async {
           switch (v) {
             case 'rename':
@@ -94,14 +95,14 @@ class MobileNoteScreen extends StatelessWidget {
             case 'delete':
               final navigator = Navigator.of(context);
               final before = controller.notes.length;
-              await confirmDeleteNote(context, note);
+              await deleteNote(context, note);
               if (controller.notes.length < before) navigator.pop();
           }
         },
-        itemBuilder: (context) => const [
-          PopupMenuItem(value: 'rename', child: Text('Rename')),
-          PopupMenuItem(value: 'glyph', child: Text('Set glyph…')),
-          PopupMenuItem(value: 'delete', child: Text('Delete')),
+        itemBuilder: (context) => [
+          PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
+          PopupMenuItem(value: 'glyph', child: Text(tr('Set glyph…'))),
+          PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
         ],
       ),
     ];
@@ -170,13 +171,13 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
         appBar: AppBar(
           title: Text(
             widget.project == null || widget.project!.isEmpty
-                ? 'New note'
-                : 'New note · ${widget.project}',
+                ? tr('New note')
+                : tr('New note · {project}', {'project': widget.project}),
           ),
           actions: [
             IconButton(
               key: const Key('quick-done'),
-              tooltip: 'Save',
+              tooltip: tr('Save'),
               icon: const Icon(Icons.check),
               onPressed: () => Navigator.of(context).pop(),
             ),
@@ -196,8 +197,8 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                   ),
-                  decoration: const InputDecoration(
-                    hintText: 'Title',
+                  decoration: InputDecoration(
+                    hintText: tr('Title'),
                     border: InputBorder.none,
                   ),
                 ),
@@ -211,8 +212,8 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
                     textAlignVertical: TextAlignVertical.top,
                     textCapitalization: TextCapitalization.sentences,
                     keyboardType: TextInputType.multiline,
-                    decoration: const InputDecoration(
-                      hintText: 'Note',
+                    decoration: InputDecoration(
+                      hintText: tr('Note'),
                       border: InputBorder.none,
                     ),
                   ),

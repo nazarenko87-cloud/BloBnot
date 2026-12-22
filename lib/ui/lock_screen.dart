@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../state/vault_controller.dart';
 
 /// Full-screen gate shown on launch when a local password is set.
@@ -44,8 +45,8 @@ class _LockScreenState extends State<LockScreen> {
                 color: Theme.of(context).colorScheme.primary,
               ),
               const SizedBox(height: 12),
-              const Text(
-                'BloBnot is locked',
+              Text(
+                tr('BloBnot is locked'),
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 16),
@@ -54,14 +55,14 @@ class _LockScreenState extends State<LockScreen> {
                 autofocus: true,
                 obscureText: true,
                 decoration: InputDecoration(
-                  labelText: 'Password',
-                  errorText: _error ? 'Wrong password' : null,
+                  labelText: tr('Password'),
+                  errorText: _error ? tr('Wrong password') : null,
                   border: const OutlineInputBorder(),
                 ),
                 onSubmitted: (_) => _submit(),
               ),
               const SizedBox(height: 12),
-              FilledButton(onPressed: _submit, child: const Text('Unlock')),
+              FilledButton(onPressed: _submit, child: Text(tr('Unlock'))),
             ],
           ),
         ),

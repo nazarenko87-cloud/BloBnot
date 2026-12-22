@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/dates.dart';
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 import '../utils/note_table.dart';
@@ -70,7 +72,9 @@ class _NoteTableViewState extends State<NoteTableView> {
       await controller.setNoteProperty(note.path, key, value.trim());
     } on Exception catch (e) {
       messenger?.showSnackBar(
-        SnackBar(content: Text('Could not save the field: $e')),
+        SnackBar(
+          content: Text(tr('Could not save the field: {error}', {'error': e})),
+        ),
       );
     }
   }
@@ -97,14 +101,16 @@ class _NoteTableViewState extends State<NoteTableView> {
         Offset.zero & overlay.size,
       ),
       items: [
-        const PopupMenuItem(value: 'edit', child: Text('Edit value')),
+        PopupMenuItem(value: 'edit', child: Text(tr('Edit value'))),
         if (hasValue)
           PopupMenuItem(
             value: 'filter',
-            child: Text('Show only $key = $value'),
+            child: Text(
+              tr('Show only {key} = {value}', {'key': key, 'value': value}),
+            ),
           ),
         if (hasValue)
-          const PopupMenuItem(value: 'clear', child: Text('Clear value')),
+          PopupMenuItem(value: 'clear', child: Text(tr('Clear value'))),
       ],
     );
     if (!mounted) return;
@@ -163,13 +169,13 @@ class _NoteTableViewState extends State<NoteTableView> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (!narrow)
-              const Row(
+              Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(Icons.table_chart_outlined, size: 24),
                   SizedBox(width: 8),
                   Text(
-                    'Table',
+                    tr('Table'),
                     style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
                   ),
                 ],
@@ -181,7 +187,7 @@ class _NoteTableViewState extends State<NoteTableView> {
                 controller: _search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search titles and fields',
+                  hintText: tr('Search titles and fields'),
                   isDense: true,
                   prefixIcon: const Icon(Icons.search, size: 20),
                   border: OutlineInputBorder(
@@ -192,14 +198,11 @@ class _NoteTableViewState extends State<NoteTableView> {
             ),
             DropdownButton<String?>(
               value: _project,
-              hint: const Text('All projects'),
+              hint: Text(tr('All folders')),
               underline: const SizedBox.shrink(),
               items: [
-                const DropdownMenuItem(
-                  value: null,
-                  child: Text('All projects'),
-                ),
-                const DropdownMenuItem(value: '', child: Text('Vault root')),
+                DropdownMenuItem(value: null, child: Text(tr('All folders'))),
+                DropdownMenuItem(value: '', child: Text(tr('Root folder'))),
                 for (final p in controller.projects)
                   DropdownMenuItem(value: p, child: Text(p)),
               ],
@@ -207,7 +210,7 @@ class _NoteTableViewState extends State<NoteTableView> {
             ),
             FilterChip(
               key: const Key('table-only-fields'),
-              label: const Text('Only notes with fields'),
+              label: Text(tr('Only notes with fields')),
               selected: _onlyWithFields,
               selectedColor: scheme.primary.withValues(alpha: 0.16),
               checkmarkColor: scheme.primary,
@@ -218,7 +221,7 @@ class _NoteTableViewState extends State<NoteTableView> {
                 width: 180,
                 child: InlineTextEditor(
                   initial: '',
-                  hintText: 'Field name',
+                  hintText: tr('Field name'),
                   helperText: null,
                   maxLength: 40,
                   fieldKey: const Key('table-new-column'),
@@ -236,7 +239,7 @@ class _NoteTableViewState extends State<NoteTableView> {
               TextButton.icon(
                 onPressed: () => setState(() => _addingColumn = true),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add field'),
+                label: Text(tr('Add field')),
               ),
           ],
         ),
@@ -270,10 +273,10 @@ class _NoteTableViewState extends State<NoteTableView> {
         onSort: (_, _) => _sort(id),
       );
       final columns = [
-        col(kColTitle, 'Note'),
+        col(kColTitle, tr('Note')),
         for (final k in keys) col(k, k),
-        col(kColProject, 'Project'),
-        col(kColModified, 'Modified'),
+        col(kColProject, tr('Folder')),
+        col(kColModified, tr('Modified')),
       ];
       final sortIndex = [
         kColTitle,
@@ -360,7 +363,8 @@ class _NoteTableViewState extends State<NoteTableView> {
                 ),
                 DataCell(
                   Text(
-                    _shortDate(note.modified),
+                    '${shortDate(note.modified)}, '
+                    '${clockTime(note.modified)}',
                     style: TextStyle(
                       color: muted,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -397,8 +401,8 @@ class _NoteTableViewState extends State<NoteTableView> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: Text(
-                    '${rows.length} ${rows.length == 1 ? 'note' : 'notes'}'
-                    '  ·  click a value to edit, right-click to filter',
+                    '${tr(rows.length == 1 ? '{count} note' : '{count} notes', {'count': rows.length})}'
+                    '  ·  ${tr('click a value to edit, right-click to filter')}',
                     key: const Key('table-count'),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
@@ -413,25 +417,6 @@ class _NoteTableViewState extends State<NoteTableView> {
   }
 }
 
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String _shortDate(DateTime d) =>
-    '${_months[d.month - 1]} ${d.day}, '
-    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-
 class _EmptyTable extends StatelessWidget {
   const _EmptyTable({required this.hasAnyFields, required this.filtered});
 
@@ -445,7 +430,7 @@ class _EmptyTable extends StatelessWidget {
     ).colorScheme.onSurface.withValues(alpha: 0.55);
     if (filtered || hasAnyFields) {
       return Center(
-        child: Text('No notes match.', style: TextStyle(color: muted)),
+        child: Text(tr('No notes match.'), style: TextStyle(color: muted)),
       );
     }
     final code = Theme.of(
@@ -459,14 +444,16 @@ class _EmptyTable extends StatelessWidget {
           children: [
             Icon(Icons.table_chart_outlined, size: 40, color: muted),
             const SizedBox(height: 12),
-            const Text(
-              'No notes have fields yet',
+            Text(
+              tr('No notes have fields yet'),
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Text(
-              'Add a block like this at the very top of a note, or use the\n'
-              'Fields button in the editor toolbar:',
+              tr(
+                'Add a block like this at the very top of a note, or use the\n'
+                'Fields button in the editor toolbar:',
+              ),
               textAlign: TextAlign.center,
               style: TextStyle(color: muted),
             ),

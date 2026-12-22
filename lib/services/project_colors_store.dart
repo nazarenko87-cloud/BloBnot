@@ -12,10 +12,10 @@ class ProjectColorsStore {
 
   final String vaultRoot;
 
-  File get _file => File(p.join(vaultRoot, 'project_colors.json'));
+  File get file => File(p.join(vaultRoot, 'project_colors.json'));
 
   Future<Map<String, int>> load() async {
-    final raw = await readJsonFile(_file);
+    final raw = await readJsonFile(file);
     if (raw is! Map) return {};
     final out = <String, int>{};
     for (final e in raw.entries) {
@@ -27,6 +27,6 @@ class ProjectColorsStore {
   }
 
   Future<void> save(Map<String, int> colors) async {
-    await writeFileAtomic(_file, jsonEncode(colors));
+    await writeFileAtomic(file, jsonEncode(colors));
   }
 }

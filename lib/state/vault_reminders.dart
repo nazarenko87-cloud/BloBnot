@@ -6,19 +6,18 @@ part of 'vault_controller.dart';
 extension VaultReminders on VaultController {
   /// True when the note has an active note-level or line reminder.
   bool hasAnyReminder(Note note) =>
-      _reminders.containsKey(note.title) ||
-      LineReminders.parseAll(note.body).isNotEmpty;
+      _reminders.containsKey(note.title) || note.lineReminders.isNotEmpty;
 
   Future<void> setReminder(String title, DateTime when) async {
     _reminders[title] = when;
     _notifyIfAlive();
-    await _reminderStore?.save(_reminders);
+    await _remindersFile?.sync();
   }
 
   Future<void> clearReminder(String title) async {
     if (_reminders.remove(title) != null) {
       _notifyIfAlive();
-      await _reminderStore?.save(_reminders);
+      await _remindersFile?.sync();
     }
   }
 
@@ -33,7 +32,7 @@ extension VaultReminders on VaultController {
       ),
     );
     _notifyIfAlive();
-    await _calendarStore?.save(_events);
+    await _eventsFile?.sync();
   }
 
   Future<void> deleteEvent(String id) async {
@@ -42,8 +41,11 @@ extension VaultReminders on VaultController {
     _events = _events.where((e) => e.id != id).toList();
     if (_events.length == before) return;
     _notifyIfAlive();
-    await _calendarStore?.save(_events);
+    await _eventsFile?.sync();
   }
+
+  @visibleForTesting
+  void checkDueRemindersForTest() => _checkDueReminders();
 
   void _checkDueReminders() {
     if (_dueTitle != null) return; // one alert at a time
@@ -56,7 +58,7 @@ extension VaultReminders on VaultController {
       }
     }
     for (final note in _notes) {
-      if (LineReminders.firstDue(note.body, now) != null) {
+      if (note.lineReminders.any((t) => !t.isAfter(now))) {
         _dueTitle = note.title;
         _dueLineNote = note;
         _notifyIfAlive();
@@ -73,8 +75,19 @@ extension VaultReminders on VaultController {
     }
   }
 
-  /// Called by the UI after showing the due alert: clears the fired reminder.
-  Future<void> dismissDueReminder() async {
+  /// The note the due alert is about; null for a stand-alone reminder.
+  Note? get dueReminderNote {
+    if (_dueEventId != null) return null;
+    final path = _dueLineNote?.path;
+    for (final n in _notes) {
+      if (path != null ? n.path == path : n.title == _dueTitle) return n;
+    }
+    return null;
+  }
+
+  /// Called by the UI after showing the due alert: clears the fired reminder,
+  /// or moves it to [snoozeUntil].
+  Future<void> dismissDueReminder({DateTime? snoozeUntil}) async {
     final title = _dueTitle;
     final lineNote = _dueLineNote;
     final eventId = _dueEventId;
@@ -82,21 +95,35 @@ extension VaultReminders on VaultController {
     _dueLineNote = null;
     _dueEventId = null;
     if (lineNote != null) {
-      // The note may have been edited since the alert fired; strip from now.
-      final latest = _notes.firstWhere(
-        (n) => n.path == lineNote.path,
-        orElse: () => lineNote,
-      );
-      final stripped = LineReminders.stripDue(latest.body, DateTime.now());
-      if (stripped != null) {
-        _bufferEdit(latest.copyWith(body: stripped));
+      // The note may have been edited since the alert fired: change what it
+      // says now.
+      final latest = await _latest(lineNote.path);
+      if (latest == null) return;
+      final now = DateTime.now();
+      final body = snoozeUntil == null
+          ? LineReminders.stripDue(latest.body, now)
+          : LineReminders.moveDue(latest.body, now, snoozeUntil);
+      if (body != null) {
+        _bufferEdit(latest.copyWith(body: body));
+        _reloadCount++; // the note may be open in the editor
         await _flushPendingSave();
       }
     } else if (eventId != null) {
-      _events.removeWhere((e) => e.id == eventId);
-      await _calendarStore?.save(_events);
-    } else if (title != null && _reminders.remove(title) != null) {
-      await _reminderStore?.save(_reminders);
+      _events = [
+        for (final e in _events)
+          if (e.id != eventId)
+            e
+          else if (snoozeUntil != null)
+            CalendarEvent(id: e.id, title: e.title, when: snoozeUntil),
+      ];
+      await _eventsFile?.sync();
+    } else if (title != null && _reminders.containsKey(title)) {
+      if (snoozeUntil == null) {
+        _reminders.remove(title);
+      } else {
+        _reminders[title] = snoozeUntil;
+      }
+      await _remindersFile?.sync();
     }
     _notifyIfAlive();
   }

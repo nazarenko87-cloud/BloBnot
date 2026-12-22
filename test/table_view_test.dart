@@ -76,7 +76,7 @@ void main() {
     await pumpApp(tester);
     expect(find.byKey(const Key('note-table')), findsOneWidget);
     expect(countText(tester), startsWith('2 notes'));
-    for (final header in ['Note', 'manager', 'status', 'score', 'Project']) {
+    for (final header in ['Note', 'manager', 'status', 'score', 'Folder']) {
       expect(find.text(header), findsWidgets, reason: header);
     }
     expect(find.text('needs fixes'), findsOneWidget);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import '../services/vault_picker.dart';
 import 'package:file_selector/file_selector.dart';
@@ -8,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../l10n/tr.dart';
 import '../main.dart' show kAppVersion;
+import '../models/note.dart';
 import '../services/settings_store.dart' show AppState;
 import '../state/external_files_controller.dart';
 import '../state/vault_controller.dart';
@@ -23,10 +26,11 @@ import 'table_view.dart';
 import 'lock_screen.dart';
 import 'mobile/mobile_home.dart';
 import 'mobile/mobile_pages.dart';
-import 'note_dialogs.dart' show showArchiveDialog;
 import 'note_list.dart';
 import 'open_tabs.dart';
+import 'search_dialog.dart';
 import 'settings_dialog.dart';
+import 'shelf_dialog.dart';
 import 'theme.dart';
 
 /// A rounded, softly-shadowed floating panel — the building block of the
@@ -191,6 +195,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _exit = AppLifecycleListener(onExitRequested: _onExit);
     unawaited(_loadRailLabels());
     unawaited(_loadPane());
   }
@@ -211,7 +216,80 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _exit.dispose();
     super.dispose();
+  }
+
+  late final AppLifecycleListener _exit;
+
+  /// How long closing the window may wait for the last save.
+  static const _exitPatience = Duration(seconds: 3);
+
+  /// The window is being closed: what was typed in the last second is
+  /// written first. If something still is not saved, ask.
+  Future<AppExitResponse> _onExit() async {
+    final controller = context.read<VaultController>();
+    final files = context.read<ExternalFilesController>();
+    if (controller.isDirty) {
+      await controller.flushPendingSave().timeout(
+        _exitPatience,
+        onTimeout: () {},
+      );
+    }
+    if (!mounted || (!controller.isDirty && !files.hasUnsaved)) {
+      return AppExitResponse.exit;
+    }
+    final close = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr('Close without saving?')),
+        content: Text(
+          controller.isDirty
+              ? tr('The last changes to your notes are not saved yet.')
+              : tr(
+                  'A file opened from outside the notes has changes that '
+                  'were not saved as a note.',
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('Close anyway')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('Stay')),
+          ),
+        ],
+      ),
+    );
+    return close == true ? AppExitResponse.exit : AppExitResponse.cancel;
+  }
+
+  /// The open note's editor, kept when focus mode moves it, and reachable
+  /// from the window's shortcuts wherever the keyboard focus is.
+  final _editorKey = GlobalKey();
+  EditorCommands? get _editor => switch (_editorKey.currentState) {
+    final EditorCommands editor => editor,
+    _ => null,
+  };
+
+  void _onEditor(void Function(EditorCommands editor) run) {
+    final editor = _editor;
+    if (editor != null) run(editor);
+  }
+
+  /// The last [VaultController.selections] seen: a note opened since then
+  /// takes the place of an outside file on screen.
+  int? _seenSelections;
+
+  void _leaveOutsideFile(VaultController controller) {
+    final seen = _seenSelections;
+    _seenSelections = controller.selections;
+    if (seen == null || seen == controller.selections) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ExternalFilesController>().deactivate();
+    });
   }
 
   @override
@@ -260,16 +338,59 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _loadPane() async {
     final saved = await AppState.read('pane');
-    if (!mounted || saved is! Map || saved['compact'] is! bool) return;
-    if (saved['compact'] != _compactPane) {
-      setState(() => _compactPane = saved['compact'] as bool);
-    }
+    if (!mounted || saved is! Map) return;
+    setState(() {
+      if (saved['compact'] case final bool compact) _compactPane = compact;
+      if (saved['graph'] case final num graph) {
+        _graphFraction = graph.toDouble().clamp(0.18, 0.72);
+      }
+      if (saved['widths'] case final Map widths) {
+        for (final e in widths.entries) {
+          if (e.value case final num width) {
+            _widths['${e.key}'] = width.toDouble();
+          }
+        }
+      }
+    });
   }
+
+  void _savePane() => unawaited(
+    AppState.write('pane', {
+      'compact': _compactPane,
+      'graph': _graphFraction,
+      'widths': _widths,
+    }),
+  );
 
   void _toggleCompactPane() {
     setState(() => _compactPane = !_compactPane);
-    unawaited(AppState.write('pane', {'compact': _compactPane}));
+    _savePane();
   }
+
+  /// Column widths set by dragging the line beside them, by column name.
+  final Map<String, double> _widths = {};
+
+  double _width(BuildContext context, String column, double normal) {
+    // Never so wide that the note is squeezed out.
+    final most = MediaQuery.sizeOf(context).width * 0.38;
+    return (_widths[column] ?? normal).clamp(180.0, most < 180 ? 180 : most);
+  }
+
+  /// The line to the right of [column]: drag it to resize the column.
+  Widget _resizer(
+    BuildContext context,
+    String column,
+    double normal, {
+    double width = kShellGap,
+    bool line = false,
+  }) => _DragHandle(
+    key: Key('resize-$column'),
+    width: width,
+    line: line,
+    onDrag: (dx) =>
+        setState(() => _widths[column] = _width(context, column, normal) + dx),
+    onEnd: _savePane,
+  );
 
   bool get _showDashboard => _view == _MainView.dashboard;
   bool get _showHot => _view == _MainView.hot;
@@ -301,6 +422,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (controller.locked) return const LockScreen();
 
     _maybeShowDueReminder(controller);
+    _leaveOutsideFile(controller);
 
     // Still opening the last vault: show the page colour, not the "choose a
     // folder" screen or an empty shell that fills in a moment later.
@@ -327,10 +449,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyP, control: true): () =>
             _quickSwitcher(context),
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): () =>
+            _newNote(context, initialProject: _scope.folder ?? ''),
+        const SingleActivator(LogicalKeyboardKey.keyE, control: true): () =>
+            _onEditor((e) => e.toggleReading()),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            _editor == null
+            ? _quickSwitcher(context)
+            : _onEditor((e) => e.find()),
+        const SingleActivator(LogicalKeyboardKey.keyH, control: true): () =>
+            _onEditor((e) => e.find(replace: true)),
         const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
             _refresh(context),
         // Tabs: close the open note, cycle through the open ones.
         const SingleActivator(LogicalKeyboardKey.keyW, control: true): () {
+          final files = context.read<ExternalFilesController>();
+          final file = files.active;
+          if (file != null) {
+            closeExternalFile(context, file);
+            return;
+          }
           final c = context.read<VaultController>();
           final path = c.current?.path;
           if (path != null) c.closeTab(path);
@@ -361,10 +499,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// Focus mode: the open note alone, edge to edge.
-  Widget _focusLayout() => const Scaffold(
+  Widget _focusLayout() => Scaffold(
     body: Padding(
-      padding: EdgeInsets.all(kShellGap),
-      child: ShellCard(child: EditorPane()),
+      padding: const EdgeInsets.all(kShellGap),
+      child: ShellCard(child: EditorPane(key: _editorKey)),
     ),
   );
 
@@ -406,7 +544,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   children: [
                     if (_showList) ...[
                       SizedBox(
-                        width: 260,
+                        width: _width(context, 'list', 260),
                         child: ShellCard(
                           child: NoteList(
                             onNew: () => _newNote(context),
@@ -415,7 +553,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
-                      const SizedBox(width: kShellGap),
+                      _resizer(context, 'list', 260),
                     ],
                     Expanded(child: _editorAndGraph(context)),
                   ],
@@ -472,7 +610,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // Navigation sits on the window itself, not on a card: one frame
         // fewer, and the list and the note read as the work surface.
         SizedBox(
-          width: compact ? 64 : 228,
+          width: compact ? 64 : _width(context, 'folders', 228),
           child: Material(
             color: paneColor ?? Colors.transparent,
             borderRadius: BorderRadius.circular(12),
@@ -480,7 +618,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: pane,
           ),
         ),
-        const SizedBox(width: kShellGap),
+        if (compact)
+          const SizedBox(width: kShellGap)
+        else
+          _resizer(context, 'folders', 228),
         Expanded(
           child: switch (_view) {
             _MainView.hot => HotTasksView(
@@ -497,8 +638,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _MainView.notes => Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 300, child: _notesColumn(context, scope)),
-                const SizedBox(width: kShellGap),
+                SizedBox(
+                  width: _width(context, 'notes', 300),
+                  child: _notesColumn(context, scope),
+                ),
+                _resizer(context, 'notes', 300),
                 // The notes column is the way back to a note, so the tab
                 // strip is left out here.
                 Expanded(child: _editorAndGraph(context, tabs: false)),
@@ -513,14 +657,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// The theme [_flat] was made from, and [_flat] itself.
+  static ThemeData? _flatFrom;
+  static ThemeData? _flat;
+
   /// The horizontal layout, kept bare: no cards, no shadows, thin lines
   /// between a top bar, a tree of folders and notes, and the open note.
   Widget _horizontalShell(BuildContext context, Widget pane) {
     final theme = Theme.of(context);
     final shell = theme.extension<ShellStyle>();
     final line = theme.dividerColor;
-    // Cards inside draw flat: square, no shadow, no outline.
-    final flat = theme.copyWith(
+    // Cards inside draw flat: square, no shadow, no outline. Kept while the
+    // theme says the same (Theme.of may give an equal but new object): a new
+    // one on every rebuild made the whole open note build again.
+    if (_flat == null || _flatFrom != theme) {
+      _flatFrom = theme;
+      _flat = null;
+    }
+    final flat = _flat ??= theme.copyWith(
       extensions: [
         ShellStyle(
           flat: true,
@@ -547,13 +701,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(
-                    width: 280,
+                    width: _width(context, 'tree', 280),
                     child: ColoredBox(
                       color: shell?.paneColor ?? theme.colorScheme.surface,
                       child: pane,
                     ),
                   ),
-                  VerticalDivider(width: 1, color: line),
+                  _resizer(context, 'tree', 280, width: 5, line: true),
                   Expanded(
                     child: switch (_view) {
                       _MainView.hot => HotTasksView(card: (child) => child),
@@ -641,32 +795,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           const SizedBox(width: 20),
           view(
             Icons.notes,
-            'Notes',
+            tr('Notes'),
             _view == _MainView.notes,
             () => _go(_MainView.notes),
           ),
           view(
             Icons.local_fire_department_outlined,
-            'Hot tasks (${controller.hotInProgressCount})',
+            tr('Hot tasks ({count})', {'count': controller.hotInProgressCount}),
             _showHot,
             () => _go(_MainView.hot),
             key: const Key('rail-hot'),
           ),
           view(
             Icons.dashboard_outlined,
-            'Dashboard',
+            tr('Dashboard'),
             _showDashboard,
             () => _go(_MainView.dashboard),
           ),
           view(
             Icons.table_chart_outlined,
-            'Table',
+            tr('Table'),
             _showTable,
             () => _go(_MainView.table),
           ),
           view(
             Icons.archive_outlined,
-            'Archive',
+            tr('Archive'),
             false,
             () => showArchiveDialog(context),
           ),
@@ -687,13 +841,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                   ),
                   onPressed: () => _quickSwitcher(context),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(Icons.search, size: 16),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Search notes…',
+                          tr('Search notes…'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -707,7 +861,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 8),
           IconButton(
-            tooltip: _showGraph ? 'Hide graph' : 'Show graph',
+            tooltip: _showGraph ? tr('Hide graph') : tr('Show graph'),
             isSelected: _showGraph,
             icon: const Icon(Icons.hub_outlined, size: 19),
             onPressed: () => setState(() {
@@ -716,13 +870,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             }),
           ),
           IconButton(
-            tooltip: 'Settings',
+            tooltip: tr('Settings'),
             icon: const Icon(Icons.settings_outlined, size: 19),
             onPressed: () => showSettingsDialog(context),
           ),
           Builder(
             builder: (context) => IconButton(
-              tooltip: 'More',
+              tooltip: tr('More'),
               icon: const Icon(Icons.more_horiz, size: 19),
               onPressed: () => _moreMenu(context),
             ),
@@ -759,7 +913,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           child: TextButton.icon(
             key: const Key('back-to-notes'),
             icon: const Icon(Icons.arrow_back, size: 18),
-            label: const Text('Notes'),
+            label: Text(tr('Notes')),
             onPressed: () => setState(() => _narrowEditing = false),
           ),
         ),
@@ -801,12 +955,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           tool(
             Icons.bolt,
-            'Quick switcher (Ctrl+P)',
+            tr('Quick switcher (Ctrl+P)'),
             () => _quickSwitcher(context),
           ),
           tool(
             Icons.hub_outlined,
-            _showGraph ? 'Hide graph' : 'Show graph',
+            _showGraph ? tr('Hide graph') : tr('Show graph'),
             () => setState(() {
               _showGraph = !_showGraph;
               if (_showGraph) _view = _MainView.notes;
@@ -815,12 +969,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           tool(
             Icons.settings_outlined,
-            'Settings',
+            tr('Settings'),
             () => showSettingsDialog(context),
           ),
           Builder(
             builder: (context) =>
-                tool(Icons.more_horiz, 'More', () => _moreMenu(context)),
+                tool(Icons.more_horiz, tr('More'), () => _moreMenu(context)),
           ),
         ],
       ),
@@ -915,7 +1069,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     final labelsToggle = IconButton(
       key: const Key('rail-labels-toggle'),
-      tooltip: labels ? 'Hide labels' : 'Show labels',
+      tooltip: labels ? tr('Hide labels') : tr('Show labels'),
       visualDensity: VisualDensity.compact,
       iconSize: 18,
       icon: Icon(labels ? Icons.chevron_left : Icons.chevron_right),
@@ -947,7 +1101,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               color: kHotColor,
             ),
           ),
-          label: 'Hot tasks',
+          label: tr('Hot tasks'),
           active: _showHot,
           color: kHotColor,
           height: 52,
@@ -958,7 +1112,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           count: hotCount,
           child: IconButton(
             key: const Key('rail-hot'),
-            tooltip: 'Hot tasks',
+            tooltip: tr('Hot tasks'),
             isSelected: _showHot,
             style: IconButton.styleFrom(
               minimumSize: const Size.square(50),
@@ -980,42 +1134,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       item(
         Icons.description_outlined,
         _view != _MainView.notes
-            ? 'Notes'
-            : (_showList ? 'Notes — hide the list' : 'Notes — show the list'),
+            ? tr('Notes')
+            : (_showList
+                  ? tr('Notes — hide the list')
+                  : tr('Notes — show the list')),
         _view == _MainView.notes,
         () => _view == _MainView.notes
             ? setState(() => _showList = !_showList)
             : _showNotes(),
-        label: 'Notes',
+        label: tr('Notes'),
       ),
       item(
         Icons.dashboard_outlined,
-        'Dashboard',
+        tr('Dashboard'),
         _showDashboard,
         () => _go(_MainView.dashboard),
-        label: 'Dashboard',
+        label: tr('Dashboard'),
       ),
       item(
         Icons.table_chart_outlined,
-        'Table — notes by their fields',
+        tr('Table — notes by their fields'),
         _showTable,
         () => _go(_MainView.table),
-        label: 'Table',
+        label: tr('Table'),
       ),
     ];
 
     final tools = [
       item(
         Icons.bolt,
-        'Quick switcher (Ctrl+P)',
+        tr('Quick switcher (Ctrl+P)'),
         false,
         () => _quickSwitcher(context),
         small: true,
-        label: 'Quick switcher',
+        label: tr('Quick switcher'),
       ),
       item(
         Icons.hub_outlined,
-        _showGraph ? 'Hide graph' : 'Show graph',
+        _showGraph ? tr('Hide graph') : tr('Show graph'),
         _showGraph,
         () => setState(() {
           _showGraph = !_showGraph;
@@ -1023,25 +1179,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (_showGraph) _view = _MainView.notes;
         }),
         small: true,
-        label: 'Graph',
+        label: tr('Graph'),
       ),
       item(
         Icons.settings_outlined,
-        'Settings',
+        tr('Settings'),
         false,
         () => showSettingsDialog(context),
         small: true,
-        label: 'Settings',
+        label: tr('Settings'),
       ),
       // Commands used now and then: one menu instead of five rail rows.
       Builder(
         builder: (context) => item(
           Icons.more_horiz,
-          'More',
+          tr('More'),
           false,
           () => _moreMenu(context),
           small: true,
-          label: 'More',
+          label: tr('More'),
         ),
       ),
     ];
@@ -1115,31 +1271,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       items: [
         entry(
           Icons.open_in_full,
-          'Focus mode',
+          tr('Focus mode'),
           _toggleFocus,
           shortcut: 'Ctrl+.',
         ),
         entry(
           Icons.refresh,
-          'Refresh from disk',
+          tr('Refresh from disk'),
           () => _refresh(context),
           shortcut: 'Ctrl+R',
         ),
         entry(
           Icons.file_open_outlined,
-          'Open file (.txt / .md)',
+          tr('Open file (.txt / .md)'),
           () => _openExternalFile(context),
         ),
         entry(
           Icons.calculate_outlined,
-          'Calculator',
+          tr('Calculator'),
           () => showCalculatorDialog(context),
         ),
-        entry(Icons.fullscreen, 'Fullscreen', () async {
+        entry(Icons.fullscreen, tr('Fullscreen'), () async {
           final fs = await windowManager.isFullScreen();
           await windowManager.setFullScreen(!fs);
         }),
-        entry(Icons.info_outline, 'About', () => _showAbout(context)),
+        entry(Icons.info_outline, tr('About'), () => _showAbout(context)),
       ],
     );
     run?.call();
@@ -1159,7 +1315,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!context.read<ExternalFilesController>().hasOpenFiles) return;
     await pushMobilePage(
       context,
-      title: 'Files',
+      title: tr('Files'),
       body: const Column(
         children: [
           ExternalFileTabs(),
@@ -1169,61 +1325,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// Search over all notes (Ctrl+P): titles and texts.
   Future<void> _quickSwitcher(BuildContext context) async {
-    final controller = context.read<VaultController>();
-    final ctrl = TextEditingController();
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        contentPadding: const EdgeInsets.all(12),
-        content: StatefulBuilder(
-          builder: (context, setDialogState) {
-            final q = ctrl.text.toLowerCase();
-            final matches = controller.notes
-                .where((n) => n.title.toLowerCase().contains(q))
-                .take(8)
-                .toList();
-            return SizedBox(
-              width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: ctrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      hintText: 'Jump to note…',
-                      prefixIcon: Icon(Icons.bolt),
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => setDialogState(() {}),
-                    onSubmitted: (_) {
-                      if (matches.isNotEmpty) {
-                        controller.select(matches.first);
-                        Navigator.pop(context);
-                        _showNotes();
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  for (final n in matches)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.description_outlined, size: 16),
-                      title: Text(n.title),
-                      onTap: () {
-                        controller.select(n);
-                        Navigator.pop(context);
-                        _showNotes();
-                      },
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
+    final hit = await showSearchDialog(context);
+    if (hit != null && mounted) _openNote(hit.note, text: hit.text);
   }
 
   /// Show the "reminder due" alert exactly once per firing.
@@ -1232,45 +1337,111 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (title == null || _dueDialogShowing) return;
     _dueDialogShowing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          icon: const Icon(Icons.notifications_active, size: 36),
-          title: Text(title),
-          content: const Text('Reminder is due.'),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
+      try {
+        if (mounted) await _showDue(controller, title);
+      } finally {
+        _dueDialogShowing = false;
+      }
+    });
+  }
+
+  Future<void> _showDue(VaultController controller, String title) async {
+    final note = controller.dueReminderNote;
+    final now = DateTime.now();
+    final later = {
+      tr('10 minutes'): now.add(const Duration(minutes: 10)),
+      tr('1 hour'): now.add(const Duration(hours: 1)),
+      tr('Tomorrow at 9:00'): DateTime(now.year, now.month, now.day + 1, 9),
+    };
+    final answer = await showDialog<({DateTime? until, bool open})>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.notifications_active, size: 36),
+        title: Text(title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(tr('Reminder is due.')),
+            const SizedBox(height: 16),
+            Text(
+              tr('Remind me again in:'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final e in later.entries)
+                  ActionChip(
+                    label: Text(e.key),
+                    onPressed: () =>
+                        Navigator.pop(context, (until: e.value, open: false)),
+                  ),
+              ],
             ),
           ],
         ),
-      );
-      if (!mounted) return;
-      await context.read<VaultController>().dismissDueReminder();
-      _dueDialogShowing = false;
+        actions: [
+          if (note != null)
+            TextButton(
+              onPressed: () =>
+                  Navigator.pop(context, (until: null, open: true)),
+              child: Text(tr('Open note')),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+    await controller.dismissDueReminder(snoozeUntil: answer?.until);
+    if (answer == null || !answer.open || note == null || !mounted) return;
+    if (MediaQuery.sizeOf(context).width < kMobileBreakpoint) {
+      await openNoteScreen(context, note);
+    } else {
+      _openNote(note);
+    }
+  }
+
+  /// Shows [note] in the main area, at the first place of [text] if given.
+  void _openNote(Note note, {String? text}) {
+    final controller = context.read<VaultController>();
+    controller.select(
+      controller.notes.firstWhere(
+        (n) => n.path == note.path,
+        orElse: () => note,
+      ),
+    );
+    _showNotes();
+    if (text == null) return;
+    // Two frames: one brings the note into the editor, and a very long one
+    // follows with its text in the next.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onEditor((e) => e.find(text: text));
+      });
+      WidgetsBinding.instance.scheduleFrame();
     });
   }
 
   Widget _editorAndGraph(BuildContext context, {bool tabs = true}) {
-    final hasExternalFiles = context
-        .watch<ExternalFilesController>()
-        .hasOpenFiles;
+    final files = context.watch<ExternalFilesController>();
+    final outside = files.active != null;
     final editorCard = ShellCard(
-      child: hasExternalFiles
-          ? const Column(
-              children: [
-                ExternalFileTabs(),
-                Expanded(child: ExternalFileViewer()),
-              ],
-            )
-          : Column(
-              children: [
-                if (tabs) const OpenTabs(),
-                const Expanded(child: EditorPane()),
-              ],
-            ),
+      child: Column(
+        children: [
+          if (files.hasOpenFiles) const ExternalFileTabs(),
+          if (tabs && !outside) const OpenTabs(),
+          Expanded(
+            child: outside
+                ? const ExternalFileViewer()
+                : EditorPane(key: _editorKey),
+          ),
+        ],
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1293,6 +1464,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   0.72,
                 );
               }),
+              onEnd: _savePane,
             ),
             SizedBox(
               width: graphWidth,
@@ -1317,7 +1489,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ],
     );
     if (file == null || !context.mounted) return;
-    await context.read<ExternalFilesController>().open(file.path);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<ExternalFilesController>().open(file.path);
+    } on IOException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(tr('Could not open: {error}', {'error': e}))),
+      );
+      return;
+    }
+    if (mounted) _showNotes();
   }
 
   /// Re-reads the vault from disk without restarting the app — picks up
@@ -1329,7 +1510,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final error = controller.openError;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(error ?? 'Notes refreshed'),
+        content: Text(error ?? tr('Notes refreshed')),
         duration: Duration(seconds: error == null ? 1 : 5),
       ),
     );
@@ -1361,7 +1542,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('New note'),
+        title: Text(tr('New note')),
         content: StatefulBuilder(
           builder: (context, setDialogState) => Column(
             mainAxisSize: MainAxisSize.min,
@@ -1369,22 +1550,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               TextField(
                 controller: ctrl,
                 autofocus: true,
-                decoration: const InputDecoration(hintText: 'Note title'),
+                decoration: InputDecoration(hintText: tr('Note title')),
                 onSubmitted: (_) => Navigator.pop(context, true),
               ),
               if (controller.projects.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: project,
-                  decoration: const InputDecoration(
-                    labelText: 'Project',
+                  decoration: InputDecoration(
+                    labelText: tr('Folder'),
                     isDense: true,
                   ),
                   items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('(vault root)'),
-                    ),
+                    DropdownMenuItem(value: '', child: Text(tr('Root folder'))),
                     for (final name in controller.projects)
                       DropdownMenuItem(value: name, child: Text(name)),
                   ],
@@ -1395,8 +1573,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: templateTitle,
-                  decoration: const InputDecoration(
-                    labelText: 'Template',
+                  decoration: InputDecoration(
+                    labelText: tr('Template'),
                     isDense: true,
                   ),
                   items: [
@@ -1414,11 +1592,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Create'),
+            child: Text(tr('Create')),
           ),
         ],
       ),
@@ -1431,11 +1609,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Substitute the template's own heading for the new note's title.
       body = tpl.body.replaceFirst('# ${tpl.title}', '# $title');
     }
-    await controller.createNote(
-      title,
-      subfolder: project.isEmpty ? null : project,
-      body: body,
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await controller.createNote(
+        title,
+        subfolder: project.isEmpty ? null : project,
+        body: body,
+      );
+      if (mounted) _showNotes();
+    } on IOException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(tr('Could not create the note: {error}', {'error': e})),
+        ),
+      );
+    }
   }
 
   void _showAbout(BuildContext context) {
@@ -1456,13 +1644,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               style: TextStyle(color: Colors.grey.shade500),
             ),
             const SizedBox(height: 8),
-            const Text('Created by Nazarenko Andrii'),
+            Text(tr('Created by Nazarenko Andrii')),
           ],
         ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(tr('Close')),
           ),
         ],
       ),
@@ -1470,21 +1658,51 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 }
 
-class _DragHandle extends StatelessWidget {
-  const _DragHandle({required this.onDrag});
+/// The strip between two columns: drag it to move the border. Its line is
+/// always there with [line], else only under the pointer.
+class _DragHandle extends StatefulWidget {
+  const _DragHandle({
+    super.key,
+    required this.onDrag,
+    required this.onEnd,
+    this.width = 6,
+    this.line = true,
+  });
+
   final void Function(double dx) onDrag;
+  final VoidCallback onEnd;
+  final double width;
+  final bool line;
+
+  @override
+  State<_DragHandle> createState() => _DragHandleState();
+}
+
+class _DragHandleState extends State<_DragHandle> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return MouseRegion(
       cursor: SystemMouseCursors.resizeColumn,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
-        onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
-        child: Container(
-          width: 6,
-          color: Colors.transparent,
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
+        onHorizontalDragEnd: (_) => widget.onEnd(),
+        child: SizedBox(
+          width: widget.width,
           child: Center(
-            child: Container(width: 1, color: Theme.of(context).dividerColor),
+            child: Container(
+              width: _hover ? 2 : 1,
+              color: _hover
+                  ? theme.colorScheme.primary.withValues(alpha: 0.6)
+                  : widget.line
+                  ? theme.dividerColor
+                  : Colors.transparent,
+            ),
           ),
         ),
       ),
@@ -1526,16 +1744,16 @@ class _NoVault extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const Icon(Icons.refresh),
-              label: const Text('Try again'),
+              label: Text(tr('Try again')),
             ),
             const SizedBox(height: 12),
           ] else
-            const Text('Choose a folder to use as your vault.'),
+            Text(tr('Choose a folder to use as your vault.')),
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: onOpen,
             icon: const Icon(Icons.folder_open),
-            label: const Text('Open vault…'),
+            label: Text(tr('Open vault…')),
           ),
         ],
       ),

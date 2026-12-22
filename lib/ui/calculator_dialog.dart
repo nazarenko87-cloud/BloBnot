@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../state/vault_controller.dart';
 import '../utils/calc_engine.dart';
 import '../utils/units.dart';
@@ -117,20 +118,20 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
     }
     final messenger = ScaffoldMessenger.of(context);
     if (text == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Nothing to insert')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(tr('Nothing to insert'))));
       return;
     }
     final inserted = context.read<VaultController>().insertIntoNote(text);
     if (!inserted) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Open a note first, then insert')),
+        SnackBar(content: Text(tr('Open a note first, then insert'))),
       );
       return;
     }
     Navigator.pop(context);
-    messenger.showSnackBar(SnackBar(content: Text('Inserted $text')));
+    messenger.showSnackBar(
+      SnackBar(content: Text(tr('Inserted {text}', {'text': text}))),
+    );
   }
 
   /// Numpad keys do not reliably carry a character (it depends on NumLock
@@ -236,7 +237,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
       child: Row(
         children: [
           PopupMenuButton<String>(
-            tooltip: 'Modes',
+            tooltip: tr('Modes'),
             icon: const Icon(Icons.menu),
             onSelected: (id) => _setMode(
               id == 'standard'
@@ -244,39 +245,44 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
                   : kUnitCategories.firstWhere((c) => c.id == id),
             ),
             itemBuilder: (context) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 enabled: false,
                 height: 28,
-                child: Text('CALCULATOR', style: TextStyle(fontSize: 11)),
+                child: Text(tr('CALCULATOR'), style: TextStyle(fontSize: 11)),
               ),
               _modeItem(
                 'standard',
                 Icons.calculate_outlined,
-                'Standard',
+                tr('Standard'),
                 !_converting,
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 enabled: false,
                 height: 28,
-                child: Text('CONVERTER', style: TextStyle(fontSize: 11)),
+                child: Text(tr('CONVERTER'), style: TextStyle(fontSize: 11)),
               ),
               for (final c in kUnitCategories)
-                _modeItem(c.id, _iconFor(c.id), c.name, _category?.id == c.id),
+                _modeItem(
+                  c.id,
+                  _iconFor(c.id),
+                  tr(c.name),
+                  _category?.id == c.id,
+                ),
             ],
           ),
           Expanded(
             child: Text(
-              _category?.name ?? 'Standard',
+              tr(_category?.name ?? 'Standard'),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
             ),
           ),
           IconButton(
-            tooltip: 'Insert into note',
+            tooltip: tr('Insert into note'),
             icon: Icon(Icons.note_add_outlined, color: accent),
             onPressed: _insert,
           ),
           IconButton(
-            tooltip: 'Close',
+            tooltip: tr('Close'),
             icon: const Icon(Icons.close),
             onPressed: () => Navigator.pop(context),
           ),
@@ -347,7 +353,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,
             child: Text(
-              _engine.display,
+              _engine.hasError ? tr(_engine.display) : _engine.display,
               key: const Key('calc-display'),
               style: TextStyle(
                 fontSize: _engine.hasError ? 24 : 46,
@@ -453,7 +459,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
           underline: const SizedBox.shrink(),
           items: [
             for (final u in category.units)
-              DropdownMenuItem(value: u.name, child: Text(u.name)),
+              DropdownMenuItem(value: u.name, child: Text(tr(u.name))),
           ],
           onChanged: (v) {
             if (v == null) return;
@@ -497,7 +503,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
             OutlinedButton.icon(
               onPressed: _swap,
               icon: const Icon(Icons.swap_vert, size: 16),
-              label: const Text('Swap'),
+              label: Text(tr('Swap')),
               style: OutlinedButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 shape: const StadiumBorder(),
@@ -533,7 +539,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
                         text: _show(_converted(u.name)),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      TextSpan(text: ' ${u.name}'),
+                      TextSpan(text: ' ${tr(u.name)}'),
                     ],
                   ),
                   style: TextStyle(fontSize: 12, color: muted),
@@ -557,7 +563,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         child: Text(
-          category.note ?? 'Converted offline, no internet needed',
+          tr(category.note ?? 'Converted offline, no internet needed'),
           style: TextStyle(fontSize: 11, color: muted),
         ),
       ),

@@ -80,6 +80,9 @@ class _AttachmentThumbnail extends StatelessWidget {
             ),
             child: Image.file(
               file,
+              // Decoded at about the size shown: a photo from a phone takes
+              // some 50 MB of memory whole.
+              cacheWidth: 800,
               fit: BoxFit.cover,
               errorBuilder: (context, error, stack) => Padding(
                 padding: const EdgeInsets.all(12),
@@ -158,7 +161,7 @@ class _BacklinksPanel extends StatelessWidget {
         ExpansionTile(
           dense: true,
           title: Text(
-            'Backlinks (${backlinks.length})',
+            tr('Backlinks ({count})', {'count': backlinks.length}),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           children: [
@@ -206,9 +209,9 @@ class _AttachmentCard extends StatelessWidget {
     if (location == null) return; // user cancelled the picker
     final path = await store.saveAs(name, location.path);
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Saved: $path')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr('Saved: {path}', {'path': path}))),
+      );
     }
   }
 
@@ -221,7 +224,7 @@ class _AttachmentCard extends StatelessWidget {
       }
       return '${(bytes / 1024 / 1024).toStringAsFixed(2)} MB';
     } on IOException {
-      return 'missing';
+      return tr('the file is missing');
     }
   }
 
@@ -262,7 +265,7 @@ class _AttachmentCard extends StatelessWidget {
                       FutureBuilder<String>(
                         future: _sizeLabel(),
                         builder: (context, snap) => Text(
-                          'img-size: ${snap.data ?? '…'}',
+                          snap.data ?? '…',
                           style: TextStyle(
                             fontSize: 10,
                             color: Colors.grey.shade500,
@@ -274,7 +277,7 @@ class _AttachmentCard extends StatelessWidget {
                 ),
                 Icon(Icons.attach_file, size: 18, color: accent),
                 PopupMenuButton<String>(
-                  tooltip: 'Attachment menu',
+                  tooltip: tr('Attachment menu'),
                   icon: const Icon(Icons.more_horiz, size: 18),
                   onSelected: (v) => switch (v) {
                     'open' => store.open(name),
@@ -282,10 +285,13 @@ class _AttachmentCard extends StatelessWidget {
                     'delete' => onDelete(),
                     _ => null,
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'open', child: Text('Open')),
-                    PopupMenuItem(value: 'download', child: Text('Download')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(value: 'open', child: Text(tr('Open'))),
+                    PopupMenuItem(
+                      value: 'download',
+                      child: Text(tr('Download')),
+                    ),
+                    PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
                   ],
                 ),
               ],
@@ -311,9 +317,12 @@ class _AttachmentsPanel extends StatelessWidget {
   /// caller can strip its markdown link from the live editor text.
   final void Function(String name) onDeleted;
 
+  /// Names found in each note's text, looked for once.
+  static final _names = Expando<List<String>>();
+
   @override
   Widget build(BuildContext context) {
-    final names = AttachmentStore.referencedIn(note.body);
+    final names = _names[note] ??= AttachmentStore.referencedIn(note.body);
     if (names.isEmpty) return const SizedBox.shrink();
     final controller = context.read<VaultController>();
     final store = AttachmentStore(controller.vaultRoot!);
@@ -325,7 +334,7 @@ class _AttachmentsPanel extends StatelessWidget {
         ExpansionTile(
           dense: true,
           title: Text(
-            'Attachments (${names.length})',
+            tr('Attachments ({count})', {'count': names.length}),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           children: [
@@ -341,7 +350,7 @@ class _AttachmentsPanel extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: FilledButton.tonalIcon(
                   icon: const Icon(Icons.attach_file, size: 18),
-                  label: const Text('Attach file'),
+                  label: Text(tr('Attach file')),
                   onPressed: onAttach,
                 ),
               ),
@@ -360,19 +369,21 @@ class _AttachmentsPanel extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Delete "$name"?'),
-        content: const Text(
-          'The file will be removed from the attachments folder and its '
-          'link removed from the note.',
+        title: Text(tr('Delete "{name}"?', {'name': name})),
+        content: Text(
+          tr(
+            'The file will be removed from the attachments folder and its '
+            'link removed from the note.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(tr('Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(tr('Delete')),
           ),
         ],
       ),
@@ -401,12 +412,12 @@ class _SecretCover extends StatelessWidget {
         children: [
           Icon(Icons.lock_outline, size: 32, color: muted),
           const SizedBox(height: 8),
-          Text('This note is secret', style: TextStyle(color: muted)),
+          Text(tr('This note is secret'), style: TextStyle(color: muted)),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             key: const Key('secret-show'),
             icon: const Icon(Icons.visibility_outlined, size: 18),
-            label: const Text('Show'),
+            label: Text(tr('Show')),
             onPressed: onShow,
           ),
         ],
@@ -433,6 +444,7 @@ class _NoteFooter extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final wide = box.maxWidth >= 520;
+        final words = tr('{count} words', {'count': note.wordCount});
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
           child: Row(
@@ -440,9 +452,8 @@ class _NoteFooter extends StatelessWidget {
               Expanded(
                 child: Text(
                   wide
-                      ? '${note.wordCount} words  ·  Last change: '
-                            '${noteStampLabel(note.modified, DateTime.now())}'
-                      : '${note.wordCount} words',
+                      ? '$words  ·  ${tr('Last change: {date}', {'date': noteStampLabel(note.modified, DateTime.now())})}'
+                      : words,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: style,
@@ -465,7 +476,7 @@ class _NoteFooter extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                   ),
                   onPressed: onAddTag,
-                  child: const Text('+ Add tag'),
+                  child: Text(tr('+ Add tag')),
                 ),
             ],
           ),
@@ -477,29 +488,32 @@ class _NoteFooter extends StatelessWidget {
 
 /// The save state beside the title: an icon, and words where there is room.
 class _SaveStatus extends StatelessWidget {
-  const _SaveStatus({
-    required this.error,
-    required this.dirty,
-    required this.words,
-  });
+  const _SaveStatus({required this.status, required this.words});
 
-  final String? error;
-  final bool dirty;
+  /// Its own signal: the first letter typed changes this icon, and nothing
+  /// else in the window has to be drawn again for it.
+  final ValueListenable<SaveStatus> status;
   final bool words;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: status,
+    builder: (context, now, _) => _icon(context, now),
+  );
+
+  Widget _icon(BuildContext context, SaveStatus now) {
+    final (:dirty, :error) = now;
     final scheme = Theme.of(context).colorScheme;
     final (label, tip, icon, color) = error != null
         ? (
-            'Save failed',
-            '$error\nRetrying…',
+            tr('Save failed'),
+            '$error\n${tr('Retrying…')}',
             Icons.error_outline,
             scheme.error,
           )
         : dirty
-        ? ('Saving…', 'Saving…', Icons.sync, scheme.onSurfaceVariant)
-        : ('Saved', 'Saved', Icons.check_circle, scheme.primary);
+        ? (tr('Saving…'), tr('Saving…'), Icons.sync, scheme.onSurfaceVariant)
+        : (tr('Saved'), tr('Saved'), Icons.check_circle, scheme.primary);
     return Tooltip(
       message: tip,
       child: Row(

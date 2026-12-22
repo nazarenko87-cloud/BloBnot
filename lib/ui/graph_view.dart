@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 import 'graph_layout.dart';
@@ -33,6 +34,12 @@ class _GraphViewState extends State<GraphView>
   String _signature = '';
   int? _dragging;
 
+  /// The node under the pointer: its name always shows.
+  int? _hovered;
+
+  /// Bumped when the picture has to be drawn again.
+  final _frame = ValueNotifier(0);
+
   /// Narrowest graph that shows the search field beside its label.
   static const _searchMinWidth = 320.0;
 
@@ -51,6 +58,7 @@ class _GraphViewState extends State<GraphView>
   @override
   void dispose() {
     _ticker.dispose();
+    _frame.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -99,6 +107,7 @@ class _GraphViewState extends State<GraphView>
     }
     _nodes = nodes;
     _edges = edges;
+    _hovered = null;
     _wake(); // re-settle the new layout
   }
 
@@ -120,7 +129,8 @@ class _GraphViewState extends State<GraphView>
       dragging: _dragging,
     );
     _steps++;
-    if (mounted) setState(() {});
+    // Only the picture moves; nothing around it is rebuilt.
+    _frame.value++;
     // Stop animating once the layout has settled (dragging keeps it awake).
     if (_dragging == null && (energy < _sleepEnergy || _steps > _maxSteps)) {
       _ticker.stop();
@@ -149,6 +159,10 @@ class _GraphViewState extends State<GraphView>
         return;
       }
     }
+  }
+
+  void _hover(int? index) {
+    if (index != _hovered) setState(() => _hovered = index);
   }
 
   int? _hitTest(Offset local) {
@@ -192,7 +206,7 @@ class _GraphViewState extends State<GraphView>
                   if (constraints.maxWidth < _searchMinWidth)
                     Expanded(
                       child: Text(
-                        'Graph  ${_nodes.length} · ${_edges.length}',
+                        '${tr('Graph')}  ${_nodes.length} · ${_edges.length}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -200,7 +214,7 @@ class _GraphViewState extends State<GraphView>
                     )
                   else ...[
                     Text(
-                      'Graph  ${_nodes.length} · ${_edges.length}',
+                      '${tr('Graph')}  ${_nodes.length} · ${_edges.length}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(width: 12),
@@ -231,14 +245,16 @@ class _GraphViewState extends State<GraphView>
                             style: const TextStyle(fontSize: 13),
                             decoration: InputDecoration(
                               isDense: true,
-                              hintText: 'Find in graph',
+                              hintText: tr('Find in graph'),
                               prefixIcon: const Icon(Icons.search, size: 16),
                               prefixIconConstraints: const BoxConstraints(
                                 minWidth: 30,
                               ),
                               suffixText: matches == null
                                   ? null
-                                  : '${matches.length} found',
+                                  : tr('{count} found', {
+                                      'count': matches.length,
+                                    }),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
@@ -253,7 +269,7 @@ class _GraphViewState extends State<GraphView>
                   ],
                   if (widget.onHide != null)
                     IconButton(
-                      tooltip: 'Hide graph',
+                      tooltip: tr('Hide graph'),
                       iconSize: 18,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.close_fullscreen),
@@ -263,49 +279,54 @@ class _GraphViewState extends State<GraphView>
               ),
             ),
             Expanded(
-              child: GestureDetector(
-                onPanStart: (d) => setState(() {
-                  _dragging = _hitTest(d.localPosition);
-                  _wake();
-                }),
-                onPanUpdate: (d) {
-                  if (_dragging != null) {
-                    setState(() {
+              child: MouseRegion(
+                onHover: (e) => _hover(_hitTest(e.localPosition)),
+                onExit: (_) => _hover(null),
+                child: GestureDetector(
+                  onPanStart: (d) => setState(() {
+                    _dragging = _hitTest(d.localPosition);
+                    _wake();
+                  }),
+                  onPanUpdate: (d) {
+                    if (_dragging != null) {
                       _nodes[_dragging!].pos = d.localPosition;
                       _nodes[_dragging!].vel = Offset.zero;
-                    });
-                  }
-                },
-                onPanEnd: (_) => setState(() {
-                  _dragging = null;
-                  _wake();
-                }),
-                onDoubleTapDown: (d) {
-                  final hit = _hitTest(d.localPosition);
-                  if (hit != null) {
-                    setState(() {
-                      _nodes[hit].pinned = !_nodes[hit].pinned;
-                      _wake();
-                    });
-                  }
-                },
-                onTapUp: (d) {
-                  final hit = _hitTest(d.localPosition);
-                  if (hit != null) _openNode(controller, hit);
-                },
-                child: CustomPaint(
-                  painter: _GraphPainter(
-                    nodes: _nodes,
-                    edges: _edges,
-                    accent: accent,
-                    surface: Theme.of(context).scaffoldBackgroundColor,
-                    currentTitle: currentTitle,
-                    matches: matches,
-                    labelColor:
-                        Theme.of(context).textTheme.bodySmall?.color ??
-                        Colors.grey,
+                      _frame.value++;
+                    }
+                  },
+                  onPanEnd: (_) => setState(() {
+                    _dragging = null;
+                    _wake();
+                  }),
+                  onDoubleTapDown: (d) {
+                    final hit = _hitTest(d.localPosition);
+                    if (hit != null) {
+                      setState(() {
+                        _nodes[hit].pinned = !_nodes[hit].pinned;
+                        _wake();
+                      });
+                    }
+                  },
+                  onTapUp: (d) {
+                    final hit = _hitTest(d.localPosition);
+                    if (hit != null) _openNode(controller, hit);
+                  },
+                  child: CustomPaint(
+                    painter: _GraphPainter(
+                      frame: _frame,
+                      hovered: _hovered,
+                      nodes: _nodes,
+                      edges: _edges,
+                      accent: accent,
+                      surface: Theme.of(context).scaffoldBackgroundColor,
+                      currentTitle: currentTitle,
+                      matches: matches,
+                      labelColor:
+                          Theme.of(context).textTheme.bodySmall?.color ??
+                          Colors.grey,
+                    ),
+                    size: Size.infinite,
                   ),
-                  size: Size.infinite,
                 ),
               ),
             ),
@@ -321,6 +342,8 @@ const _kNodeRing = Color(0xFFE0A34F);
 
 class _GraphPainter extends CustomPainter {
   _GraphPainter({
+    required ValueNotifier<int> frame,
+    required this.hovered,
     required this.nodes,
     required this.edges,
     required this.accent,
@@ -328,8 +351,9 @@ class _GraphPainter extends CustomPainter {
     required this.currentTitle,
     required this.matches,
     required this.labelColor,
-  });
+  }) : super(repaint: frame);
 
+  final int? hovered;
   final List<_Node> nodes;
   final List<(int, int)> edges;
   final Color accent;
@@ -384,34 +408,104 @@ class _GraphPainter extends CustomPainter {
           (node.title.isEmpty
               ? '?'
               : node.title.characters.first.toUpperCase());
-      final gp = TextPainter(
-        text: TextSpan(
-          text: inner,
-          style: TextStyle(
-            fontSize: node.glyph != null ? r : r * 0.9,
-            fontWeight: FontWeight.w700,
-            color: node.glyph != null ? null : ring,
-          ),
+      final gp = _text(
+        inner,
+        TextStyle(
+          fontSize: node.glyph != null ? r : r * 0.9,
+          fontWeight: FontWeight.w700,
+          color: node.glyph != null ? null : ring,
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+      );
       gp.paint(canvas, node.pos - Offset(gp.width / 2, gp.height / 2));
-
-      final tp = TextPainter(
-        text: TextSpan(
-          text: node.title,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: hit ? FontWeight.w700 : null,
-            color: labelColor.withValues(alpha: faded ? 0.3 : 1),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: 120);
-      tp.paint(canvas, node.pos + Offset(-tp.width / 2, r + 4));
     }
+    _paintNames(canvas, size);
+  }
+
+  /// Names after all the circles, the important ones first. A name that
+  /// would cover another one moves above or beside its circle; where there is
+  /// no room at all it is left out and shows under the pointer.
+  void _paintNames(Canvas canvas, Size size) {
+    bool first(int i) =>
+        i == hovered ||
+        nodes[i].title == currentTitle ||
+        (matches?.contains(i) ?? false);
+    final order = [
+      for (var i = 0; i < nodes.length; i++)
+        if (first(i)) i,
+      for (var i = 0; i < nodes.length; i++)
+        if (!first(i)) i,
+    ];
+    final taken = <Rect>[];
+    final circles = [
+      for (final n in nodes) Rect.fromCircle(center: n.pos, radius: 12),
+    ];
+    for (final i in order) {
+      final node = nodes[i];
+      final hit = matches?.contains(i) ?? false;
+      final faded = matches != null && !hit && i != hovered;
+      final name = _text(
+        node.title,
+        TextStyle(
+          fontSize: 11,
+          fontWeight: hit || i == hovered ? FontWeight.w700 : null,
+          color: labelColor.withValues(alpha: faded ? 0.3 : 1),
+        ),
+      );
+      final r = node.title == currentTitle || hit ? 15.0 : 12.0;
+      final w = name.width;
+      final h = name.height;
+      final places = [
+        Offset(-w / 2, r + 4),
+        Offset(-w / 2, -r - 4 - h),
+        Offset(r + 5, -h / 2),
+        Offset(-r - 5 - w, -h / 2),
+      ];
+      Rect? spot;
+      for (final place in places) {
+        final rect = _within(size, (node.pos + place) & name.size);
+        if (taken.any(rect.overlaps)) continue;
+        if (circles.indexed.any((c) => c.$1 != i && rect.overlaps(c.$2))) {
+          continue;
+        }
+        spot = rect;
+        break;
+      }
+      if (spot == null) {
+        if (!first(i)) continue;
+        spot = _within(size, (node.pos + places.first) & name.size);
+      }
+      taken.add(spot);
+      // The important names show even where there is no room: on a ground
+      // of their own, so the circles do not run through the letters.
+      if (first(i)) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(spot.inflate(3), const Radius.circular(4)),
+          Paint()..color = surface,
+        );
+      }
+      name.paint(canvas, spot.topLeft);
+    }
+  }
+
+  /// [name] moved sideways so that it is not cut off at the edge.
+  static Rect _within(Size size, Rect name) {
+    final room = size.width - name.width - 4;
+    if (room < 4) return name;
+    return name.shift(Offset(name.left.clamp(4, room) - name.left, 0));
+  }
+
+  /// Laid-out texts by content and style: the same names are drawn on every
+  /// frame while the graph settles.
+  static final _texts = <(String, TextStyle), TextPainter>{};
+
+  static TextPainter _text(String text, TextStyle style) {
+    if (_texts.length > 2000) _texts.clear();
+    return _texts[(text, style)] ??= TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: 120);
   }
 
   @override

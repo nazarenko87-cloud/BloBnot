@@ -9,7 +9,11 @@ class _LineNumbers extends StatefulWidget {
     required this.scale,
     required this.editable,
     required this.scroll,
+    this.before = 0,
   });
+
+  /// Lines of the note above the text shown.
+  final int before;
 
   final TextEditingController text;
   final double scale;
@@ -109,15 +113,22 @@ class _LineNumbersState extends State<_LineNumbers> {
       width: 44,
       height: _bottoms.isEmpty ? 0 : _bottoms.last,
       child: CustomPaint(
-        painter: _LineNumberPainter(_bottoms, style, widget.scroll),
+        painter: _LineNumberPainter(
+          _bottoms,
+          style,
+          widget.scroll,
+          widget.before,
+        ),
       ),
     );
   }
 }
 
 class _LineNumberPainter extends CustomPainter {
-  _LineNumberPainter(this.bottoms, this.style, this.scroll)
+  _LineNumberPainter(this.bottoms, this.style, this.scroll, this.before)
     : super(repaint: scroll);
+
+  final int before;
 
   final List<double> bottoms;
   final TextStyle style;
@@ -133,14 +144,15 @@ class _LineNumberPainter extends CustomPainter {
     var top = double.negativeInfinity;
     var bottom = double.infinity;
     if (scroll.hasClients) {
-      final position = scroll.position;
+      // The newest one: for a frame an outgoing view may still be attached.
+      final position = scroll.positions.last;
       top = position.pixels - _margin;
       bottom = position.pixels + position.viewportDimension + _margin;
     }
     for (var i = _firstAtOrBelow(top); i < bottoms.length; i++) {
       if (bottoms[i] > bottom + style.fontSize! * 3) break;
       final tp = TextPainter(
-        text: TextSpan(text: '${i + 1}', style: style),
+        text: TextSpan(text: '${before + i + 1}', style: style),
         textDirection: TextDirection.ltr,
       )..layout();
       // Sit on the same baseline-ish as the line's first row, right-aligned.
@@ -167,5 +179,5 @@ class _LineNumberPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LineNumberPainter old) =>
-      old.bottoms != bottoms || old.style != style;
+      old.bottoms != bottoms || old.style != style || old.before != before;
 }

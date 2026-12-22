@@ -17,14 +17,28 @@ class BackupService {
         '${two(now.hour)}${two(now.minute)}';
     final out = p.join(downloads, '${p.basename(vaultRoot)}-backup-$stamp.zip');
 
-    final encoder = ZipFileEncoder()..create(out);
-    final dir = Directory(vaultRoot);
-    await for (final e in dir.list(recursive: true, followLinks: false)) {
-      if (e is! File) continue;
-      final rel = p.relative(e.path, from: vaultRoot);
-      await encoder.addFile(e, rel.replaceAll('\\', '/'));
+    // Under a working name until it is whole: a half-written archive must
+    // not be taken for a backup.
+    final part = File('$out.part');
+    final encoder = ZipFileEncoder()..create(part.path);
+    try {
+      final dir = Directory(vaultRoot);
+      await for (final e in dir.list(recursive: true, followLinks: false)) {
+        if (e is! File || p.equals(e.path, part.path)) continue;
+        final rel = p.relative(e.path, from: vaultRoot);
+        await encoder.addFile(e, rel.replaceAll('\\', '/'));
+      }
+      encoder.closeSync();
+    } catch (_) {
+      try {
+        encoder.closeSync();
+        await part.delete();
+      } on Exception {
+        // The first error is the one to report.
+      }
+      rethrow;
     }
-    encoder.closeSync();
+    await part.rename(out);
     return out;
   }
 }

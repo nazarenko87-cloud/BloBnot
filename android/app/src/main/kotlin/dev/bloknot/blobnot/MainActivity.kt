@@ -1,6 +1,7 @@
 package dev.bloknot.blobnot
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
@@ -49,6 +50,7 @@ class MainActivity : FlutterActivity() {
                         rename(tree!!, path!!, call.argument<String>("newPath")!!)
                     }
                     "mkdir" -> runIo(result) { ensureDir(tree!!, path!!) }
+                    "openUrl" -> result.success(openUrl(path))
                     else -> result.notImplemented()
                 }
             }
@@ -114,6 +116,18 @@ class MainActivity : FlutterActivity() {
             res.success(uri.toString())
         } else {
             res.success(null)
+        }
+    }
+
+    /** Opens a web or mail address in the phone's own app for it. */
+    private fun openUrl(address: String?): Boolean {
+        val uri = Uri.parse(address ?: return false)
+        if (uri.scheme?.lowercase() !in setOf("http", "https", "mailto")) return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
         }
     }
 

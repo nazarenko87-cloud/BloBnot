@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 
@@ -53,7 +54,9 @@ class _OpenTabsState extends State<OpenTabs> {
     final delta = event.scrollDelta.dx != 0
         ? event.scrollDelta.dx
         : event.scrollDelta.dy;
-    _scroll.jumpTo((position.pixels + delta).clamp(0, position.maxScrollExtent));
+    _scroll.jumpTo(
+      (position.pixels + delta).clamp(0, position.maxScrollExtent),
+    );
   }
 
   bool _onMetrics(ScrollMetricsNotification n) {
@@ -108,7 +111,7 @@ class _OpenTabsState extends State<OpenTabs> {
           ),
           if (_overflow)
             PopupMenuButton<Note>(
-              tooltip: 'All open notes (${tabs.length})',
+              tooltip: tr('All open notes ({count})', {'count': tabs.length}),
               icon: const Icon(Icons.expand_more, size: 20),
               onSelected: controller.select,
               itemBuilder: (context) => [
@@ -180,11 +183,14 @@ class _Tab extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Close tab',
+                  tooltip: tr('Close tab'),
                   iconSize: 13,
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                  constraints: const BoxConstraints(
+                    minWidth: 24,
+                    minHeight: 24,
+                  ),
                   icon: const Icon(Icons.close),
                   onPressed: onClose,
                 ),

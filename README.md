@@ -12,7 +12,7 @@ lives outside the app folder, so it survives updates.
 
 - **Plain Markdown vault** — every note is a `.md` file on disk; pick any folder as your vault.
 - **Knowledge graph** — force-directed graph of your notes. `[[wiki links]]` become edges;
-  each top-level folder becomes a project hub node. Drag, zoom, click to open.
+  names that would overlap show under the pointer. Drag, search, click to open.
 - **Wiki links** — `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]`, with `[[` autocomplete
   and a link picker. Renaming a note auto-updates every link to it.
 - **Live preview editor** — you write in formatted text: headings are larger, and `**`,
@@ -21,7 +21,12 @@ lives outside the app folder, so it survives updates.
   edit/preview view, a formatting toolbar, images, and paste-a-screenshot into a note.
 - **Picks up where you left off** — the window reopens at the same size and place (always
   clear of a taskbar, even one docked at the top), with the same notes open as tabs.
-- **Projects** — folders as projects: rename, delete, and drag to reorder.
+- **Folders** — rename, delete, colour, and drag to reorder.
+- **Search everywhere** — `Ctrl+P` looks through titles and texts of all notes; `Ctrl+F` and
+  `Ctrl+H` find and replace inside the open note.
+- **Nothing is lost** — a deleted note goes to the trash and can be put back; if a note was
+  changed on two computers at once, the other version is kept beside it.
+- **English, Russian and Ukrainian** interface, chosen in Settings.
 - **Tag glyphs** — map a `#tag` or a note to an icon, shown as a medallion in the list,
   graph and dashboard.
 - **Hot tasks** — the flame at the top of the rail: a quick list of running to-dos with
@@ -30,7 +35,7 @@ lives outside the app folder, so it survives updates.
   a plain checklist in `_hot/tasks.md`, so it syncs with the vault like any note.
 - **Fields and Table** — give a note fields in a `---` block at the top (`manager: Oleg`,
   `status: needs fixes`, `score: 4`) and the Table view lists every such note as a row:
-  sort by any column, search, filter by project or by a value, and edit a value right in
+  sort by any column, search, filter by folder or by a value, and edit a value right in
   its cell. The same front-matter format Obsidian uses, so the fields travel with the file.
 - **Dashboard** — card overview with stats, an activity heatmap and an interactive calendar.
 - **Calculator** — the classic keypad (memory, %, x², √, 1/x) plus offline converters for
@@ -46,6 +51,18 @@ lives outside the app folder, so it survives updates.
   re-reads the vault when you come back to it, so changes from the PC show up on their own.
 - **Local lock** — optional salted-SHA-256 password on launch.
 - **AI access** — an [MCP server](mcp/) so Claude can read and write the same vault.
+
+## Keyboard
+
+| Keys | What it does |
+| --- | --- |
+| `Ctrl+P` | Search all notes |
+| `Ctrl+N` | New note |
+| `Ctrl+E` | Read / write |
+| `Ctrl+F`, `Ctrl+H` | Find, replace in the note |
+| `Ctrl+W`, `Ctrl+Tab` | Close the note, next open note |
+| `Ctrl+.` | Focus mode |
+| `Ctrl+R` | Read the notes from disk again |
 
 ## Install
 

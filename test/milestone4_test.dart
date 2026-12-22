@@ -5,6 +5,7 @@ import 'package:blobnot/services/settings_store.dart';
 import 'package:blobnot/services/vault_storage.dart';
 import 'package:blobnot/state/vault_controller.dart';
 import 'package:blobnot/utils/editor_ops.dart';
+import 'package:blobnot/utils/preview_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,9 +33,9 @@ void main() {
       expect(Checklist.toggleLine(body, 99), isNull);
     });
 
-    test('linkify rewrites boxes as checkbox: links with line numbers', () {
+    test('the preview gets boxes as checkbox: links with line numbers', () {
       expect(
-        Checklist.linkify(body),
+        linkifyPreview(body),
         'intro\n- [☐](checkbox:1) task one\n- [☑](checkbox:2) done\nplain',
       );
     });
@@ -56,7 +57,7 @@ void main() {
     });
   });
 
-  group('Projects', () {
+  group('Folders', () {
     late Directory tmp;
 
     setUp(() async {

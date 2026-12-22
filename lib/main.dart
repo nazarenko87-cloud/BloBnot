@@ -1,10 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'l10n/tr.dart';
 import 'state/external_files_controller.dart';
+import 'services/settings_store.dart' show VaultSettings;
 import 'services/window_fit.dart';
 import 'state/vault_controller.dart';
 import 'ui/home_page.dart';
@@ -61,15 +64,59 @@ void main() async {
   );
 }
 
-class BloBnotApp extends StatelessWidget {
+class BloBnotApp extends StatefulWidget {
   const BloBnotApp({super.key});
 
   @override
+  State<BloBnotApp> createState() => _BloBnotAppState();
+}
+
+class _BloBnotAppState extends State<BloBnotApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => setState(() {});
+
+  /// Texts come from [tr], which nothing on screen listens to: after a change
+  /// of language every widget is drawn again, keeping its state.
+  void _setLanguage(String setting) {
+    final language = resolveLanguage(
+      setting,
+      WidgetsBinding.instance.platformDispatcher.locale.languageCode,
+    );
+    if (language == appLanguage) return;
+    appLanguage = language;
+    void redraw(Element element) {
+      element
+        ..markNeedsBuild()
+        ..visitChildren(redraw);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.visitChildElements(redraw);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final s = context.watch<VaultController>().settings;
+    final s = context.select<VaultController, VaultSettings>((c) => c.settings);
+    _setLanguage(s.language);
     return MaterialApp(
       title: 'BloBnot',
       debugShowCheckedModeBanner: false,
+      locale: Locale(appLanguage),
+      supportedLocales: const [Locale('en'), Locale('ru'), Locale('uk')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: buildTheme(
         styleId: s.themeStyle,
         accentIndex: s.accentIndex,

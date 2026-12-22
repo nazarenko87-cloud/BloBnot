@@ -45,9 +45,9 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> cleanUp(WidgetTester tester) async {
+  Future<void> cleanUp(WidgetTester tester, {bool reload = true}) async {
     await tester.pumpWidget(const SizedBox());
-    await tester.runAsync(() => controller.reload());
+    if (reload) await tester.runAsync(() => controller.reload());
     controller.dispose();
     AppSettings.overrideFile = null;
     await tester.runAsync(() async {
@@ -196,7 +196,9 @@ void main() {
       expect(find.text('PINNED'), findsOneWidget);
       expect(find.text('OTHERS'), findsOneWidget);
 
-      await cleanUp(tester);
+      // The pin's file is written on the test's fake clock, so a reload
+      // here would wait for it forever.
+      await cleanUp(tester, reload: false);
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );

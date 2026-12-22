@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../services/safe_file.dart';
+
 /// A .txt/.md file opened for viewing from outside the vault (via "Open
 /// file…"). Edits stay in memory until explicitly saved into the vault as a
 /// note — opening one never touches the original file on disk.
@@ -36,11 +38,20 @@ class ExternalFilesController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final content = await File(path).readAsString();
+    final content = decodeForeignText(await File(path).readAsBytes());
     _files.add(ExternalFile(path: path, content: content));
     _activeIndex = _files.length - 1;
     notifyListeners();
   }
+
+  /// Back to the notes; the open files stay in their tabs.
+  void deactivate() {
+    if (_activeIndex == null) return;
+    _activeIndex = null;
+    notifyListeners();
+  }
+
+  bool get hasUnsaved => _files.any((f) => f.dirty);
 
   void select(int index) {
     _activeIndex = index;
@@ -57,18 +68,21 @@ class ExternalFilesController extends ChangeNotifier {
 
   void close(int index) {
     _files.removeAt(index);
+    final active = _activeIndex;
     if (_files.isEmpty) {
       _activeIndex = null;
-    } else if (_activeIndex != null) {
-      _activeIndex = _activeIndex!.clamp(0, _files.length - 1);
+    } else if (active != null) {
+      // Tabs to the right of the closed one move one place left.
+      final next = index < active ? active - 1 : active;
+      _activeIndex = next.clamp(0, _files.length - 1);
     }
     notifyListeners();
   }
 
-  /// Marks the active file as saved (called after it's been imported into
-  /// the vault as a note).
-  void markSaved() {
-    active?._dirty = false;
+  /// Marks [file] as saved (called after it's been imported into the vault
+  /// as a note).
+  void markSaved(ExternalFile file) {
+    file._dirty = false;
     notifyListeners();
   }
 }

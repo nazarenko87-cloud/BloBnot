@@ -1,4 +1,5 @@
 import 'package:blobnot/utils/line_reminders.dart';
+import 'package:blobnot/utils/preview_links.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -31,12 +32,9 @@ void main() {
       expect(LineReminders.stripDue('x ${tag(future)}', now), isNull);
     });
 
-    test('linkify renders a chip label with date and time', () {
+    test('the preview gets a chip label with date and time', () {
       final body = 'call mom ${tag(DateTime(2026, 7, 13, 10, 5))}';
-      expect(
-        LineReminders.linkify(body),
-        'call mom [🔔 13.07 10:05](linereminder:0)',
-      );
+      expect(linkifyPreview(body), 'call mom [🔔 13.07 10:05](linereminder:)');
     });
   });
 }

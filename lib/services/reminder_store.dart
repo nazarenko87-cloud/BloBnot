@@ -12,12 +12,12 @@ class ReminderStore {
 
   final String vaultRoot;
 
-  File get _file => File(p.join(vaultRoot, 'reminders.json'));
+  File get file => File(p.join(vaultRoot, 'reminders.json'));
 
   /// Throws [UnreadableFileException] when the file exists but cannot be
   /// read — never returns "no reminders" for a file that is merely locked.
   Future<Map<String, DateTime>> load() async {
-    final raw = await readJsonFile(_file);
+    final raw = await readJsonFile(file);
     if (raw is! Map) return {};
     final out = <String, DateTime>{};
     for (final e in raw.entries) {
@@ -34,6 +34,6 @@ class ReminderStore {
     final data = {
       for (final e in reminders.entries) e.key: e.value.toIso8601String(),
     };
-    await writeFileAtomic(_file, jsonEncode(data));
+    await writeFileAtomic(file, jsonEncode(data));
   }
 }

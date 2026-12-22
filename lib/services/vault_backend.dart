@@ -2,6 +2,13 @@ import '../models/note.dart';
 import 'saf_vault_storage.dart';
 import 'vault_storage.dart';
 
+/// Notes put away on purpose.
+const kArchiveFolder = '_archive';
+
+/// Deleted notes. A dot-folder, so app versions that do not know it (and the
+/// MCP server) skip it like any other hidden folder.
+const kTrashFolder = '.trash';
+
 /// Storage abstraction the [VaultController] talks to. Two implementations:
 ///
 /// * [VaultStorage] — `dart:io` files, used on desktop (Windows/Linux/macOS).
@@ -17,20 +24,31 @@ abstract interface class VaultBackend {
   /// Whether the vault is reachable (exists on disk / permission still held).
   Future<bool> available();
 
-  Future<List<Note>> loadNotes();
+  /// Every note. A file whose time and size still match the copy in [known]
+  /// is not read again: that copy is returned as it is.
+  Future<List<Note>> loadNotes({List<Note> known = const []});
+
+  /// Titles of notes the last [loadNotes] could not read.
+  List<String> get skipped;
   Future<Note> write(Note note);
 
   /// The note as it is on disk now, when its file's modification time differs
   /// from [Note.modified] — someone else may have written it. Null when the
   /// time matches, the file is gone, or the backend cannot tell.
   Future<Note?> readIfChanged(Note note);
+
+  /// Creates a note. An existing file is never replaced: when the name is
+  /// taken on disk the title gets " (1)", " (2)"…, so read it off the result.
   Future<Note> create(String title, {String? subfolder, String? body});
   Future<Note> rename(Note note, String newTitle);
   Future<void> delete(Note note);
   Future<List<Note>> loadTemplates();
   Future<List<String>> listProjects();
   Future<void> createProject(String name);
-  Future<void> deleteProject(String name);
+
+  /// Deletes a project folder; its notes are put in the archive first.
+  /// Returns the names they got there.
+  Future<List<String>> deleteProject(String name);
 
   /// Rename a project folder; its notes move with it.
   Future<void> renameProject(String name, String newName);
@@ -38,9 +56,16 @@ abstract interface class VaultBackend {
   /// Project folder a note belongs to ('' when at the vault root).
   String projectOf(Note note);
 
-  Future<void> archive(Note note);
-  Future<List<Note>> loadArchived();
-  Future<void> restore(Note note);
+  /// Soft delete: moves the note's file into [folder] ([kArchiveFolder] or
+  /// [kTrashFolder]) and returns the file name it got there.
+  Future<String> shelve(Note note, String folder);
+
+  /// Notes lying in [folder] (see [shelve]).
+  Future<List<Note>> loadShelf(String folder);
+
+  /// Moves a shelved note back among the notes, into [subfolder] ('' for the
+  /// vault root).
+  Future<void> restore(Note note, {String subfolder = ''});
 
   /// A vault file by '/'-separated relative path; '' when it does not exist.
   Future<String> readText(String relPath);

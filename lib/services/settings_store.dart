@@ -39,6 +39,9 @@ class VaultSettings {
   /// (views in a top bar). Independent of the colour theme.
   final String layout;
 
+  /// Language of the interface: 'system' | 'en' | 'ru' | 'uk'.
+  final String language;
+
   const VaultSettings({
     this.themeMode = 'system',
     this.themeStyle = 'liteblue',
@@ -50,6 +53,7 @@ class VaultSettings {
     this.lineNumbers = true,
     this.openForReading = true,
     this.layout = 'columns',
+    this.language = 'system',
   });
 
   Map<String, dynamic> toJson() => {
@@ -63,6 +67,7 @@ class VaultSettings {
     'lineNumbers': lineNumbers,
     'openForReading': openForReading,
     'layout': layout,
+    'language': language,
   };
 
   factory VaultSettings.fromJson(Map<String, dynamic> j) {
@@ -98,6 +103,10 @@ class VaultSettings {
         'horizontal' => 'horizontal',
         _ => 'columns',
       },
+      language: switch (j['language']) {
+        final String l when const {'en', 'ru', 'uk'}.contains(l) => l,
+        _ => 'system',
+      },
     );
   }
 
@@ -112,6 +121,7 @@ class VaultSettings {
     bool? lineNumbers,
     bool? openForReading,
     String? layout,
+    String? language,
   }) => VaultSettings(
     themeMode: themeMode ?? this.themeMode,
     themeStyle: themeStyle ?? this.themeStyle,
@@ -123,6 +133,7 @@ class VaultSettings {
     lineNumbers: lineNumbers ?? this.lineNumbers,
     openForReading: openForReading ?? this.openForReading,
     layout: layout ?? this.layout,
+    language: language ?? this.language,
   );
 }
 
@@ -130,10 +141,10 @@ class SettingsStore {
   final String vaultRoot;
   SettingsStore(this.vaultRoot);
 
-  File get _file => File(p.join(vaultRoot, 'settings.json'));
+  File get file => File(p.join(vaultRoot, 'settings.json'));
 
   Future<VaultSettings> load() async {
-    final data = await readJsonFile(_file);
+    final data = await readJsonFile(file);
     if (data is! Map<String, dynamic>) return const VaultSettings();
     try {
       return VaultSettings.fromJson(data);
@@ -144,7 +155,7 @@ class SettingsStore {
   }
 
   Future<void> save(VaultSettings s) async {
-    await writeFileAtomic(_file, jsonEncode(s.toJson()));
+    await writeFileAtomic(file, jsonEncode(s.toJson()));
   }
 }
 

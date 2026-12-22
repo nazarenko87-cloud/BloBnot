@@ -1,8 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/tr.dart';
 import '../state/external_files_controller.dart';
 import '../state/vault_controller.dart';
+
+/// Closes the tab of [file], asking first when it holds unsaved changes.
+Future<void> closeExternalFile(BuildContext context, ExternalFile file) async {
+  final controller = context.read<ExternalFilesController>();
+  if (file.dirty) {
+    final close = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          tr('Close "{title}" without saving?', {'title': file.title}),
+        ),
+        content: Text(
+          tr(
+            'Your changes are only here. "Save to notes" keeps them as a '
+            'note; the file itself is never changed.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('Close anyway')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('Stay')),
+          ),
+        ],
+      ),
+    );
+    if (close != true) return;
+  }
+  final index = controller.files.indexOf(file);
+  if (index >= 0) controller.close(index);
+}
 
 /// Row of pill tabs for files opened via "Open file…" (outside the vault).
 /// Hidden when nothing is open. Mirrors [OpenTabs]' look but is fully
@@ -65,7 +100,7 @@ class ExternalFileTabs extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Close',
+                      tooltip: tr('Close'),
                       iconSize: 13,
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
@@ -74,7 +109,7 @@ class ExternalFileTabs extends StatelessWidget {
                         minHeight: 24,
                       ),
                       icon: const Icon(Icons.close),
-                      onPressed: () => controller.close(i),
+                      onPressed: () => closeExternalFile(context, file),
                     ),
                   ],
                 ),
@@ -153,7 +188,7 @@ class _ExternalFileViewerState extends State<ExternalFileViewer> {
               ),
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.save_outlined, size: 18),
-                label: const Text('Save to notes'),
+                label: Text(tr('Save to notes')),
                 onPressed: () => _saveToNotes(context, file),
               ),
             ],
@@ -180,22 +215,23 @@ class _ExternalFileViewerState extends State<ExternalFileViewer> {
 
   Future<void> _saveToNotes(BuildContext context, ExternalFile file) async {
     final controller = context.read<VaultController>();
+    final files = context.read<ExternalFilesController>();
+    final messenger = ScaffoldMessenger.of(context);
     final base = file.title.contains('.')
         ? file.title.substring(0, file.title.lastIndexOf('.'))
         : file.title;
-    final existingTitles = controller.notes
-        .map((n) => n.titleLower)
-        .toSet();
+    final existingTitles = controller.notes.map((n) => n.titleLower).toSet();
     var title = base;
     var i = 1;
     while (existingTitles.contains(title.toLowerCase())) {
       title = '$base (${i++})';
     }
     final note = await controller.createNote(title, body: _textController.text);
-    if (!context.mounted) return;
-    context.read<ExternalFilesController>().markSaved();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Saved as note: ${note.title}')),
+    files.markSaved(file);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(tr('Saved as note: {title}', {'title': note.title})),
+      ),
     );
   }
 }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/tr.dart';
+
 /// The "Клякса-B" sticker set (Claude Design handoff, 2026-07): one shared
 /// blob face, ten statuses/reactions for the editor's emoji panel.
 const Map<String, String> kStickers = {
@@ -20,7 +22,7 @@ Future<String?> showStickerPicker(BuildContext context) {
   return showDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Sticker'),
+      title: Text(tr('Sticker')),
       content: SizedBox(
         width: 380,
         child: GridView.count(

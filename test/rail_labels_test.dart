@@ -56,8 +56,10 @@ void main() {
     await tester.pump();
   }
 
-  Finder rail(String text) =>
-      find.descendant(of: find.byKey(const Key('rail')), matching: find.text(text));
+  Finder rail(String text) => find.descendant(
+    of: find.byKey(const Key('rail')),
+    matching: find.text(text),
+  );
 
   testWidgets('icons only by default; the chevron brings the names', (
     tester,
@@ -160,7 +162,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, const Size(1280, 800));
-    await tester.tap(find.byTooltip('Edit'));
+    await tester.tap(find.byTooltip('Edit (Ctrl+E)'));
     await tester.pump();
     expect(find.byKey(const Key('rail')), findsOneWidget);
     expect(find.byTooltip('Bold'), findsWidgets);
@@ -198,7 +200,10 @@ void main() {
         );
     const activator = CtrlPeriodKeyActivator();
     final keyboard = HardwareKeyboard.instance;
-    final yu = press(const LogicalKeyboardKey(0x44e), PhysicalKeyboardKey.period);
+    final yu = press(
+      const LogicalKeyboardKey(0x44e),
+      PhysicalKeyboardKey.period,
+    );
     final dot = press(LogicalKeyboardKey.period, PhysicalKeyboardKey.slash);
 
     expect(activator.accepts(yu, keyboard), isFalse); // no Ctrl held

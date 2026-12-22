@@ -11,7 +11,7 @@ import 'package:provider/provider.dart';
 
 /// Notes open for reading; tests that look at the editor switch to it.
 Future<void> editMode(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Edit'));
+  await tester.tap(find.byTooltip('Edit (Ctrl+E)'));
   await tester.pump();
 }
 
@@ -84,7 +84,9 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      File('${tmp.path}/Huge.md').writeAsStringSync('# Huge\n${'x' * 60000}');
+      File(
+        '${tmp.path}/Huge.md',
+      ).writeAsStringSync('# Huge\n${'some words ' * 5000}');
       await controller.reload();
     });
     tester.view.physicalSize = const Size(1400, 900);
@@ -126,7 +128,9 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(() async {
-      File('${tmp.path}/Big.md').writeAsStringSync('# Big\n${'word ' * 30000}');
+      File(
+        '${tmp.path}/Big.md',
+      ).writeAsStringSync('# Big\n${'word word word\n\n' * 10000}');
       await controller.reload();
     });
     tester.view.physicalSize = const Size(1400, 900);

@@ -62,9 +62,10 @@ void main() {
     c.editCurrentBody('one two');
     await first;
 
+    // The running save may already have taken the newer text along.
     expect(c.current?.body, 'one two');
-    expect(c.isDirty, isTrue);
     await c.flushPendingSave();
+    expect(c.isDirty, isFalse);
     expect(fileOf('A.md').readAsStringSync(), 'one two');
   });
 

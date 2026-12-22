@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'open_external.dart';
+
 /// Files copied into `{vault}/attachments/` and referenced from note bodies
 /// as standard markdown links: `[name](attachments/name.ext)`.
 class AttachmentStore {
@@ -9,7 +11,27 @@ class AttachmentStore {
 
   final String vaultRoot;
 
-  static final linkPattern = RegExp(r'\]\(attachments/([^)]+)\)');
+  /// A link to an attachment; the name may hold `(1)`.
+  static final linkPattern = RegExp(
+    r'!?\[[^\]\n]*\]\(attachments/((?:[^()\n]|\([^()\n]*\))+)\)\n?',
+  );
+
+  /// [name] as a link target. Brackets are written as codes too: Markdown
+  /// would take a stray one for the end of the link.
+  static String encodeName(String name) =>
+      Uri.encodeComponent(name).replaceAll('(', '%28').replaceAll(')', '%29');
+
+  /// The file name in a link target; a target that is not properly encoded
+  /// (a bare `%`) is taken as it is.
+  static String decodeName(String target) {
+    try {
+      return Uri.decodeComponent(target);
+    } on ArgumentError {
+      return target;
+    } on FormatException {
+      return target;
+    }
+  }
 
   Directory get _dir => Directory(p.join(vaultRoot, 'attachments'));
 
@@ -45,19 +67,16 @@ class AttachmentStore {
   }
 
   /// Attachment file names referenced by [body], in order of appearance.
-  static List<String> referencedIn(String body) => linkPattern
-      .allMatches(body)
-      .map((m) => Uri.decodeComponent(m.group(1)!))
-      .toList();
+  static List<String> referencedIn(String body) =>
+      linkPattern.allMatches(body).map((m) => decodeName(m.group(1)!)).toList();
 
   /// Removes the whole markdown reference (`![name](attachments/name)` or
   /// `[name](attachments/name)`) for [name] from [body], so a deleted
   /// attachment doesn't linger as a broken "missing" entry.
-  static String stripLink(String body, String name) {
-    final encoded = RegExp.escape(Uri.encodeComponent(name));
-    final pattern = RegExp('!?\\[[^\\]]*\\]\\(attachments/$encoded\\)\\n?');
-    return body.replaceAll(pattern, '');
-  }
+  static String stripLink(String body, String name) => body.replaceAllMapped(
+    linkPattern,
+    (m) => decodeName(m.group(1)!) == name ? '' : m.group(0)!,
+  );
 
   String pathOf(String name) => p.join(_dir.path, name);
 
@@ -68,14 +87,11 @@ class AttachmentStore {
     if (await f.exists()) await f.delete();
   }
 
-  /// Open the attachment with the default system application (Windows).
-  Future<void> open(String name) async {
-    await Process.start('cmd', [
-      '/c',
-      'start',
-      '',
-      pathOf(name),
-    ], runInShell: false);
+  /// Open the attachment with the default application. A name that points
+  /// outside the attachments folder is refused.
+  Future<bool> open(String name) async {
+    if (p.basename(name) != name || !await exists(name)) return false;
+    return openExternally(pathOf(name));
   }
 
   /// Copy the attachment to a user-chosen [destPath] (from a save-location

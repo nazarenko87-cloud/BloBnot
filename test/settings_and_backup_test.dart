@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:blobnot/services/app_paths.dart';
 import 'package:blobnot/services/backup_service.dart';
 import 'package:blobnot/services/settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   group('VaultSettings back-compat', () {
@@ -43,7 +45,25 @@ void main() {
       expect(f.existsSync(), isTrue);
       expect(f.lengthSync(), greaterThan(0));
 
+      expect(File('$out.part').existsSync(), isFalse);
+
       f.deleteSync();
+      await tmp.delete(recursive: true);
+    });
+
+    test('a failed backup leaves no archive behind', () async {
+      final tmp = await Directory.systemTemp.createTemp('blobnot_bakfail');
+      final gone = p.join(tmp.path, 'no such folder ${tmp.hashCode}');
+      final downloads = Directory(await AppPaths.downloads());
+      List<String> archives() => [
+        for (final f in downloads.listSync())
+          if (p.basename(f.path).startsWith(p.basename(gone))) f.path,
+      ];
+      await expectLater(
+        BackupService.backupVault(gone),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(archives(), isEmpty);
       await tmp.delete(recursive: true);
     });
   });

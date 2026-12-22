@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
+import '../l10n/tr.dart';
 import '../models/note.dart';
 import 'vault_backend.dart';
 import 'safe_file.dart';
@@ -27,7 +28,7 @@ class VaultStorage implements VaultBackend {
   /// the reserved `_archive` folder. Files are read in parallel batches so
   /// opening a cloud-synced vault does not stall on file-at-a-time I/O.
   @override
-  Future<List<Note>> loadNotes() async {
+  Future<List<Note>> loadNotes({List<Note> known = const []}) async {
     if (!exists) return [];
     final files = <File>[];
     // Walk by hand so reserved folders are never entered: a recursive
@@ -51,16 +52,17 @@ class VaultStorage implements VaultBackend {
     }
 
     await walk(_dir);
+    final byPath = {for (final n in known) n.path: n};
     final notes = <Note>[];
     final unreadable = <String>[];
     // One file that cannot be read (locked by the sync client, damaged) is
     // skipped and reported; it must not stop the whole vault from opening.
     Future<Note?> readOrSkip(File f) async {
       try {
-        return await _readFile(f);
+        return await _readFile(f, known: byPath[f.path]);
       } on IOException {
         unreadable.add(Note.titleFromPath(f.path));
-        return null;
+        return byPath[f.path]; // the copy read earlier, if there is one
       }
     }
 
@@ -74,11 +76,16 @@ class VaultStorage implements VaultBackend {
     return notes;
   }
 
-  /// Titles of notes the last [loadNotes] could not read.
+  @override
   List<String> skipped = const [];
 
-  Future<Note> _readFile(File f) async {
+  Future<Note> _readFile(File f, {Note? known}) async {
     final stat = await f.stat();
+    if (known != null &&
+        stat.modified == known.modified &&
+        stat.size == known.byteLength) {
+      return known;
+    }
     return Note(
       path: f.path,
       title: Note.titleFromPath(f.path),
@@ -104,7 +111,9 @@ class VaultStorage implements VaultBackend {
     // Any difference counts, not only "newer": a sync client may keep the
     // other device's (earlier) time on the file it brings down.
     if (stat.modified == note.modified) return null;
-    return note.copyWith(body: await f.readAsString(), modified: stat.modified);
+    final body = await readTextFile(f);
+    if (body == null) return null;
+    return note.copyWith(body: body, modified: stat.modified);
   }
 
   /// Writes [content] to a temp file beside [f] and renames it over [f], so
@@ -131,11 +140,16 @@ class VaultStorage implements VaultBackend {
   @override
   Future<Note> create(String title, {String? subfolder, String? body}) async {
     final dir = subfolder == null ? root : p.join(root, subfolder);
-    final path = p.join(dir, '$title.md');
+    // The list in memory may not know a file another device has just synced:
+    // ask the disk, and never write over what is there.
+    var free = title;
+    for (var i = 1; await File(p.join(dir, '$free.md')).exists(); i++) {
+      free = '$title ($i)';
+    }
     final note = Note(
-      path: path,
-      title: title,
-      body: body ?? '# $title\n\n',
+      path: p.join(dir, '$free.md'),
+      title: free,
+      body: body ?? '# $free\n\n',
       modified: DateTime.now(),
     );
     return write(note);
@@ -148,7 +162,7 @@ class VaultStorage implements VaultBackend {
     // Case-only renames are fine: on Windows it is the same file.
     if (newPath.toLowerCase() != note.path.toLowerCase() &&
         File(newPath).existsSync()) {
-      throw FileSystemException('A note with this name exists', newPath);
+      throw FileSystemException(tr('A note with this name exists'), newPath);
     }
     await File(note.path).rename(newPath);
     return note.copyWith(path: newPath, title: newTitle);
@@ -207,28 +221,33 @@ class VaultStorage implements VaultBackend {
   /// Delete a project folder. Its notes are archived first (soft delete),
   /// then the folder with any leftovers is removed.
   @override
-  Future<void> deleteProject(String name) async {
+  Future<List<String>> deleteProject(String name) async {
     final dir = Directory(p.join(root, name));
-    if (!dir.existsSync()) return;
+    if (!dir.existsSync()) return const [];
     // List first, then move: renaming files out of a folder while it is
     // still being listed can skip entries.
     final notes = <File>[];
     await for (final e in dir.list(recursive: true, followLinks: false)) {
       if (e is File && e.path.toLowerCase().endsWith('.md')) notes.add(e);
     }
+    final shelved = <String>[];
     for (final file in notes) {
-      await archive(await _readFile(file));
+      shelved.add(await shelve(await _readFile(file), kArchiveFolder));
     }
     // Only reached when every note is safely in the archive; a failure
     // above leaves the folder (and the notes not yet moved) in place.
     await dir.delete(recursive: true);
+    return shelved;
   }
 
   @override
   Future<void> renameProject(String name, String newName) async {
     final dest = Directory(p.join(root, newName));
     if (dest.existsSync()) {
-      throw FileSystemException('A project with this name exists', dest.path);
+      throw FileSystemException(
+        tr('A folder with this name exists'),
+        dest.path,
+      );
     }
     await Directory(p.join(root, name)).rename(dest.path);
   }
@@ -241,48 +260,53 @@ class VaultStorage implements VaultBackend {
     return parts.length > 1 ? parts.first : '';
   }
 
-  Directory get _archiveDir => Directory(p.join(root, '_archive'));
+  Directory _shelf(String folder) => Directory(p.join(root, folder));
 
-  /// Soft delete: move the note file into `{vault}/_archive/`.
-  @override
-  Future<void> archive(Note note) async {
-    await _archiveDir.create(recursive: true);
-    var dest = p.join(_archiveDir.path, p.basename(note.path));
-    var i = 1;
-    while (await File(dest).exists()) {
-      dest = p.join(_archiveDir.path, '${note.title} ($i).md');
-      i++;
+  /// Moves [note]'s file into [dir] under the first free name there.
+  Future<String> _moveTo(Note note, String dir) async {
+    await Directory(dir).create(recursive: true);
+    var dest = p.join(dir, p.basename(note.path));
+    for (var i = 1; await File(dest).exists(); i++) {
+      dest = p.join(dir, '${note.title} ($i).md');
     }
-    await File(note.path).rename(dest);
+    final file = File(note.path);
+    if (await file.exists()) {
+      await file.rename(dest);
+    } else {
+      // Already gone from its place (another device): keep the text we have.
+      await _replaceFile(File(dest), note.body);
+    }
+    return p.basename(dest);
   }
 
-  /// Archived notes (loaded shallowly from `_archive/`).
   @override
-  Future<List<Note>> loadArchived() async {
-    if (!_archiveDir.existsSync()) return [];
+  Future<String> shelve(Note note, String folder) =>
+      _moveTo(note, _shelf(folder).path);
+
+  /// Loaded shallowly; a file that cannot be read right now is left out.
+  @override
+  Future<List<Note>> loadShelf(String folder) async {
+    final dir = _shelf(folder);
+    if (!dir.existsSync()) return [];
     final notes = <Note>[];
-    await for (final e in _archiveDir.list(followLinks: false)) {
-      if (e is File && e.path.toLowerCase().endsWith('.md')) {
+    await for (final e in dir.list(followLinks: false)) {
+      final hidden = p.basename(e.path).startsWith('.');
+      if (e is! File || hidden || !e.path.toLowerCase().endsWith('.md')) {
+        continue;
+      }
+      try {
         notes.add(await _readFile(e));
+      } on IOException {
+        continue;
       }
     }
-    notes.sort(
-      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-    );
+    notes.sort((a, b) => a.titleLower.compareTo(b.titleLower));
     return notes;
   }
 
-  /// Move an archived note back to the vault root.
   @override
-  Future<void> restore(Note note) async {
-    var dest = p.join(root, p.basename(note.path));
-    var i = 1;
-    while (await File(dest).exists()) {
-      dest = p.join(root, '${note.title} ($i).md');
-      i++;
-    }
-    await File(note.path).rename(dest);
-  }
+  Future<void> restore(Note note, {String subfolder = ''}) =>
+      _moveTo(note, subfolder.isEmpty ? root : p.join(root, subfolder));
 
   File _fileAt(String relPath) =>
       File(p.joinAll([root, ...relPath.split('/')]));
@@ -290,7 +314,7 @@ class VaultStorage implements VaultBackend {
   @override
   Future<String> readText(String relPath) async {
     final f = _fileAt(relPath);
-    return await f.exists() ? f.readAsString() : '';
+    return await readTextFile(f) ?? '';
   }
 
   @override
