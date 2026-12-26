@@ -340,6 +340,7 @@ const Map<String, String> stringsUk = {
   'Backup': 'Резервна копія',
   'Saves the whole vault as one .zip file.':
       'Зберігає всі нотатки та вкладення одним файлом .zip.',
+  'Backing up… {percent}%': 'Копіюю… {percent}%',
   'Backup vault (.zip)': 'Зробити копію (.zip)',
   'Security': 'Безпека',
   'Launch password': 'Пароль під час запуску',

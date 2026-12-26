@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/tr.dart';
-import '../main.dart' show kAppVersion;
+import '../main.dart' show WindowFrame, kAppVersion;
 import '../services/backup_service.dart';
 import '../services/vault_picker.dart';
 import '../state/vault_controller.dart';
@@ -12,9 +12,11 @@ import 'theme.dart';
 /// chosen section as cards on the right. (The name is kept from the time it
 /// was a dialog.)
 Future<void> showSettingsDialog(BuildContext context) {
-  return Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute(builder: (_) => const _SettingsPage()));
+  return Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => const WindowFrame(child: _SettingsPage()),
+    ),
+  );
 }
 
 enum _Tab {
@@ -530,10 +532,25 @@ class _SettingsPageState extends State<_SettingsPage> {
             icon: Icons.archive_outlined,
             title: tr('Backup'),
             subtitle: tr('Saves the whole vault as one .zip file.'),
-            trailing: FilledButton.tonalIcon(
-              icon: const Icon(Icons.archive_outlined, size: 18),
-              label: Text(tr('Backup vault (.zip)')),
-              onPressed: () => _backup(context),
+            trailing: ValueListenableBuilder(
+              valueListenable: BackupService.progress,
+              builder: (context, done, _) => FilledButton.tonalIcon(
+                key: const Key('setting-backup'),
+                icon: done == null
+                    ? const Icon(Icons.archive_outlined, size: 18)
+                    : const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                label: Text(
+                  done == null
+                      ? tr('Backup vault (.zip)')
+                      : tr('Backing up… {percent}%', {
+                          'percent': (done * 100).floor(),
+                        }),
+                ),
+                onPressed: done == null ? () => _backup(context) : null,
+              ),
             ),
           ),
         ],
@@ -594,19 +611,17 @@ class _SettingsPageState extends State<_SettingsPage> {
   Future<void> _backup(BuildContext context) async {
     final root = context.read<VaultController>().vaultRoot;
     if (root == null) return;
+    // The result is told even when Settings were closed meanwhile.
+    final messenger = ScaffoldMessenger.of(context);
+    String result;
     try {
       final path = await BackupService.backupVault(root);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Backup saved: {path}', {'path': path}))),
-        );
-      }
+      result = tr('Backup saved: {path}', {'path': path});
     } on Exception catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Backup failed: {error}', {'error': e}))),
-        );
-      }
+      result = tr('Backup failed: {error}', {'error': e});
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(result)));
     }
   }
 

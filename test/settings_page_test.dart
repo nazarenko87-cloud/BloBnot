@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:blobnot/services/backup_service.dart';
 import 'package:blobnot/services/password_store.dart';
 import 'package:blobnot/services/settings_store.dart';
 import 'package:blobnot/state/external_files_controller.dart';
@@ -9,6 +10,7 @@ import 'package:blobnot/ui/settings_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
 
 void main() {
   late Directory tmp;
@@ -104,9 +106,7 @@ void main() {
     expect(VaultSettings.fromJson(const {}).openForReading, isTrue);
   });
 
-  testWidgets('with the switch off a note opens in the editor', (
-    tester,
-  ) async {
+  testWidgets('with the switch off a note opens in the editor', (tester) async {
     await tester.runAsync(() => controller.setTheme(openForReading: false));
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
@@ -144,4 +144,32 @@ void main() {
     await open(tester, const Size(1280, 800));
     expect(find.byKey(const Key('setting-layout')), findsOneWidget);
   });
+
+  testWidgets('a running backup shows its progress and cannot be doubled', (
+    tester,
+  ) async {
+    addTearDown(() => BackupService.progress.value = null);
+    await open(tester, const Size(1280, 800));
+    await tester.tap(find.text('Notes storage').first);
+    await tester.pump(const Duration(milliseconds: 500));
+    ButtonStyleButton button() =>
+        tester.widget(find.byKey(const Key('setting-backup')));
+    expect(button().onPressed, isNotNull);
+
+    BackupService.progress.value = 0.427;
+    await tester.pump();
+    expect(find.text('Backing up… 42%'), findsOneWidget);
+    expect(button().onPressed, isNull);
+  });
+
+  testWidgets(
+    'the window can be closed from Settings',
+    (tester) async {
+      await open(tester, const Size(1280, 800));
+      // HomePage stands without its own bar here, so this one is Settings'.
+      expect(find.byType(WindowCaption), findsOneWidget);
+      expect(find.byType(WindowCaptionButton), findsNWidgets(3));
+    },
+    skip: !Platform.isWindows, // other systems draw the title bar themselves
+  );
 }

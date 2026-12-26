@@ -128,23 +128,23 @@ class _BloBnotAppState extends State<BloBnotApp> with WidgetsBindingObserver {
         dark: true,
       ),
       themeMode: themeModeOf(s.themeMode),
-      home: Platform.isWindows
-          ? const _WindowsShell(child: HomePage())
-          : const HomePage(),
+      home: const WindowFrame(child: HomePage()),
     );
   }
 }
 
-/// Wraps [HomePage] with a custom title bar that matches the app's theme
+/// On Windows, puts a title bar that matches the app's theme over a page
 /// instead of the OS's plain black one (native chrome is hidden — see
-/// `TitleBarStyle.hidden` in `main()`).
-class _WindowsShell extends StatelessWidget {
-  const _WindowsShell({required this.child});
+/// `TitleBarStyle.hidden` in `main()`). A page that covers the window needs
+/// its own, or the window cannot be moved or closed from it.
+class WindowFrame extends StatelessWidget {
+  const WindowFrame({super.key, required this.child});
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    if (!Platform.isWindows) return child;
     final theme = Theme.of(context);
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,

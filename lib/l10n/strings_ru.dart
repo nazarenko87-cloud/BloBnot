@@ -341,6 +341,7 @@ const Map<String, String> stringsRu = {
   'Backup': 'Резервная копия',
   'Saves the whole vault as one .zip file.':
       'Сохраняет все заметки и вложения одним файлом .zip.',
+  'Backing up… {percent}%': 'Копирую… {percent}%',
   'Backup vault (.zip)': 'Сделать копию (.zip)',
   'Security': 'Безопасность',
   'Launch password': 'Пароль при запуске',
