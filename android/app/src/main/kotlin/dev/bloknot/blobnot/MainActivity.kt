@@ -40,6 +40,9 @@ class MainActivity : FlutterActivity() {
                     "listFolder" -> runIo(result) { listFolder(tree!!, path!!) }
                     "listDirs" -> runIo(result) { listDirs(tree!!) }
                     "readFile" -> runIo(result) { readFile(tree!!, path!!) }
+                    "lastModified" -> runIo(result) {
+                        findFile(tree!!, path!!)?.lastModified() ?: 0L
+                    }
                     "writeFile" -> runIo(result) {
                         writeText(tree!!, path!!, call.argument<String>("content")!!)
                     }
