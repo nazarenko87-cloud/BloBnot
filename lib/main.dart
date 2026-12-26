@@ -14,7 +14,7 @@ import 'ui/home_page.dart';
 import 'ui/theme.dart';
 
 /// App version string surfaced in the About dialog. Keep in sync with pubspec.
-const String kAppVersion = '2.21';
+const String kAppVersion = '2.22';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
