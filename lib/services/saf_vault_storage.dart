@@ -96,9 +96,21 @@ class SafVaultStorage implements VaultBackend {
   }
 
   /// SAF writes do not report the file's real modification time (see
-  /// [write]), so a change by someone else cannot be told from our own.
+  /// [write]), so the text itself is compared rather than the time.
+  ///
+  /// A file that is gone, or that a cloud provider has not fetched yet, reads
+  /// as empty: that is never taken for someone's edit.
   @override
-  Future<Note?> readIfChanged(Note note) async => null;
+  Future<Note?> readIfChanged(Note note) async {
+    final rel = safRelPath(note.path);
+    final body = await SafChannel.readFile(treeUri, rel);
+    if (body.isEmpty || body == note.body) return null;
+    final time = await SafChannel.lastModified(treeUri, rel);
+    return note.copyWith(
+      body: body,
+      modified: time > 0 ? DateTime.fromMillisecondsSinceEpoch(time) : null,
+    );
+  }
 
   @override
   Future<Note> create(String title, {String? subfolder, String? body}) async {
@@ -176,7 +188,10 @@ class SafVaultStorage implements VaultBackend {
   @override
   Future<String> shelve(Note note, String folder) async {
     final rel = safRelPath(note.path);
-    final body = await SafChannel.readFile(treeUri, rel);
+    final onDisk = await SafChannel.readFile(treeUri, rel);
+    // A file the provider no longer finds reads as empty: put away the text
+    // the app still holds, not a blank note.
+    final body = onDisk.isEmpty ? note.body : onDisk;
     // SAF cannot move, only copy and delete. If an earlier attempt copied
     // this note and then failed to delete it, the copy is already there:
     // do not make a second "(1)" one, just finish the delete.

@@ -1,3 +1,4 @@
+import 'package:blobnot/models/note.dart';
 import 'package:blobnot/services/saf_vault_storage.dart';
 import 'package:blobnot/services/vault_backend.dart';
 import 'package:blobnot/utils/hot_tasks.dart';
@@ -80,6 +81,47 @@ void main() {
     final storage = SafVaultStorage(tree);
     expect(await storage.readText(kHotArchivePath), '');
   });
+
+  Note alpha() => Note(
+    path: encodeSafPath(tree, 'Alpha.md'),
+    title: 'Alpha',
+    body: 'typed text',
+    modified: DateTime(2026, 12, 26),
+  );
+
+  test('a note whose archive copy fails is not deleted', () async {
+    files['Alpha.md'] = 'typed text';
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final deleted = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'writeFile':
+          throw PlatformException(code: 'saf_error', message: 'Cannot write');
+        case 'delete':
+          deleted.add(call.arguments);
+          return null;
+        case 'readFile':
+          return files[(call.arguments as Map)['path']] ?? '';
+        default:
+          return <Object?>[];
+      }
+    });
+
+    await expectLater(
+      SafVaultStorage(tree).shelve(alpha(), kArchiveFolder),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(deleted, isEmpty);
+  });
+
+  test(
+    'a note the provider reads as empty is archived with its text',
+    () async {
+      await SafVaultStorage(tree).shelve(alpha(), kArchiveFolder);
+      expect(files['_archive/Alpha.md'], 'typed text');
+    },
+  );
 
   test('a failing native call surfaces as an exception', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

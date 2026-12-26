@@ -1,5 +1,6 @@
 import 'package:blobnot/models/note.dart';
 import 'package:blobnot/ui/note_list.dart';
+import 'package:blobnot/utils/note_snippet.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Note _note(String title, String body) => Note(
@@ -40,5 +41,23 @@ void main() {
     expect(noteStampLabel(DateTime(2026, 12, 8, 23, 59), now), 'Yesterday');
     expect(noteStampLabel(DateTime(2026, 3, 1, 10), now), 'Mar 1');
     expect(noteStampLabel(DateTime(2025, 12, 31, 10), now), 'Dec 31, 2025');
+  });
+
+  test('a card shows plain text, with boxes for a checklist', () {
+    const body =
+        '# Склад\n\nНужны **стеллажи**, см. [[Покупки|список]].\n\n'
+        '---\n## Задачи\n- [x] Замер\n- [ ] Кабель\n```\ncode\n```\n';
+    expect(
+      cardTextOf(_note('Склад', body)),
+      'Нужны стеллажи, см. список.\nЗадачи\n☑ Замер\n☐ Кабель\ncode',
+    );
+    expect(cardTextOf(_note('Empty', '')), '');
+  });
+
+  test('a card drops the repeated title from its first line only', () {
+    expect(
+      cardTextOf(_note('Plan', 'Plan\nnext steps\nPlan B')),
+      'next steps\nPlan B',
+    );
   });
 }

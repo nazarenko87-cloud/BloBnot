@@ -113,17 +113,38 @@ class _FoldersPaneState extends State<FoldersPane> {
   Widget _treeNotes(VaultController controller, String folder) => Column(
     children: [
       for (final n in controller.notesByFolder[folder] ?? const <Note>[])
-        _treeNote(controller, n),
+        _treeNote(controller, n, inFolder: true),
     ],
   );
 
-  Widget _treeNote(VaultController controller, Note n) => _TreeNote(
+  /// The pinned note last opened from its folder rather than from "Pinned".
+  String? _pickedInFolder;
+
+  /// A pinned note is listed twice but marked open once: where it was
+  /// clicked, and otherwise under "Pinned".
+  bool _marks(VaultController controller, Note n, {required bool inFolder}) {
+    if (widget.view != 'notes' || controller.current?.path != n.path) {
+      return false;
+    }
+    if (!controller.isPinned(n.title)) return true;
+    final picked =
+        _pickedInFolder == n.path &&
+        _openFolders.contains(controller.projectOf(n));
+    return picked == inFolder;
+  }
+
+  Widget _treeNote(
+    VaultController controller,
+    Note n, {
+    bool inFolder = false,
+  }) => _TreeNote(
     key: ValueKey('tree-${n.path}'),
     note: n,
-    selected: widget.view == 'notes' && controller.current?.path == n.path,
+    selected: _marks(controller, n, inFolder: inFolder),
     pinned: controller.isPinned(n.title),
     secret: controller.isSecret(n.title),
     onTap: () {
+      setState(() => _pickedInFolder = inFolder ? n.path : null);
       controller.select(n);
       widget.onNoteOpened?.call();
     },
@@ -194,32 +215,18 @@ class _FoldersPaneState extends State<FoldersPane> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: widget.viewsInBar
-              // The tree layout is bare: an outline, not a filled button.
-              ? OutlinedButton.icon(
-                  key: const Key('pane-new-note'),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(tr('New note')),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: widget.onNewNote,
-                )
-              : FilledButton.icon(
-                  key: const Key('pane-new-note'),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(tr('New note')),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(36),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: widget.onNewNote,
-                ),
+          child: FilledButton.icon(
+            key: const Key('pane-new-note'),
+            icon: const Icon(Icons.add, size: 18),
+            label: Text(tr('New note')),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(36),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: widget.onNewNote,
+          ),
         ),
         Expanded(
           child: ListView(
@@ -736,7 +743,7 @@ class _FoldersPaneState extends State<FoldersPane> {
   }
 
   static Color _muted(BuildContext context) =>
-      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.62);
+      Theme.of(context).colorScheme.onSurfaceVariant;
 
   static Widget _label(BuildContext context, String text) => Text(
     text.toUpperCase(),
@@ -968,7 +975,7 @@ class _TreeNoteState extends State<_TreeNote> {
     final controller = context.read<VaultController>();
     final snippet = w.secret ? tr('🔒 Secret note') : firstLineOf(w.note);
     final second =
-        '${snippet.isEmpty ? 'No text yet' : snippet} · '
+        '${snippet.isEmpty ? tr('No text yet') : snippet} · '
         '${noteStampLabel(w.note.modified, DateTime.now())}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(26, 0, 6, 0),

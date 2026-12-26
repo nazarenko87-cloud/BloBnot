@@ -62,6 +62,31 @@ void main() {
     });
   }
 
+  /// Lets real file work run until [done], however busy the computer is.
+  Future<void> waitFor(WidgetTester tester, bool Function() done) async {
+    final clock = Stopwatch()..start();
+    while (!done() && clock.elapsed < const Duration(seconds: 20)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(done(), isTrue, reason: 'timed out waiting');
+    await tester.pumpAndSettle();
+  }
+
+  bool shows(Key key) => find.byKey(key).evaluate().isNotEmpty;
+
+  /// Opens "+", types [text] and presses Save.
+  Future<void> writeQuickNote(WidgetTester tester, String text) async {
+    await tester.tap(find.byKey(const Key('mobile-fab')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('quick-body')), text);
+    await tester.runAsync(
+      () => tester.tap(find.byKey(const Key('quick-done'))),
+    );
+  }
+
   testWidgets(
     'home shows note cards; a note opens with a back arrow',
     (tester) async {
@@ -80,6 +105,11 @@ void main() {
       expect(find.byKey(const Key('mobile-note-screen')), findsOneWidget);
       expect(controller.current?.title, 'Beta');
       expect(find.widgetWithText(AppBar, 'Beta'), findsOneWidget);
+      // One bar with one menu, and the pencil goes from reading to writing.
+      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      await tester.tap(find.byKey(const Key('phone-mode')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Read (Ctrl+E)'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
@@ -108,19 +138,9 @@ void main() {
     (tester) async {
       await pumpPhone(tester);
 
-      await tester.tap(find.byKey(const Key('mobile-fab')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('quick-body')),
-        'Buy cable\nfor the office',
-      );
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('quick-done')));
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      });
-      await tester.pumpAndSettle();
+      await writeQuickNote(tester, 'Buy cable\nfor the office');
+      await waitFor(tester, () => !shows(const Key('quick-note-screen')));
 
-      expect(find.byKey(const Key('quick-note-screen')), findsNothing);
       final file = File('${dir.path}/Buy cable.md');
       expect(file.existsSync(), isTrue);
       expect(
@@ -128,6 +148,113 @@ void main() {
         '# Buy cable\n\nBuy cable\nfor the office\n',
       );
       expect(find.byKey(const Key('note-card-Buy cable')), findsOneWidget);
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  testWidgets(
+    'a quick note that cannot be written keeps its text until it can',
+    (tester) async {
+      await pumpPhone(tester);
+      // A folder in the file's place makes the write fail.
+      final blocker = Directory('${dir.path}/Buy cable.md')..createSync();
+
+      await writeQuickNote(tester, 'Buy cable\nfor the office');
+      await waitFor(tester, () => shows(const Key('quick-save-failed')));
+      expect(find.textContaining('Could not create the note'), findsOneWidget);
+
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.text('Buy cable\nfor the office'), findsOneWidget);
+
+      // The system back gesture saves too, and must not lose the text either.
+      await tester.runAsync(() => tester.binding.handlePopRoute());
+      await waitFor(tester, () => shows(const Key('quick-save-failed')));
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+
+      blocker.deleteSync();
+      await tester.runAsync(
+        () => tester.tap(find.byKey(const Key('quick-done'))),
+      );
+      await waitFor(tester, () => !shows(const Key('quick-note-screen')));
+      expect(
+        File('${dir.path}/Buy cable.md').readAsStringSync(),
+        '# Buy cable\n\nBuy cable\nfor the office\n',
+      );
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 90)),
+  );
+
+  testWidgets(
+    'a quick note that cannot be written can be discarded',
+    (tester) async {
+      await pumpPhone(tester);
+      final before = controller.notes.length;
+      Directory('${dir.path}/Buy cable.md').createSync();
+
+      await writeQuickNote(tester, 'Buy cable');
+      await waitFor(tester, () => shows(const Key('quick-save-failed')));
+      await tester.tap(find.text('Discard note'));
+      await waitFor(tester, () => !shows(const Key('quick-note-screen')));
+
+      expect(controller.notes.length, before);
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  testWidgets(
+    'an edit that cannot be saved is reported on the home screen',
+    (tester) async {
+      await pumpPhone(tester);
+      final file = File('${dir.path}/Alpha.md');
+      await tester.tap(find.byKey(const Key('note-card-Alpha')));
+      await tester.pumpAndSettle();
+      file.deleteSync();
+      final blocker = Directory(file.path)..createSync();
+
+      controller.editCurrentBody('# Alpha\nnew text');
+      await tester.runAsync(controller.flushPendingSave);
+      await tester.tap(find.byTooltip('Back'));
+      await waitFor(tester, () => shows(const Key('mobile-save-error')));
+
+      blocker.deleteSync();
+      await tester.runAsync(() => tester.tap(find.text('Try again')));
+      await waitFor(tester, () => !shows(const Key('mobile-save-error')));
+      expect(file.readAsStringSync(), '# Alpha\nnew text');
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  testWidgets(
+    'a note that cannot be archived stays, and the user is told',
+    (tester) async {
+      await pumpPhone(tester);
+      // A file in the archive folder's place makes the move fail.
+      File('${dir.path}/_archive').writeAsStringSync('');
+
+      await tester.tap(find.byKey(const Key('note-card-Alpha')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('note-menu')));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => tester.tap(find.text('Archive')));
+      await waitFor(
+        tester,
+        () =>
+            find.textContaining('Could not archive').evaluate().isNotEmpty &&
+            !shows(const Key('mobile-note-screen')),
+      );
+
+      expect(shows(const Key('note-card-Alpha')), isTrue);
+      expect(File('${dir.path}/Alpha.md').existsSync(), isTrue);
 
       await cleanUp(tester);
     },

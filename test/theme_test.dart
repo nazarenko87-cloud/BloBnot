@@ -177,6 +177,31 @@ void contrastTests() {
     }
   });
 
+  test('no style falls back on the lilac surfaces of Material', () {
+    for (final dark in [false, true]) {
+      final base = dark
+          ? ThemeData.dark(useMaterial3: true)
+          : ThemeData.light(useMaterial3: true);
+      List<Color> surfaces(ThemeData t) => [
+        t.canvasColor,
+        t.cardColor,
+        t.colorScheme.surfaceContainerLow,
+        t.colorScheme.surfaceContainer,
+        t.colorScheme.surfaceContainerHigh,
+        t.colorScheme.surfaceContainerHighest,
+      ];
+      final lilac = surfaces(base).toSet();
+      for (final style in kThemeStyles) {
+        final theme = buildTheme(styleId: style.id, accentIndex: 0, dark: dark);
+        expect(
+          surfaces(theme).where(lilac.contains),
+          isEmpty,
+          reason: '${style.id} dark=$dark',
+        );
+      }
+    }
+  });
+
   test('filled buttons stay readable in the redesigned styles', () {
     for (final style in kThemeStyles.where((s) => s.lightPane != null)) {
       for (final dark in [false, true]) {

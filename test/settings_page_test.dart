@@ -130,4 +130,18 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a phone is not asked about the window layout', (tester) async {
+    await open(tester, const Size(420, 800));
+    expect(find.byKey(const Key('setting-layout')), findsNothing);
+    expect(
+      tester.widget(find.byKey(const Key('setting-mode'))),
+      isA<DropdownButton<String>>(),
+    );
+  });
+
+  testWidgets('a wide window offers its layouts', (tester) async {
+    await open(tester, const Size(1280, 800));
+    expect(find.byKey(const Key('setting-layout')), findsOneWidget);
+  });
 }

@@ -73,6 +73,7 @@ const Map<String, String> stringsRu = {
   'Drop files to attach': 'Отпустите файлы, чтобы прикрепить',
   '{n} words · {m} min': 'Слов: {n} · {m} мин',
   'Click to copy the file path': 'Нажмите, чтобы скопировать путь к файлу',
+  'Copy the file path': 'Скопировать путь к файлу',
   'Path copied': 'Путь скопирован',
   'Unpin': 'Открепить',
   'Pin to top': 'Закрепить сверху',
@@ -195,6 +196,8 @@ const Map<String, String> stringsRu = {
   'Template': 'Шаблон',
   'Create': 'Создать',
   'Could not create the note: {error}': 'Не удалось создать заметку: {error}',
+  'Discard note': 'Не сохранять',
+  'Keep editing': 'Вернуться к тексту',
   'Created by Nazarenko Andrii': 'Автор: Nazarenko Andrii',
   'Try again': 'Попробовать снова',
   'Choose a folder to use as your vault.':
@@ -254,6 +257,7 @@ const Map<String, String> stringsRu = {
   '"{title}" is in the trash': '«{title}» в корзине',
   'Undo': 'Вернуть',
   'Could not delete: {error}': 'Не удалось удалить: {error}',
+  'Could not archive: {error}': 'Не удалось перенести в архив: {error}',
   'Rename note': 'Переименовать заметку',
   'Notes  {count}': 'Заметки  {count}',
   'Refresh (Ctrl+R) to try again.':

@@ -58,6 +58,16 @@ class SafChannel {
         '';
   }
 
+  /// When the file was changed, in milliseconds since the epoch; 0 when the
+  /// provider does not say.
+  static Future<int> lastModified(String treeUri, String relPath) async {
+    return await _ch.invokeMethod<int>('lastModified', {
+          'tree': treeUri,
+          'path': relPath,
+        }) ??
+        0;
+  }
+
   static Future<void> writeFile(
     String treeUri,
     String relPath,

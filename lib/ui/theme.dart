@@ -475,6 +475,15 @@ ThemeData _buildTheme({
       ? (dark ? const Color(0xFF3A3736) : const Color(0xFFD6D2CF))
       : rule;
   final plain = style.flat || style.compact;
+  // Material's own greys lean lilac. Every surface it picks by itself — menus,
+  // the drawer, chips, code — comes from the style instead.
+  Color shade(double strength) => Color.alphaBlend(
+    (dark ? Colors.white : Colors.black).withValues(alpha: strength),
+    surface,
+  );
+  final pane = dark ? style.darkPane : style.lightPane;
+  final list = dark ? style.darkList : style.lightList;
+  final border = dark ? style.darkBorder : style.lightBorder;
   final wash =
       active ?? Color.alphaBlend(accent.withValues(alpha: 0.16), surface);
 
@@ -492,6 +501,16 @@ ThemeData _buildTheme({
       surface: surface,
       onSurface: text,
       onSurfaceVariant: muted,
+      surfaceTint: Colors.transparent,
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: list ?? shade(0.02),
+      surfaceContainer: list ?? shade(0.04),
+      surfaceContainerHigh: pane ?? shade(0.06),
+      surfaceContainerHighest: active ?? shade(0.10),
+      outlineVariant: border,
+      outline: muted == null
+          ? null
+          : Color.alphaBlend(muted.withValues(alpha: 0.7), surface),
       primaryContainer: style.tintContainers ? wash : null,
       secondaryContainer: style.tintContainers ? wash : null,
       onPrimaryContainer: style.tintContainers ? accent : null,
@@ -500,6 +519,9 @@ ThemeData _buildTheme({
     textTheme: text == null
         ? base.textTheme
         : base.textTheme.apply(bodyColor: text, displayColor: text),
+    canvasColor: surface,
+    // The ground of code in a note.
+    cardColor: pane ?? shade(0.05),
     appBarTheme: base.appBarTheme.copyWith(backgroundColor: scaffold),
     // Material 3 tints menus and dialogs toward its own seed colour, which
     // fights every one of these palettes; use the style's own surface.

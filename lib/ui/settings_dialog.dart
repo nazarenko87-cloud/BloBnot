@@ -73,6 +73,7 @@ class _SettingsPageState extends State<_SettingsPage> {
                                     avatar: Icon(t.icon, size: 16),
                                     label: Text(tr(t.label)),
                                     selected: _tab == t,
+                                    showCheckmark: false,
                                     onSelected: (_) => setState(() => _tab = t),
                                   ),
                                 ),
@@ -226,48 +227,51 @@ class _SettingsPageState extends State<_SettingsPage> {
   List<Widget> _look(BuildContext context, VaultController controller) {
     final s = controller.settings;
     final style = styleById(s.themeStyle);
+    final phone = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
     return [
       _Card(
         title: tr('Layout'),
         icon: Icons.view_quilt_outlined,
         rows: [
-          _Row(
-            icon: Icons.space_dashboard_outlined,
-            title: tr('Window layout'),
-            subtitle: switch (s.layout) {
-              'columns' => tr(
-                'Folders, notes with their first line, the open note.',
+          // A phone has one layout of its own.
+          if (!phone)
+            _Row(
+              icon: Icons.space_dashboard_outlined,
+              title: tr('Window layout'),
+              subtitle: switch (s.layout) {
+                'columns' => tr(
+                  'Folders, notes with their first line, the open note.',
+                ),
+                'horizontal' => tr(
+                  'Views and search in a top bar; folders and tags, notes, '
+                  'the open note.',
+                ),
+                _ => tr('Icon rail, notes grouped by folder, tabs on top.'),
+              },
+              trailing: SegmentedButton<String>(
+                key: const Key('setting-layout'),
+                segments: [
+                  ButtonSegment(
+                    value: 'columns',
+                    icon: Icon(Icons.view_week_outlined, size: 16),
+                    label: Text(tr('Three columns')),
+                  ),
+                  ButtonSegment(
+                    value: 'classic',
+                    icon: Icon(Icons.view_sidebar_outlined, size: 16),
+                    label: Text(tr('Classic')),
+                  ),
+                  ButtonSegment(
+                    value: 'horizontal',
+                    icon: Icon(Icons.web_asset, size: 16),
+                    label: Text(tr('Horizontal')),
+                  ),
+                ],
+                selected: {s.layout},
+                showSelectedIcon: false,
+                onSelectionChanged: (v) => controller.setTheme(layout: v.first),
               ),
-              'horizontal' => tr(
-                'Views and search in a top bar; folders and tags, notes, '
-                'the open note.',
-              ),
-              _ => tr('Icon rail, notes grouped by folder, tabs on top.'),
-            },
-            trailing: SegmentedButton<String>(
-              key: const Key('setting-layout'),
-              segments: [
-                ButtonSegment(
-                  value: 'columns',
-                  icon: Icon(Icons.view_week_outlined, size: 16),
-                  label: Text(tr('Three columns')),
-                ),
-                ButtonSegment(
-                  value: 'classic',
-                  icon: Icon(Icons.view_sidebar_outlined, size: 16),
-                  label: Text(tr('Classic')),
-                ),
-                ButtonSegment(
-                  value: 'horizontal',
-                  icon: Icon(Icons.web_asset, size: 16),
-                  label: Text(tr('Horizontal')),
-                ),
-              ],
-              selected: {s.layout},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => controller.setTheme(layout: v.first),
             ),
-          ),
           _Row(
             icon: Icons.language,
             title: tr('Language'),
@@ -302,28 +306,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             subtitle: tr(
               'Saved with the vault, so it follows it to other PCs.',
             ),
-            trailing: SegmentedButton<String>(
-              segments: [
-                ButtonSegment(
-                  value: 'system',
-                  icon: Icon(Icons.settings_suggest, size: 16),
-                  label: Text(tr('System')),
-                ),
-                ButtonSegment(
-                  value: 'light',
-                  icon: Icon(Icons.light_mode, size: 16),
-                  label: Text(tr('Light')),
-                ),
-                ButtonSegment(
-                  value: 'dark',
-                  icon: Icon(Icons.dark_mode, size: 16),
-                  label: Text(tr('Dark')),
-                ),
-              ],
-              selected: {s.themeMode},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => controller.setTheme(mode: v.first),
-            ),
+            trailing: _modePicker(controller, asList: phone),
           ),
           _Row(
             icon: Icons.color_lens_outlined,
@@ -396,6 +379,42 @@ class _SettingsPageState extends State<_SettingsPage> {
         ],
       ),
     ];
+  }
+
+  /// Light or dark: side by side, or a list where the names do not fit.
+  Widget _modePicker(VaultController controller, {required bool asList}) {
+    final mode = controller.settings.themeMode;
+    final choices = [
+      ('system', Icons.settings_suggest, tr('System')),
+      ('light', Icons.light_mode, tr('Light')),
+      ('dark', Icons.dark_mode, tr('Dark')),
+    ];
+    if (asList) {
+      return DropdownButton<String>(
+        key: const Key('setting-mode'),
+        value: mode,
+        underline: const SizedBox.shrink(),
+        items: [
+          for (final (value, _, label) in choices)
+            DropdownMenuItem(value: value, child: Text(label)),
+        ],
+        onChanged: (v) => controller.setTheme(mode: v),
+      );
+    }
+    return SegmentedButton<String>(
+      key: const Key('setting-mode'),
+      segments: [
+        for (final (value, icon, label) in choices)
+          ButtonSegment(
+            value: value,
+            icon: Icon(icon, size: 16),
+            label: Text(label),
+          ),
+      ],
+      selected: {mode},
+      showSelectedIcon: false,
+      onSelectionChanged: (v) => controller.setTheme(mode: v.first),
+    );
   }
 
   List<Widget> _editor(BuildContext context, VaultController controller) {

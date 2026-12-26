@@ -7,6 +7,7 @@ import '../l10n/dates.dart';
 import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
+import '../utils/note_snippet.dart';
 import 'theme.dart';
 
 /// Full-width dashboard: vault stats + a card per note.
@@ -200,7 +201,10 @@ class _ActivityCard extends StatelessWidget {
               const Spacer(),
               Text(
                 tr('less'),
-                style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(width: 4),
               for (final a in [0.10, 0.35, 0.6, 1.0])
@@ -216,7 +220,10 @@ class _ActivityCard extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 tr('more'),
-                style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -401,9 +408,9 @@ class _CalendarCardState extends State<_CalendarCard> {
                     child: Text(
                       label,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: Colors.grey.shade500,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -683,7 +690,10 @@ class _Label extends StatelessWidget {
             const SizedBox(width: 8),
             Text(
               trailing!,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ],
@@ -740,9 +750,7 @@ class _Stat extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withValues(alpha: 0.6),
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -772,25 +780,11 @@ class _NoteCard extends StatelessWidget {
   final String? glyph;
   final VoidCallback onTap;
 
-  static final _snippets = Expando<String>();
-  String get _snippet => _snippets[note] ??= _findSnippet(note.body);
-
-  /// The first three lines of text, headings aside.
-  static String _findSnippet(String body) {
-    final lines = <String>[];
-    for (var at = 0; at < body.length && lines.length < 3;) {
-      final end = body.indexOf('\n', at);
-      final line = body.substring(at, end < 0 ? body.length : end);
-      at = end < 0 ? body.length : end + 1;
-      if (line.trim().isEmpty || line.trimLeft().startsWith('#')) continue;
-      lines.add(line);
-    }
-    final text = lines.join('\n');
-    return text.length > 120 ? '${text.substring(0, 120)}…' : text;
-  }
-
   @override
   Widget build(BuildContext context) {
+    final secret = context.select<VaultController, bool>(
+      (c) => c.isSecret(note.title),
+    );
     final accent = Theme.of(context).colorScheme.primary;
     return SizedBox(
       width: double.infinity,
@@ -838,19 +832,13 @@ class _NoteCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  context.select<VaultController, bool>(
-                        (c) => c.isSecret(note.title),
-                      )
-                      ? tr('🔒 Secret note')
-                      : _snippet,
+                  secret ? tr('🔒 Secret note') : cardTextOf(note),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.35,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.55),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -868,20 +856,25 @@ class _NoteCard extends StatelessWidget {
                         ),
                         child: Text(
                           project.toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 9.5,
+                          style: TextStyle(
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.4,
-                            color: Color(0xFF4A7A3A),
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFFA9D191)
+                                : const Color(0xFF41702F),
                           ),
                         ),
                       ),
                     const Spacer(),
                     Text(
-                      tr('{count} w', {'count': note.wordCount}),
+                      [
+                        if (!secret) ?note.checklistLabel,
+                        tr('{count} w', {'count': note.wordCount}),
+                      ].join('  ·  '),
                       style: TextStyle(
-                        fontSize: 10,
-                        color: Colors.grey.shade600,
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],

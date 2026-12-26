@@ -32,9 +32,9 @@ abstract interface class VaultBackend {
   List<String> get skipped;
   Future<Note> write(Note note);
 
-  /// The note as it is on disk now, when its file's modification time differs
-  /// from [Note.modified] — someone else may have written it. Null when the
-  /// time matches, the file is gone, or the backend cannot tell.
+  /// The note as it is on disk now, when its file's modification time (on
+  /// Android: its text) differs from [note] — someone else may have written
+  /// it. Null when it matches or the file is gone.
   Future<Note?> readIfChanged(Note note);
 
   /// Creates a note. An existing file is never replaced: when the name is
