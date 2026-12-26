@@ -19,14 +19,12 @@ class SafChannel {
   }
 
   /// List markdown files under the tree, recursively. Returns a list of
-  /// `{relPath, modified}` maps (relPath uses '/' separators).
+  /// `{relPath, modified, uri}` maps (relPath uses '/' separators).
   static Future<List<Map<String, dynamic>>> listMarkdown(String treeUri) async {
     final raw = await _ch.invokeMethod<List<dynamic>>('listMarkdown', {
       'tree': treeUri,
     });
-    return (raw ?? [])
-        .map((e) => Map<String, dynamic>.from(e as Map))
-        .toList();
+    return (raw ?? []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
   /// Shallow list of `.md` files in one folder (e.g. `_archive`,
@@ -50,10 +48,17 @@ class SafChannel {
     return (raw ?? []).map((e) => e as String).toList();
   }
 
-  static Future<String> readFile(String treeUri, String relPath) async {
+  /// [uri] is the file's address from a listing just made: with it the file
+  /// is opened at once instead of being looked up folder by folder.
+  static Future<String> readFile(
+    String treeUri,
+    String relPath, {
+    String? uri,
+  }) async {
     return await _ch.invokeMethod<String>('readFile', {
           'tree': treeUri,
           'path': relPath,
+          'uri': uri,
         }) ??
         '';
   }

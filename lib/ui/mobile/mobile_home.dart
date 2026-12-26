@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../l10n/tr.dart';
 import '../../models/note.dart';
+import '../../services/settings_store.dart' show AppState;
 import '../../state/vault_controller.dart';
 import '../../utils/note_snippet.dart';
 import '../calculator_dialog.dart';
 import '../dashboard.dart';
+import '../folder_picker.dart';
 import '../hot_tasks_view.dart';
 import '../note_dialogs.dart';
 import '../note_list.dart' show kProjectColors, noteStampLabel;
@@ -14,10 +18,11 @@ import '../settings_dialog.dart';
 import '../shelf_dialog.dart';
 import '../table_view.dart';
 import '../theme.dart';
+import 'mobile_folders.dart';
 import 'mobile_pages.dart';
 
 /// The phone home screen, after Google Keep: a search bar, the notes as
-/// cards (pinned first, then newest), and a "+" for a quick note. Everything
+/// cards (pinned first, then newest) or sorted into folders, and a "+" for a quick note. Everything
 /// else — hot tasks, dashboard, table, projects, glyphs, settings — sits in
 /// the drawer, and opens as its own page with a back arrow.
 class MobileHome extends StatefulWidget {
@@ -40,6 +45,42 @@ class _MobileHomeState extends State<MobileHome> {
   String? _project;
   String? _glyph;
   bool _grid = true;
+
+  /// The notes lie in their folders instead of one long list.
+  bool _byFolder = false;
+
+  /// Folders whose notes are shown ('' is the vault's root).
+  final _openFolders = <String>{};
+
+  static const _stateFile = 'phone_home';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restore());
+  }
+
+  Future<void> _restore() async {
+    final saved = await AppState.read(_stateFile);
+    if (saved is! Map || !mounted) return;
+    setState(() {
+      _byFolder = saved['byFolder'] == true;
+      if (saved['open'] case final List<dynamic> open) {
+        _openFolders.addAll(open.whereType<String>());
+      }
+    });
+  }
+
+  /// Changes how the notes are laid out and remembers it for the next start.
+  void _changeView(VoidCallback change) {
+    setState(change);
+    unawaited(
+      AppState.write(_stateFile, {
+        'byFolder': _byFolder,
+        'open': [..._openFolders],
+      }),
+    );
+  }
 
   @override
   void dispose() {
@@ -99,6 +140,19 @@ class _MobileHomeState extends State<MobileHome> {
             _searchBar(context),
             if (_project != null || _glyph != null) _filterChip(context),
             _saveError(context, controller),
+            // The notes on screen may be older than the files.
+            _errorBar(
+              context,
+              const Key('mobile-refresh-error'),
+              controller.openError,
+              controller.reload,
+            ),
+            SizedBox(
+              height: 2,
+              child: controller.refreshing
+                  ? const LinearProgressIndicator(key: Key('mobile-refreshing'))
+                  : null,
+            ),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: controller.reload,
@@ -123,12 +177,17 @@ class _MobileHomeState extends State<MobileHome> {
                           ),
                         ),
                       ),
-                    if (pinned.isNotEmpty) ...[
-                      _label(context, tr('PINNED')),
-                      _cards(context, controller, pinned),
-                      if (others.isNotEmpty) _label(context, tr('OTHERS')),
+                    // One folder picked in the drawer needs no folders view.
+                    if (_byFolder && _project == null)
+                      ..._folders(context, controller, notes)
+                    else ...[
+                      if (pinned.isNotEmpty) ...[
+                        _label(context, tr('PINNED')),
+                        _cards(context, controller, pinned),
+                        if (others.isNotEmpty) _label(context, tr('OTHERS')),
+                      ],
+                      _cards(context, controller, others),
                     ],
-                    _cards(context, controller, others),
                   ],
                 ),
               ),
@@ -181,6 +240,14 @@ class _MobileHomeState extends State<MobileHome> {
                 }),
               ),
             IconButton(
+              key: const Key('mobile-folders-toggle'),
+              tooltip: _byFolder ? tr('All notes') : tr('Folders'),
+              isSelected: _byFolder,
+              icon: const Icon(Icons.folder_outlined),
+              selectedIcon: Icon(Icons.folder, color: scheme.primary),
+              onPressed: () => _changeView(() => _byFolder = !_byFolder),
+            ),
+            IconButton(
               key: const Key('mobile-layout-toggle'),
               tooltip: _grid ? tr('List view') : tr('Grid view'),
               icon: Icon(
@@ -196,39 +263,46 @@ class _MobileHomeState extends State<MobileHome> {
 
   /// The editor shows a failed save in its header; once the user is back
   /// here, only this tells that an edit is not on disk yet.
-  Widget _saveError(BuildContext context, VaultController controller) {
+  Widget _saveError(BuildContext context, VaultController controller) =>
+      ValueListenableBuilder(
+        valueListenable: controller.saveStatus,
+        builder: (context, status, _) => _errorBar(
+          context,
+          const Key('mobile-save-error'),
+          status.error,
+          controller.flushPendingSave,
+        ),
+      );
+
+  Widget _errorBar(
+    BuildContext context,
+    Key key,
+    String? error,
+    VoidCallback onRetry,
+  ) {
+    if (error == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    return ValueListenableBuilder(
-      valueListenable: controller.saveStatus,
-      builder: (context, status, _) {
-        final error = status.error;
-        if (error == null) return const SizedBox.shrink();
-        return Container(
-          key: const Key('mobile-save-error'),
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          padding: const EdgeInsets.only(left: 12),
-          decoration: BoxDecoration(
-            color: scheme.errorContainer,
-            borderRadius: BorderRadius.circular(12),
+    return Container(
+      key: key,
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      padding: const EdgeInsets.only(left: 12),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              error,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: scheme.onErrorContainer),
+            ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  error,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: scheme.onErrorContainer),
-                ),
-              ),
-              TextButton(
-                onPressed: controller.flushPendingSave,
-                child: Text(tr('Try again')),
-              ),
-            ],
-          ),
-        );
-      },
+          TextButton(onPressed: onRetry, child: Text(tr('Try again'))),
+        ],
+      ),
     );
   }
 
@@ -261,6 +335,36 @@ class _MobileHomeState extends State<MobileHome> {
       ),
     ),
   );
+
+  /// [notes] under their folders. While searching, only folders with a match
+  /// are listed, all of them open.
+  List<Widget> _folders(
+    BuildContext context,
+    VaultController controller,
+    List<Note> notes,
+  ) {
+    final filtered = _query.trim().isNotEmpty || _glyph != null;
+    final byFolder = <String, List<Note>>{};
+    for (final n in notes) {
+      (byFolder[controller.projectOf(n)] ??= []).add(n);
+    }
+    return [
+      for (final folder in ['', ...controller.projects])
+        if (byFolder.containsKey(folder) || (!filtered && folder.isNotEmpty))
+          FolderSection(
+            key: Key('mobile-folder-$folder'),
+            name: folderLabel(folder),
+            icon: folder.isEmpty ? Icons.home_outlined : Icons.folder,
+            color: controller.colorOf(folder),
+            count: byFolder[folder]?.length ?? 0,
+            open: filtered || _openFolders.contains(folder),
+            onTap: () => _changeView(() {
+              if (!_openFolders.remove(folder)) _openFolders.add(folder);
+            }),
+            child: _cards(context, controller, byFolder[folder] ?? const []),
+          ),
+    ];
+  }
 
   /// Two columns that each flow on their own, so short and long cards pack
   /// like Keep's; in list view, one column.
@@ -322,6 +426,7 @@ class _MobileHomeState extends State<MobileHome> {
                 pinned ? tr('Unpin') : tr('Pin'),
               ),
               ('rename', Icons.edit_outlined, tr('Rename')),
+              ('move', Icons.drive_file_move_outlined, tr('Move to folder…')),
               ('glyph', Icons.emoji_emotions_outlined, tr('Set glyph')),
               ('archive', Icons.archive_outlined, tr('Archive')),
               ('delete', Icons.delete_outline, tr('Delete')),
@@ -341,6 +446,8 @@ class _MobileHomeState extends State<MobileHome> {
         await controller.togglePin(note.title);
       case 'rename':
         await renameNoteWithDialog(context, note);
+      case 'move':
+        await moveNoteWithDialog(context, note);
       case 'glyph':
         await showGlyphPicker(context, note);
       case 'archive':

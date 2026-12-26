@@ -305,8 +305,14 @@ class VaultStorage implements VaultBackend {
   }
 
   @override
-  Future<void> restore(Note note, {String subfolder = ''}) =>
-      _moveTo(note, subfolder.isEmpty ? root : p.join(root, subfolder));
+  Future<Note> move(Note note, String folder) async {
+    final dir = folder.isEmpty ? root : p.join(root, folder);
+    final name = await _moveTo(note, dir);
+    return note.copyWith(
+      path: p.join(dir, name),
+      title: p.basenameWithoutExtension(name),
+    );
+  }
 
   File _fileAt(String relPath) =>
       File(p.joinAll([root, ...relPath.split('/')]));

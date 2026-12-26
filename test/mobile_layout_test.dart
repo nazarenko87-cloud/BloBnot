@@ -329,4 +329,125 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 60)),
   );
+
+  testWidgets(
+    'the folders view shows notes inside their folders',
+    (tester) async {
+      await pumpPhone(tester);
+      final work = find.byKey(const Key('mobile-folder-Work'));
+      final gamma = find.byKey(const Key('note-card-Gamma'));
+      expect(work, findsNothing);
+
+      await tester.tap(find.byKey(const Key('mobile-folders-toggle')));
+      await tester.pumpAndSettle();
+      expect(work, findsOneWidget);
+      expect(find.byKey(const Key('mobile-folder-')), findsOneWidget);
+      expect(find.byType(NoteCard), findsNothing);
+
+      await tester.tap(find.text('Work'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: work, matching: gamma), findsOneWidget);
+      expect(find.byType(NoteCard), findsOneWidget);
+
+      // A search opens the folders with a match and leaves out the others.
+      await tester.enterText(find.byKey(const Key('mobile-search')), 'other');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('note-card-Beta')), findsOneWidget);
+      expect(work, findsNothing);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('mobile-folders-toggle')));
+      await tester.pumpAndSettle();
+      expect(work, findsNothing);
+      expect(find.byType(NoteCard), findsNWidgets(3));
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  testWidgets(
+    'the folders view is remembered for the next start',
+    (tester) async {
+      await pumpPhone(tester);
+      await tester.tap(find.byKey(const Key('mobile-folders-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Work'));
+      final file = File('${dir.path}/phone_home.json');
+      await waitFor(
+        tester,
+        () => file.existsSync() && file.readAsStringSync().contains('Work'),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider.value(value: controller),
+            ChangeNotifierProvider(create: (_) => ExternalFilesController()),
+          ],
+          child: const MaterialApp(home: HomePage()),
+        ),
+      );
+      await waitFor(tester, () => shows(const Key('mobile-folder-Work')));
+      expect(find.byKey(const Key('note-card-Gamma')), findsOneWidget);
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  testWidgets(
+    'a quick note goes into the folder chosen for it',
+    (tester) async {
+      await pumpPhone(tester);
+      await tester.tap(find.byKey(const Key('mobile-fab')));
+      await tester.pumpAndSettle();
+      expect(find.text('Folder: Root folder'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('quick-body')), 'Buy cable');
+
+      await tester.tap(find.byKey(const Key('quick-folder')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pick-folder-Work')));
+      await tester.pumpAndSettle();
+      expect(find.text('Folder: Work'), findsOneWidget);
+      expect(find.text('Buy cable'), findsOneWidget);
+
+      await tester.runAsync(
+        () => tester.tap(find.byKey(const Key('quick-done'))),
+      );
+      await waitFor(tester, () => !shows(const Key('quick-note-screen')));
+      expect(File('${dir.path}/Work/Buy cable.md').existsSync(), isTrue);
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
+
+  testWidgets(
+    'a note is moved to a new folder from its card',
+    (tester) async {
+      await pumpPhone(tester);
+      await tester.longPress(find.byKey(const Key('note-card-Alpha')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to folder…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pick-folder-new')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('new-folder-name')), 'Home');
+      await tester.tap(find.text('Create'));
+
+      final moved = File('${dir.path}/Home/Alpha.md');
+      await waitFor(tester, moved.existsSync);
+      await waitFor(
+        tester,
+        () => find.text('Moved to "Home"').evaluate().isNotEmpty,
+      );
+      expect(File('${dir.path}/Alpha.md').existsSync(), isFalse);
+
+      await cleanUp(tester);
+    },
+    timeout: const Timeout(Duration(seconds: 60)),
+  );
 }

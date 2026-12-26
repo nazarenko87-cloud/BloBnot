@@ -36,7 +36,11 @@ void main() {
             case 'hasPermission':
               return true;
             case 'listMarkdown' || 'listFolder':
-              return <Object?>[];
+              return [
+                for (final f in files.keys)
+                  if (f.endsWith('.md') && !f.startsWith('_'))
+                    {'relPath': f, 'modified': 1000, 'uri': 'doc:$f'},
+              ];
             case 'listDirs':
               return <Object?>[];
             default:
@@ -133,5 +137,15 @@ void main() {
       storage.writeText(kHotTasksPath, 'x'),
       throwsA(isA<PlatformException>()),
     );
+  });
+
+  test('notes are opened by the address their listing gave', () async {
+    files['Work/A.md'] = '# A';
+
+    final notes = await SafVaultStorage(tree).loadNotes();
+
+    expect(notes.single.body, '# A');
+    final read = calls.singleWhere((c) => c.method == 'readFile');
+    expect((read.arguments as Map)['uri'], 'doc:Work/A.md');
   });
 }

@@ -19,11 +19,13 @@ import '../services/reminder_store.dart';
 import '../services/settings_store.dart';
 import '../services/shared_map.dart';
 import '../services/meta_paths.dart';
+import '../services/note_copy.dart';
 import '../services/vault_backend.dart';
 import '../utils/hot_tasks.dart';
 import '../utils/line_reminders.dart';
 import '../utils/properties.dart';
 
+part 'vault_copy.dart';
 part 'vault_hot_tasks.dart';
 part 'vault_reminders.dart';
 part 'vault_shelf.dart';
@@ -299,7 +301,12 @@ class VaultController extends ChangeNotifier {
     _backlinkIndex = null;
     _tagIndex = null;
     _folderIndex = null;
+    _copyOutdated = true;
   }
+
+  /// The phone's copy of the notes no longer matches them (see [VaultCopy]).
+  bool _copyOutdated = false;
+  Future<void> _copyWrites = Future.value();
 
   Timer? _saveTimer;
   Timer? _retryTimer;
@@ -464,6 +471,7 @@ class VaultController extends ChangeNotifier {
       _shareFiles(meta);
       _recentStore = RecentStore(meta);
       _projectOrderStore = ProjectOrderStore(meta);
+      final copy = await NoteCopy.load(root);
       // Small reads that do not depend on each other: run them together
       // instead of one after another — on a cloud-synced folder each one is
       // a separate round trip. A store that cannot read its file throws, and
@@ -472,20 +480,29 @@ class VaultController extends ChangeNotifier {
       final loads = await Future.wait<Object?>([
         _projectOrderStore!.load(),
         _recentStore!.load(),
-        _storage!.listProjects(),
-        _storage!.loadNotes(),
+        if (copy == null) ...[
+          _storage!.listProjects(),
+          _storage!.loadNotes(),
+        ] else ...[
+          Future.value(copy.projects),
+          Future.value(copy.notes),
+        ],
         for (final f in _sharedFiles) f.open(),
       ]);
       _projectOrder = loads[0] as List<String>;
       _recent = loads[1] as List<String>;
       _projects = loads[2] as List<String>;
-      _notes = loads[3] as List<Note>;
+      _notes = [
+        for (final n in loads[3] as List<Note>)
+          // Marked secret after the copy was made.
+          if (copy == null || !isSecret(n.title)) n,
+      ];
       _notesChanged();
       _noteSkipWarning();
       _hot = [];
       _hotBaseline = {};
       _lastCompletedHotId = null;
-      await _loadHot();
+      if (copy == null) await _loadHot();
       _current = _notes.isNotEmpty ? _notes.first : null;
       if (_current != null) _openPaths.add(_current!.path);
       await _restoreTabs(root);
@@ -499,6 +516,8 @@ class VaultController extends ChangeNotifier {
         const Duration(seconds: 30),
         (_) => _checkDueReminders(),
       );
+      // What is shown now may be old: the files have the last word.
+      unawaited(copy == null ? saveCopy() : reload());
     } catch (e) {
       _storage = null;
       _openError = tr('Could not open vault: {error}', {'error': e});
@@ -522,16 +541,48 @@ class VaultController extends ChangeNotifier {
   /// Re-reads the vault from disk — picks up notes changed outside the app
   /// (e.g. edited directly on disk) without restarting BloBnot. Flushes any
   /// pending debounced save first so in-progress typing isn't discarded.
-  Future<void> reload() async {
+  ///
+  /// One at a time: a second one starting would forget what was edited while
+  /// the first was still reading.
+  Future<void> reload() {
+    final before = _reloading;
+    final run = before == null ? _reload() : before.then((_) => _reload());
+    final tail = run.then<void>((_) {}, onError: (Object _) {});
+    _reloading = tail;
+    unawaited(
+      tail.whenComplete(() {
+        if (!identical(_reloading, tail)) return;
+        _reloading = null;
+        _notifyIfAlive();
+      }),
+    );
+    return run;
+  }
+
+  Future<void>? _reloading;
+
+  /// True while the notes are being compared with the files.
+  bool get refreshing => _reloading != null;
+
+  Future<void> _reload() async {
     final storage = _storage;
     if (storage == null) return;
+    // Asked for first: they do not wait for the notes.
+    final hot = _loadHot().then((_) => _notifyIfAlive());
     await _flushPendingSave();
     _reloadCount++;
     _touched.clear();
     _removed.clear();
     try {
       final projects = await storage.listProjects();
-      final loaded = await storage.loadNotes(known: [..._notes]);
+      final loaded = await storage.loadNotes(
+        // An edit not saved yet still has the old file's time: such a note
+        // must not pass for what the file holds.
+        known: [
+          for (final n in _notes)
+            if (!_unsaved(n.path)) n,
+        ],
+      );
       if (!identical(storage, _storage)) return; // another vault was opened
       // Reading a cloud folder takes a while. What was typed, created or
       // deleted here meanwhile is newer than what was read.
@@ -553,15 +604,20 @@ class VaultController extends ChangeNotifier {
       _notes = loaded;
       _notesChanged();
       _noteSkipWarning();
-      await _loadHot();
+      await hot;
       await _refreshShared();
       if (_current != null) {
         _current = _notes.firstWhere(
           (n) => n.path == _current!.path,
-          orElse: () => _notes.isNotEmpty ? _notes.first : _current!,
+          // Moved to another folder elsewhere: go along with it.
+          orElse: () => _notes.firstWhere(
+            (n) => n.title == _current!.title,
+            orElse: () => _notes.isNotEmpty ? _notes.first : _current!,
+          ),
         );
       }
       _openError = null;
+      unawaited(saveCopy());
     } catch (e) {
       _openError = tr('Could not refresh vault: {error}', {'error': e});
     } finally {
@@ -901,10 +957,45 @@ class VaultController extends ChangeNotifier {
     }
   }
 
-  Future<void> createProject(String name) async {
+  /// Makes a folder and returns its name, or null when [wanted] cannot be the
+  /// name of one (empty, or kept for the vault's own files).
+  Future<String?> createProject(String wanted) async {
+    final name = _cleanTitle(wanted);
+    if (name.isEmpty) return null;
     await _storage!.createProject(name);
     _projects = await _storage!.listProjects();
     notifyListeners();
+    for (final p in _projects) {
+      if (p.toLowerCase() == name.toLowerCase()) return p;
+    }
+    return null;
+  }
+
+  /// Moves a note into [folder] ('' for the vault's root). A note of the same
+  /// name there makes it "Title (1)"; pin, reminder, glyph and the open tab
+  /// follow the note.
+  Future<void> moveNote(Note note, String folder) async {
+    await _reloading; // the list may still be an old one
+    // The last words typed go along.
+    await _flushPendingSave();
+    final latest = _notes.firstWhere(
+      (n) => n.path == note.path,
+      orElse: () => note,
+    );
+    if (projectOf(latest) == folder) return;
+    final moved = await _queueWrite(() => _storage!.move(latest, folder));
+    // The copy an earlier, interrupted move left there is this note now.
+    _notes.removeWhere((n) => n.path == moved.path);
+    _removed.remove(moved.path);
+    _moveNoteBookkeeping(latest, moved);
+    if (moved.title != latest.title) {
+      _background(_pinnedFile?.sync());
+      _background(_secretFile?.sync());
+      _background(_remindersFile?.sync());
+      _background(_glyphsFile?.sync());
+      _background(_recentStore?.save(_recent));
+    }
+    _notifyIfAlive();
   }
 
   /// Rename a note (its file). Returns the renamed note, or null when
@@ -912,6 +1003,7 @@ class VaultController extends ChangeNotifier {
   /// heading is renamed too, and pin/reminder/glyph/recent records follow
   /// the note, and `[[links]]` to it in other notes are rewritten.
   Future<Note?> renameNote(Note note, String wanted) async {
+    await _reloading; // a name taken elsewhere may not be in the list yet
     await _flushPendingSave();
     final latest = _notes.firstWhere(
       (n) => n.path == note.path,
@@ -1017,6 +1109,7 @@ class VaultController extends ChangeNotifier {
   Future<bool> renameProject(String name, String wanted) async {
     final newName = _cleanTitle(wanted);
     if (newName.isEmpty || newName == name) return false;
+    await _reloading; // see renameNote
     final clash = _projects.any(
       (p) => p != name && p.toLowerCase() == newName.toLowerCase(),
     );
@@ -1087,6 +1180,8 @@ class VaultController extends ChangeNotifier {
     if (!_secret.remove(title)) _secret.add(title);
     notifyListeners();
     await _secretFile?.sync();
+    _copyOutdated = true;
+    await saveCopy();
   }
 
   Future<void> setTheme({

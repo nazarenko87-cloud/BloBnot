@@ -299,7 +299,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         _backgroundedAt ??= DateTime.now();
         // Android may kill a paused app before the typing debounce fires.
-        unawaited(controller.flushPendingSave());
+        unawaited(
+          controller.flushPendingSave().then((_) => controller.saveCopy()),
+        );
       case AppLifecycleState.resumed:
         final away = _backgroundedAt;
         _backgroundedAt = null;

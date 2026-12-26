@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -39,9 +41,11 @@ class MainActivity : FlutterActivity() {
                     "listMarkdown" -> runIo(result) { listMarkdown(tree!!) }
                     "listFolder" -> runIo(result) { listFolder(tree!!, path!!) }
                     "listDirs" -> runIo(result) { listDirs(tree!!) }
-                    "readFile" -> runIo(result) { readFile(tree!!, path!!) }
+                    "readFile" -> runIo(result) {
+                        readFile(tree!!, path!!, call.argument<String>("uri"))
+                    }
                     "lastModified" -> runIo(result) {
-                        findFile(tree!!, path!!)?.lastModified() ?: 0L
+                        locate(tree!!, path!!)?.modified ?: 0L
                     }
                     "writeFile" -> runIo(result) {
                         writeText(tree!!, path!!, call.argument<String>("content")!!)
@@ -152,26 +156,90 @@ class MainActivity : FlutterActivity() {
     /** Reserved folders that are not shown as notes/projects. */
     private val reserved = setOf("_archive", "_templates", "_hot", "attachments", ".history")
 
+    /** A file or folder as its parent's listing describes it. */
+    private class Entry(val uri: Uri, val name: String, val isDir: Boolean, val modified: Long)
+
+    private fun rootUri(tree: String): Uri {
+        val uri = Uri.parse(tree)
+        val id = if (DocumentsContract.isDocumentUri(this, uri)) {
+            DocumentsContract.getDocumentId(uri)
+        } else {
+            DocumentsContract.getTreeDocumentId(uri)
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(uri, id)
+    }
+
+    /**
+     * Everything in [dir], asked for in one query. [DocumentFile] asks again
+     * for each name, type and time, which on a cloud folder made opening the
+     * vault take thousands of round trips.
+     *
+     * A folder that cannot be listed is an error, not an empty folder.
+     */
+    private fun children(dir: Uri): List<Entry> {
+        val query = DocumentsContract.buildChildDocumentsUriUsingTree(
+            dir, DocumentsContract.getDocumentId(dir)
+        )
+        val columns = arrayOf(
+            Document.COLUMN_DOCUMENT_ID,
+            Document.COLUMN_DISPLAY_NAME,
+            Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_LAST_MODIFIED,
+        )
+        val cursor = contentResolver.query(query, columns, null, null, null)
+            ?: throw IOException("Cannot list the folder")
+        return cursor.use {
+            // By name: a provider may answer with columns of its own choice.
+            val id = it.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
+            val name = it.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
+            val type = it.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
+            val time = it.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+            val out = mutableListOf<Entry>()
+            while (it.moveToNext()) {
+                out.add(
+                    Entry(
+                        DocumentsContract.buildDocumentUriUsingTree(dir, it.getString(id)),
+                        it.getString(name) ?: continue,
+                        it.getString(type) == Document.MIME_TYPE_DIR,
+                        if (time < 0 || it.isNull(time)) 0L else it.getLong(time),
+                    )
+                )
+            }
+            out
+        }
+    }
+
+    /** Finds a file or folder for reading; null when it is not there. */
+    private fun locate(tree: String, relPath: String): Entry? {
+        var cur = Entry(rootUri(tree), "", true, 0L)
+        for (part in relPath.split("/").filter { it.isNotEmpty() }) {
+            if (!cur.isDir) return null
+            cur = children(cur.uri).firstOrNull { it.name == part } ?: return null
+        }
+        return cur
+    }
+
+    private fun markdown(entry: Entry, relPath: String): Map<String, Any> = mapOf(
+        "relPath" to relPath,
+        "modified" to entry.modified,
+        "uri" to entry.uri.toString(),
+    )
+
+    private fun isNote(entry: Entry) =
+        !entry.isDir && entry.name.lowercase().endsWith(".md")
+
+    private fun isProject(entry: Entry) =
+        entry.isDir && !entry.name.startsWith(".") && entry.name !in reserved
+
     private fun listMarkdown(tree: String): List<Map<String, Any>> {
         val out = mutableListOf<Map<String, Any>>()
-        val r = root(tree) ?: return out
-        fun walk(dir: DocumentFile, prefix: String, depth: Int) {
-            for (child in dir.listFiles()) {
-                val name = child.name ?: continue
-                if (child.isDirectory) {
-                    if (name.startsWith(".") || name in reserved) continue
-                    walk(child, "$prefix$name/", depth + 1)
-                } else if (name.lowercase().endsWith(".md")) {
-                    out.add(
-                        mapOf(
-                            "relPath" to "$prefix$name",
-                            "modified" to child.lastModified()
-                        )
-                    )
-                }
+        fun walk(dir: Uri, prefix: String) {
+            for (child in children(dir)) {
+                if (isProject(child)) walk(child.uri, "$prefix${child.name}/")
+                if (isNote(child)) out.add(markdown(child, "$prefix${child.name}"))
             }
         }
-        walk(r, "", 0)
+        walk(rootUri(tree), "")
         return out
     }
 
@@ -179,34 +247,13 @@ class MainActivity : FlutterActivity() {
      *  `_templates`) that [listMarkdown] deliberately skips. `relDir` empty =
      *  vault root. */
     private fun listFolder(tree: String, relDir: String): List<Map<String, Any>> {
-        val out = mutableListOf<Map<String, Any>>()
-        val dir = if (relDir.isEmpty()) root(tree) else findDir(tree, relDir)
-        dir ?: return out
-        for (child in dir.listFiles()) {
-            val name = child.name ?: continue
-            if (!child.isDirectory && name.lowercase().endsWith(".md")) {
-                out.add(mapOf("relPath" to name, "modified" to child.lastModified()))
-            }
-        }
-        return out
+        val dir = locate(tree, relDir)?.takeIf { it.isDir } ?: return emptyList()
+        return children(dir.uri).filter(::isNote).map { markdown(it, it.name) }
     }
 
     /** First-level subfolder names, minus dot- and reserved folders. */
-    private fun listDirs(tree: String): List<String> {
-        val r = root(tree) ?: return emptyList()
-        return r.listFiles()
-            .filter { it.isDirectory }
-            .mapNotNull { it.name }
-            .filter { !it.startsWith(".") && it !in reserved }
-    }
-
-    private fun findDir(tree: String, relDir: String): DocumentFile? {
-        var cur = root(tree) ?: return null
-        for (part in relDir.split("/").filter { it.isNotEmpty() }) {
-            cur = cur.findFile(part)?.takeIf { it.isDirectory } ?: return null
-        }
-        return cur
-    }
+    private fun listDirs(tree: String): List<String> =
+        children(rootUri(tree)).filter(::isProject).map { it.name }
 
     private fun findFile(tree: String, relPath: String): DocumentFile? {
         var cur = root(tree) ?: return null
@@ -239,9 +286,19 @@ class MainActivity : FlutterActivity() {
         return parent.createFile("text/markdown", name)
     }
 
-    private fun readFile(tree: String, relPath: String): String {
-        val f = findFile(tree, relPath) ?: return ""
-        val input = contentResolver.openInputStream(f.uri)
+    /** [uri] is the file's address from a listing just made; it saves looking
+     *  the file up by its path. */
+    private fun readFile(tree: String, relPath: String, uri: String?): String {
+        if (uri != null) {
+            // Moved or replaced since the listing: look it up after all.
+            runCatching { readText(Uri.parse(uri), relPath) }.onSuccess { return it }
+        }
+        val f = locate(tree, relPath) ?: return ""
+        return readText(f.uri, relPath)
+    }
+
+    private fun readText(uri: Uri, relPath: String): String {
+        val input = contentResolver.openInputStream(uri)
             ?: throw IOException("Cannot read $relPath")
         return input.use { it.readBytes().toString(Charsets.UTF_8) }
     }

@@ -63,9 +63,9 @@ abstract interface class VaultBackend {
   /// Notes lying in [folder] (see [shelve]).
   Future<List<Note>> loadShelf(String folder);
 
-  /// Moves a shelved note back among the notes, into [subfolder] ('' for the
-  /// vault root).
-  Future<void> restore(Note note, {String subfolder = ''});
+  /// Moves a note, shelved or not, into [folder] ('' for the vault root),
+  /// under the first free name there. Returns it as it is there.
+  Future<Note> move(Note note, String folder);
 
   /// A vault file by '/'-separated relative path; '' when it does not exist.
   Future<String> readText(String relPath);

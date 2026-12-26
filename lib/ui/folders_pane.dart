@@ -296,7 +296,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                         Icons.create_new_folder_outlined,
                         size: 17,
                       ),
-                      onPressed: () => _newProject(context),
+                      onPressed: () => newFolderWithDialog(context),
                     ),
                   ],
                 ),
@@ -1041,6 +1041,7 @@ class _TreeNoteState extends State<_TreeNote> {
                       'pin' => controller.togglePin(w.note.title),
                       'secret' => controller.toggleSecret(w.note.title),
                       'rename' => renameNoteWithDialog(context, w.note),
+                      'move' => moveNoteWithDialog(context, w.note),
                       'archive' => controller.archiveNote(w.note),
                       'delete' => deleteNote(context, w.note),
                       _ => null,
@@ -1057,6 +1058,10 @@ class _TreeNoteState extends State<_TreeNote> {
                         ),
                       ),
                       PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
+                      PopupMenuItem(
+                        value: 'move',
+                        child: Text(tr('Move to folder…')),
+                      ),
                       PopupMenuItem(
                         value: 'archive',
                         child: Text(tr('Archive')),

@@ -64,7 +64,12 @@ class SafVaultStorage implements VaultBackend {
               return have;
             }
             try {
-              return _note(rel, await SafChannel.readFile(treeUri, rel), time);
+              final body = await SafChannel.readFile(
+                treeUri,
+                rel,
+                uri: e['uri'] as String?,
+              );
+              return _note(rel, body, time);
             } on PlatformException {
               unreadable.add(_titleOf(rel));
               return null;
@@ -186,7 +191,11 @@ class SafVaultStorage implements VaultBackend {
   }
 
   @override
-  Future<String> shelve(Note note, String folder) async {
+  Future<String> shelve(Note note, String folder) => _moveTo(note, folder);
+
+  /// Moves [note]'s file into [folder] ('' for the vault root) and returns
+  /// its name there.
+  Future<String> _moveTo(Note note, String folder) async {
     final rel = safRelPath(note.path);
     final onDisk = await SafChannel.readFile(treeUri, rel);
     // A file the provider no longer finds reads as empty: put away the text
@@ -196,25 +205,21 @@ class SafVaultStorage implements VaultBackend {
     // this note and then failed to delete it, the copy is already there:
     // do not make a second "(1)" one, just finish the delete.
     var dest = '${note.title}.md';
-    if (!await _shelvedCopyExists(folder, note.title, body)) {
+    if (!await _copyExists(folder, note.title, body)) {
       dest = await _uniqueName(folder, note.title);
-      await SafChannel.writeFile(treeUri, '$folder/$dest', body);
+      await SafChannel.writeFile(treeUri, _relIn(folder, dest), body);
     }
     await SafChannel.delete(treeUri, rel);
     return dest;
   }
 
-  Future<bool> _shelvedCopyExists(
-    String folder,
-    String title,
-    String body,
-  ) async {
+  Future<bool> _copyExists(String folder, String title, String body) async {
     final wanted = '$title.md'.toLowerCase();
     final entries = await SafChannel.listFolder(treeUri, folder);
     for (final e in entries) {
       final name = e['relPath'] as String;
       if (name.toLowerCase() != wanted) continue;
-      return await SafChannel.readFile(treeUri, '$folder/$name') == body;
+      return await SafChannel.readFile(treeUri, _relIn(folder, name)) == body;
     }
     return false;
   }
@@ -230,14 +235,16 @@ class SafVaultStorage implements VaultBackend {
   }
 
   @override
-  Future<void> restore(Note note, {String subfolder = ''}) async {
-    final rel = safRelPath(note.path);
-    final body = await SafChannel.readFile(treeUri, rel);
-    final name = await _uniqueName(subfolder, note.title);
-    final dest = subfolder.isEmpty ? name : '$subfolder/$name';
-    await SafChannel.writeFile(treeUri, dest, body);
-    await SafChannel.delete(treeUri, rel);
+  Future<Note> move(Note note, String folder) async {
+    final name = await _moveTo(note, folder);
+    return note.copyWith(
+      path: encodeSafPath(treeUri, _relIn(folder, name)),
+      title: _titleOf(name),
+    );
   }
+
+  String _relIn(String folder, String name) =>
+      folder.isEmpty ? name : '$folder/$name';
 
   /// A `<title>.md` name in [relDir] that doesn't collide, appending ` (n)`.
   Future<String> _uniqueName(String relDir, String title) async {

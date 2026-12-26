@@ -49,7 +49,7 @@ extension VaultShelf on VaultController {
   Future<void> _restore(Note note, String folder) async {
     final origins = await _readOrigins(folder);
     final project = origins['${note.title}.md'] ?? '';
-    await _queueWrite(() => _storage!.restore(note, subfolder: project));
+    await _queueWrite(() => _storage!.move(note, project));
     await reload();
   }
 

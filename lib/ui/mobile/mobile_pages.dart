@@ -7,6 +7,7 @@ import '../../l10n/tr.dart';
 import '../../models/note.dart';
 import '../../state/vault_controller.dart';
 import '../editor_pane.dart';
+import '../folder_picker.dart';
 
 // Full-screen pages the phone home screen pushes. Each has a back arrow in
 // its app bar, and the system back gesture returns to the notes too.
@@ -63,7 +64,7 @@ class MobileNoteScreen extends StatelessWidget {
 class QuickNoteScreen extends StatefulWidget {
   const QuickNoteScreen({super.key, this.project});
 
-  /// Folder the note goes into (the project the list is filtered to).
+  /// Folder offered for the note (the one the list is filtered to).
   final String? project;
 
   @override
@@ -74,6 +75,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
   final _title = TextEditingController();
   final _body = TextEditingController();
   bool _saving = false;
+  late String _folder = widget.project ?? '';
 
   @override
   void dispose() {
@@ -139,8 +141,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
           ? first.substring(0, _maxDerivedTitle).trim()
           : first;
     }
-    final project = widget.project;
-    final folder = project == null || project.isEmpty ? null : project;
+    final folder = _folder.isEmpty ? null : _folder;
     // Settle the final title first so the heading matches the file name.
     final unique = controller.uniqueNoteTitle(title, subfolder: folder);
     await controller.createNote(
@@ -148,6 +149,15 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
       subfolder: folder,
       body: text.isEmpty ? null : '# $unique\n\n$text\n',
     );
+  }
+
+  Future<void> _chooseFolder() async {
+    final folder = await pickFolder(
+      context,
+      title: tr('Folder for the note'),
+      current: _folder,
+    );
+    if (folder != null && mounted) setState(() => _folder = folder);
   }
 
   @override
@@ -161,11 +171,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
       child: Scaffold(
         key: const Key('quick-note-screen'),
         appBar: AppBar(
-          title: Text(
-            widget.project == null || widget.project!.isEmpty
-                ? tr('New note')
-                : tr('New note · {project}', {'project': widget.project}),
-          ),
+          title: Text(tr('New note')),
           actions: [
             IconButton(
               key: const Key('quick-done'),
@@ -181,6 +187,18 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Column(
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ActionChip(
+                    key: const Key('quick-folder'),
+                    avatar: const Icon(Icons.folder_outlined, size: 18),
+                    label: Text(
+                      '${tr('Folder')}: ${folderLabel(_folder)}',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onPressed: _saving ? null : _chooseFolder,
+                  ),
+                ),
                 TextField(
                   key: const Key('quick-title'),
                   controller: _title,

@@ -110,4 +110,50 @@ void main() {
     expect(await AppSettings.lastVault(), r'C:\some\vault');
     expect(await PasswordStore(file: f).verify('secret'), isTrue);
   });
+
+  test('a moved note keeps its text, tab, pin and later edits', () async {
+    final a = controller.notes.firstWhere((n) => n.title == 'A');
+    controller.select(a);
+    await controller.togglePin('A');
+    controller.editCurrentBody('# A\n\nlast words');
+
+    await controller.moveNote(a, 'Work');
+
+    expect(File('${tmp.path}/A.md').existsSync(), isFalse);
+    expect(
+      File('${tmp.path}/Work/A.md').readAsStringSync(),
+      '# A\n\nlast words',
+    );
+    expect(controller.projectOf(controller.current!), 'Work');
+    expect(controller.openTabs.single.path, controller.current!.path);
+    expect(controller.isPinned('A'), isTrue);
+
+    controller.editCurrentBody('# A\n\nmore');
+    await controller.flushPendingSave();
+    expect(File('${tmp.path}/A.md').existsSync(), isFalse);
+    expect(File('${tmp.path}/Work/A.md').readAsStringSync(), '# A\n\nmore');
+  });
+
+  test('a move never replaces a note of the same name', () async {
+    File('${tmp.path}/Work/A.md').writeAsStringSync('another');
+    await controller.reload();
+    final a = controller.notes.firstWhere(
+      (n) => n.title == 'A' && controller.projectOf(n) == '',
+    );
+
+    await controller.moveNote(a, 'Work');
+
+    expect(File('${tmp.path}/Work/A.md').readAsStringSync(), 'another');
+    expect(
+      File('${tmp.path}/Work/A (1).md').readAsStringSync(),
+      '# A\n\ntext',
+    );
+    expect(controller.notes.map((n) => n.title), contains('A (1)'));
+  });
+
+  test('a folder cannot take a name kept for the vault itself', () async {
+    expect(await controller.createProject('attachments'), isNull);
+    expect(await controller.createProject('  '), isNull);
+    expect(await controller.createProject('Plans/2027'), 'Plans-2027');
+  });
 }

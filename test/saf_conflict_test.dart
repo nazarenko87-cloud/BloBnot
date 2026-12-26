@@ -20,6 +20,7 @@ void main() {
   late Directory tmp;
   late Map<String, String> files;
   late bool readsFail;
+  late bool deletesFail;
   late VaultController c;
 
   setUp(() async {
@@ -27,6 +28,7 @@ void main() {
     AppSettings.overrideFile = File('${tmp.path}/app.json');
     files = {'A.md': '# A', 'Work/B.md': '# B'};
     readsFail = false;
+    deletesFail = false;
     messenger.setMockMethodCallHandler(channel, (call) async {
       final args = (call.arguments as Map?)?.cast<String, Object?>() ?? {};
       final path = args['path'] as String? ?? '';
@@ -60,6 +62,9 @@ void main() {
           return DateTime(2026, 12, 25).millisecondsSinceEpoch;
         case 'writeFile':
           files[path] = args['content']! as String;
+        case 'delete':
+          if (deletesFail) throw PlatformException(code: 'saf_error');
+          files.remove(path);
       }
       return null;
     });
@@ -154,5 +159,43 @@ void main() {
     await c.flushPendingSave();
     expect(files['A.md'], 'from the phone');
     expect(files[copies().single], 'from the PC');
+  });
+
+  test('a note moves to another folder and back', () async {
+    await open('A');
+    c.editCurrentBody('last words');
+    await c.moveNote(c.current!, 'Work');
+
+    expect(files.keys.where((f) => f.endsWith('.md')), {
+      'Work/A.md',
+      'Work/B.md',
+    });
+    expect(files['Work/A.md'], 'last words');
+    expect(c.projectOf(c.current!), 'Work');
+
+    await c.moveNote(c.current!, '');
+    expect(files['A.md'], 'last words');
+    expect(files.containsKey('Work/A.md'), isFalse);
+  });
+
+  test('a move that could not remove the old file is finished later', () async {
+    await open('A');
+    deletesFail = true;
+    await expectLater(
+      c.moveNote(c.current!, 'Work'),
+      throwsA(isA<PlatformException>()),
+    );
+    // Nothing is lost, and the app still holds the note where it was.
+    expect(files['A.md'], '# A');
+    expect(c.projectOf(c.current!), '');
+
+    deletesFail = false;
+    await c.reload();
+    await c.moveNote(c.notes.firstWhere((n) => c.projectOf(n) == ''), 'Work');
+    expect(files.keys.where((f) => f.endsWith('.md')), {
+      'Work/A.md',
+      'Work/B.md',
+    });
+    expect(c.notes.where((n) => n.title == 'A'), hasLength(1));
   });
 }

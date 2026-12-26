@@ -80,6 +80,7 @@ extension _PhoneBar on _EditorPaneState {
         ),
         item('find', Icons.search, tr('Find in note')),
         item('rename', Icons.edit_note, tr('Rename')),
+        item('move', Icons.drive_file_move_outlined, tr('Move to folder…')),
         item('glyph', Icons.emoji_emotions_outlined, tr('Set glyph…')),
         const PopupMenuDivider(),
         item('html', Icons.code, tr('Export HTML')),
@@ -106,6 +107,8 @@ extension _PhoneBar on _EditorPaneState {
         _openFind();
       case 'rename':
         await renameNoteWithDialog(context, note);
+      case 'move':
+        await moveNoteWithDialog(context, note);
       case 'glyph':
         await showGlyphPicker(context, note);
       case 'html':

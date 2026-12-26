@@ -9,6 +9,7 @@ import '../models/note.dart';
 import '../services/settings_store.dart' show AppState;
 import '../state/vault_controller.dart';
 import '../utils/note_snippet.dart';
+import 'folder_picker.dart';
 import 'hot_tasks_view.dart' show HotBadge;
 import 'theme.dart' show ShellStyle, kHotColor;
 import 'inline_editor.dart';
@@ -241,7 +242,7 @@ class _NoteListState extends State<NoteList> {
                 tooltip: tr('New folder'),
                 style: _compactButton,
                 icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                onPressed: () => _newProject(context),
+                onPressed: () => newFolderWithDialog(context),
               ),
             ],
           ),
@@ -436,6 +437,7 @@ class _NoteListState extends State<NoteList> {
       onRenameDone: (v) => _finishNoteRename(note, v),
       onPin: () => controller.togglePin(note.title),
       onSecret: () => controller.toggleSecret(note.title),
+      onMove: () => moveNoteWithDialog(context, note),
       onArchive: () => controller.archiveNote(note),
       onSetGlyph: () => showGlyphPicker(context, note),
       onDelete: () => deleteNote(context, note),
@@ -714,34 +716,6 @@ Future<void> _pickColor(BuildContext context, String project) async {
   );
 }
 
-Future<void> _newProject(BuildContext context) async {
-  final ctrl = TextEditingController();
-  final name = await showDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(tr('New folder')),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        decoration: InputDecoration(hintText: tr('Folder name')),
-        onSubmitted: (v) => Navigator.pop(context, v.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(tr('Cancel')),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, ctrl.text.trim()),
-          child: Text(tr('Create')),
-        ),
-      ],
-    ),
-  );
-  if (name == null || name.isEmpty || !context.mounted) return;
-  await context.read<VaultController>().createProject(name);
-}
-
 class _RecentRow extends StatefulWidget {
   const _RecentRow({required this.notes, required this.onTap});
 
@@ -869,6 +843,7 @@ class _NoteTile extends StatefulWidget {
     required this.onRenameDone,
     required this.onPin,
     required this.onSecret,
+    required this.onMove,
     required this.onArchive,
     required this.onSetGlyph,
     required this.onDelete,
@@ -893,6 +868,7 @@ class _NoteTile extends StatefulWidget {
   final ValueChanged<String?> onRenameDone;
   final VoidCallback onPin;
   final VoidCallback onSecret;
+  final VoidCallback onMove;
   final VoidCallback onArchive;
   final VoidCallback onSetGlyph;
   final VoidCallback onDelete;
@@ -1076,6 +1052,7 @@ class _NoteTileState extends State<_NoteTile> {
                         'pin' => w.onPin(),
                         'secret' => w.onSecret(),
                         'glyph' => w.onSetGlyph(),
+                        'move' => w.onMove(),
                         'archive' => w.onArchive(),
                         'delete' => w.onDelete(),
                         _ => null,
@@ -1102,6 +1079,10 @@ class _NoteTileState extends State<_NoteTile> {
                         PopupMenuItem(
                           value: 'glyph',
                           child: Text(tr('Set glyph…')),
+                        ),
+                        PopupMenuItem(
+                          value: 'move',
+                          child: Text(tr('Move to folder…')),
                         ),
                         PopupMenuItem(
                           value: 'archive',

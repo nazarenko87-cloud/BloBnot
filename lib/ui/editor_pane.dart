@@ -30,6 +30,7 @@ import '../utils/preview_links.dart';
 import '../utils/properties.dart';
 import '../utils/shown_text.dart';
 import 'focus_mode.dart';
+import 'folder_picker.dart';
 import 'note_dialogs.dart';
 import 'note_list.dart' show noteStampLabel;
 import 'preview_blocks.dart';
@@ -752,6 +753,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
               icon: const Icon(Icons.more_vert, size: 21),
               onSelected: (v) => switch (v) {
                 'find' => _openFind(),
+                'move' => moveNoteWithDialog(context, note),
                 'html' => _export(context, note, ExportService.toHtml),
                 'pdf' => _export(context, note, ExportService.toPdf),
                 'ai' => _copyAiContext(context, note),
@@ -763,6 +765,11 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
                   Icons.search,
                   tr('Find in note'),
                   shortcut: isMobile ? null : 'Ctrl+F',
+                ),
+                _menuItem(
+                  'move',
+                  Icons.drive_file_move_outlined,
+                  tr('Move to folder…'),
                 ),
                 _menuItem('html', Icons.code, tr('Export HTML')),
                 _menuItem(
