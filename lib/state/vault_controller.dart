@@ -628,7 +628,8 @@ class VaultController extends ChangeNotifier {
       save.then<void>(
         (_) {},
         onError: (Object e, StackTrace s) {
-          if (e is! IOException) Error.throwWithStackTrace(e, s);
+          // Android folder access fails with a PlatformException.
+          if (e is! Exception) Error.throwWithStackTrace(e, s);
         },
       ),
     );

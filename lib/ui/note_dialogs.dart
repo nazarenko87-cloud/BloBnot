@@ -54,6 +54,18 @@ Future<void> showGlyphPicker(BuildContext context, Note note) async {
   await controller.setNoteGlyph(note.title, result.isEmpty ? null : result);
 }
 
+/// Moves a note to the archive; a snack bar tells when that failed.
+Future<void> archiveNote(BuildContext context, Note note) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  try {
+    await context.read<VaultController>().archiveNote(note);
+  } on Exception catch (e) {
+    messenger?.showSnackBar(
+      SnackBar(content: Text(tr('Could not archive: {error}', {'error': e}))),
+    );
+  }
+}
+
 /// Moves a note to the trash; a snack bar offers to take it back.
 Future<void> deleteNote(BuildContext context, Note note) async {
   final controller = context.read<VaultController>();

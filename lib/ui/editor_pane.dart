@@ -30,6 +30,7 @@ import '../utils/preview_links.dart';
 import '../utils/properties.dart';
 import '../utils/shown_text.dart';
 import 'focus_mode.dart';
+import 'note_dialogs.dart';
 import 'note_list.dart' show noteStampLabel;
 import 'preview_blocks.dart';
 import 'preview_selection.dart';
@@ -41,6 +42,7 @@ part 'editor_find.dart';
 part 'editor_insert.dart';
 part 'editor_line_numbers.dart';
 part 'editor_panels.dart';
+part 'editor_phone_bar.dart';
 part 'editor_preview.dart';
 part 'editor_toolbar.dart';
 
@@ -57,7 +59,11 @@ abstract interface class EditorCommands {
 }
 
 class EditorPane extends StatefulWidget {
-  const EditorPane({super.key});
+  const EditorPane({super.key, this.asPage = false});
+
+  /// Fills a phone's screen by itself: one app bar with a back arrow in place
+  /// of the header.
+  final bool asPage;
 
   @override
   State<EditorPane> createState() => _EditorPaneState();
@@ -587,7 +593,10 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
           // Formatting buttons only where there is something to format.
           final writing = _mode != ViewMode.preview;
           return [
-            _header(context, controller, note),
+            if (widget.asPage)
+              _phoneBar(context, controller, note)
+            else
+              _header(context, controller, note),
             if (writing && !isMobile && !focus) toolbar,
             ...rest,
             if (writing && isMobile) toolbar,
@@ -619,7 +628,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
     final isMobile = MediaQuery.sizeOf(context).width < kMobileBreakpoint;
     final shell = Theme.of(context).extension<ShellStyle>();
     final focus = FocusModeScope.maybeOf(context);
-    final muted = Colors.grey.shade500;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     // One line: title, then the small facts after it. The file path used to
     // take a line of its own; it is in the copy button's tooltip now.
     // The word count lives in the footer under the text on the desktop.
@@ -648,14 +657,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
         child: InkWell(
           key: const Key('copy-note-path'),
           borderRadius: BorderRadius.circular(4),
-          onTap: () async {
-            await Clipboard.setData(ClipboardData(text: note.path));
-            if (context.mounted) {
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(tr('Path copied'))));
-            }
-          },
+          onTap: () => _copyPath(context, note),
           child: Padding(
             padding: const EdgeInsets.all(2),
             child: Icon(Icons.copy, size: 12, color: muted),
@@ -743,46 +745,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
                 ),
                 onPressed: focus.toggle,
               ),
-            PopupMenuButton<String>(
-              tooltip: tr('Reminders'),
-              iconSize: _headerIconSize,
-              icon: Icon(
-                reminder == null
-                    ? Icons.notifications_none
-                    : Icons.notifications_active,
-                color: reminder == null
-                    ? null
-                    : Theme.of(context).colorScheme.primary,
-              ),
-              onSelected: (v) => switch (v) {
-                'note' => _editReminder(context, controller, note, reminder),
-                'line' => _insertLineReminder(context),
-                'remove' => controller.clearReminder(note.title),
-                _ => null,
-              },
-              itemBuilder: (context) => [
-                _menuItem(
-                  'note',
-                  Icons.sticky_note_2_outlined,
-                  reminder == null
-                      ? tr('Reminder on note')
-                      : tr('Change the reminder ({when})', {
-                          'when': _fmt(reminder),
-                        }),
-                ),
-                if (reminder != null)
-                  _menuItem(
-                    'remove',
-                    Icons.notifications_off_outlined,
-                    tr('Remove the reminder'),
-                  ),
-                _menuItem(
-                  'line',
-                  Icons.alarm_add,
-                  tr('Reminder on line (at cursor)'),
-                ),
-              ],
-            ),
+            _reminderMenu(context, controller, note, iconSize: _headerIconSize),
             PopupMenuButton<String>(
               key: const Key('note-menu'),
               tooltip: tr('Find, export'),
@@ -855,6 +818,47 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _reminderMenu(
+    BuildContext context,
+    VaultController controller,
+    Note note, {
+    required double iconSize,
+  }) {
+    final reminder = controller.reminderFor(note.title);
+    return PopupMenuButton<String>(
+      tooltip: tr('Reminders'),
+      iconSize: iconSize,
+      icon: Icon(
+        reminder == null
+            ? Icons.notifications_none
+            : Icons.notifications_active,
+        color: reminder == null ? null : Theme.of(context).colorScheme.primary,
+      ),
+      onSelected: (v) => switch (v) {
+        'note' => _editReminder(context, controller, note, reminder),
+        'line' => _insertLineReminder(context),
+        'remove' => controller.clearReminder(note.title),
+        _ => null,
+      },
+      itemBuilder: (context) => [
+        _menuItem(
+          'note',
+          Icons.sticky_note_2_outlined,
+          reminder == null
+              ? tr('Reminder on note')
+              : tr('Change the reminder ({when})', {'when': _fmt(reminder)}),
+        ),
+        if (reminder != null)
+          _menuItem(
+            'remove',
+            Icons.notifications_off_outlined,
+            tr('Remove the reminder'),
+          ),
+        _menuItem('line', Icons.alarm_add, tr('Reminder on line (at cursor)')),
+      ],
     );
   }
 

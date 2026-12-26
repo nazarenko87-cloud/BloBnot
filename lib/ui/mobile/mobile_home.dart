@@ -4,12 +4,12 @@ import 'package:provider/provider.dart';
 import '../../l10n/tr.dart';
 import '../../models/note.dart';
 import '../../state/vault_controller.dart';
-import '../../utils/properties.dart';
+import '../../utils/note_snippet.dart';
 import '../calculator_dialog.dart';
 import '../dashboard.dart';
 import '../hot_tasks_view.dart';
 import '../note_dialogs.dart';
-import '../note_list.dart' show kProjectColors;
+import '../note_list.dart' show kProjectColors, noteStampLabel;
 import '../settings_dialog.dart';
 import '../shelf_dialog.dart';
 import '../table_view.dart';
@@ -98,6 +98,7 @@ class _MobileHomeState extends State<MobileHome> {
           children: [
             _searchBar(context),
             if (_project != null || _glyph != null) _filterChip(context),
+            _saveError(context, controller),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: controller.reload,
@@ -139,7 +140,7 @@ class _MobileHomeState extends State<MobileHome> {
   }
 
   Color _muted(BuildContext context) =>
-      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
+      Theme.of(context).colorScheme.onSurfaceVariant;
 
   Widget _searchBar(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -193,6 +194,44 @@ class _MobileHomeState extends State<MobileHome> {
     );
   }
 
+  /// The editor shows a failed save in its header; once the user is back
+  /// here, only this tells that an edit is not on disk yet.
+  Widget _saveError(BuildContext context, VaultController controller) {
+    final scheme = Theme.of(context).colorScheme;
+    return ValueListenableBuilder(
+      valueListenable: controller.saveStatus,
+      builder: (context, status, _) {
+        final error = status.error;
+        if (error == null) return const SizedBox.shrink();
+        return Container(
+          key: const Key('mobile-save-error'),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          padding: const EdgeInsets.only(left: 12),
+          decoration: BoxDecoration(
+            color: scheme.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  error,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+              TextButton(
+                onPressed: controller.flushPendingSave,
+                child: Text(tr('Try again')),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _filterChip(BuildContext context) {
     final label = _project ?? tr('Glyph {glyph}', {'glyph': _glyph});
     return Padding(
@@ -215,7 +254,7 @@ class _MobileHomeState extends State<MobileHome> {
     child: Text(
       text,
       style: TextStyle(
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.8,
         color: _muted(context),
@@ -236,7 +275,8 @@ class _MobileHomeState extends State<MobileHome> {
       onTap: () => openNoteScreen(context, n),
       onLongPress: () => _noteSheet(context, controller, n),
     );
-    if (!_grid) {
+    // A single card would leave half the screen empty.
+    if (!_grid || notes.length == 1) {
       return Column(children: [for (final n in notes) card(n)]);
     }
     final left = <Widget>[];
@@ -304,7 +344,7 @@ class _MobileHomeState extends State<MobileHome> {
       case 'glyph':
         await showGlyphPicker(context, note);
       case 'archive':
-        await controller.archiveNote(note);
+        await archiveNote(context, note);
       case 'delete':
         await deleteNote(context, note);
     }
@@ -484,7 +524,7 @@ class _MobileHomeState extends State<MobileHome> {
     child: Text(
       text.toUpperCase(),
       style: TextStyle(
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.8,
         color: _muted(context),
@@ -608,35 +648,17 @@ class NoteCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
-  /// Characters of text shown on a card — enough for eight lines.
-  static const _previewChars = 400;
-
-  /// The text a reader sees, without front matter or the title heading.
-  static String preview(Note note) {
-    final lines = stripFrontMatter(note.body).split('\n');
-    while (lines.isNotEmpty && lines.first.trim().isEmpty) {
-      lines.removeAt(0);
-    }
-    if (lines.isNotEmpty && lines.first.trim() == '# ${note.title}') {
-      lines.removeAt(0);
-    }
-    final text = lines.join('\n').trim();
-    return text.length > _previewChars
-        ? text.substring(0, _previewChars)
-        : text;
-  }
-
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<VaultController>();
     final scheme = Theme.of(context).colorScheme;
-    final muted = scheme.onSurface.withValues(alpha: 0.55);
+    final muted = scheme.onSurfaceVariant;
     final project = controller.projectOf(note);
     final colourIndex = project.isEmpty ? null : controller.colorOf(project);
     final glyph = controller.glyphFor(note);
-    final text = controller.isSecret(note.title)
-        ? tr('🔒 Secret note')
-        : preview(note);
+    final secret = controller.isSecret(note.title);
+    final text = secret ? tr('🔒 Secret note') : cardTextOf(note);
+    final checklist = secret ? null : note.checklistLabel;
     return Padding(
       padding: const EdgeInsets.all(4),
       child: Material(
@@ -672,6 +694,11 @@ class NoteCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (checklist != null)
+                      Text(
+                        checklist,
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
                     if (controller.hasAnyReminder(note))
                       Icon(Icons.notifications_active, size: 14, color: muted),
                   ],
@@ -701,21 +728,21 @@ class NoteCard extends StatelessWidget {
                             : kProjectColors[colourIndex %
                                   kProjectColors.length],
                       ),
-                      const SizedBox(width: 3),
-                      Flexible(
+                      const SizedBox(width: 4),
+                      Expanded(
                         child: Text(
                           project,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 10, color: muted),
+                          style: TextStyle(fontSize: 12, color: muted),
                         ),
                       ),
                       const SizedBox(width: 8),
-                    ],
-                    const Spacer(),
+                    ] else
+                      const Spacer(),
                     Text(
-                      hotAddedLabel(note.modified, DateTime.now()),
-                      style: TextStyle(fontSize: 9.5, color: muted),
+                      noteStampLabel(note.modified, DateTime.now()),
+                      style: TextStyle(fontSize: 12, color: muted),
                     ),
                   ],
                 ),
