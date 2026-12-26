@@ -4,6 +4,7 @@ import 'package:blobnot/services/password_store.dart';
 import 'package:blobnot/services/settings_store.dart';
 import 'package:blobnot/models/note.dart';
 import 'package:blobnot/state/vault_controller.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -35,14 +36,30 @@ void main() {
     return c;
   }
 
+  /// Saving is fire-and-forget: waits until the open tabs of [c] are on disk,
+  /// however slow the machine is.
+  Future<void> tabsSaved(VaultController c) async {
+    final wanted = [for (final n in c.openTabs) n.path];
+    for (var i = 0; i < 500; i++) {
+      final all = await AppState.read('tabs');
+      final saved = all is Map ? all['${tmp.path}/vault'] : null;
+      if (saved is Map &&
+          saved['current'] == c.current?.path &&
+          listEquals(saved['open'] as List?, wanted)) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    fail('the tabs were not saved');
+  }
+
   test('the next start reopens the same tabs and note', () async {
     final first = await open();
     Note? byTitle(String t) => first.notes.firstWhere((n) => n.title == t);
     first.select(byTitle('B')!);
     first.select(byTitle('C')!);
     first.select(byTitle('B')!);
-    // Saving is fire-and-forget; give it a moment.
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await tabsSaved(first);
     first.dispose();
 
     final second = await open();
@@ -54,7 +71,7 @@ void main() {
   test('tabs for notes deleted since are dropped', () async {
     final first = await open();
     first.select(first.notes.firstWhere((n) => n.title == 'C'));
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await tabsSaved(first);
     first.dispose();
     File('${tmp.path}/vault/C.md').deleteSync();
 
