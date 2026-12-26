@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Storage Access Framework bridge (`bloknot/saf`). A "SAF vault" is a
@@ -45,11 +46,14 @@ class MainActivity : FlutterActivity() {
                     "writeBytes" -> runIo(result) {
                         writeBytes(tree!!, path!!, call.argument<ByteArray>("bytes")!!)
                     }
-                    "delete" -> runIo(result) { findFile(tree!!, path!!)?.delete() }
+                    "delete" -> runIo(result) { delete(tree!!, path!!) }
                     "rename" -> runIo(result) {
                         rename(tree!!, path!!, call.argument<String>("newPath")!!)
                     }
-                    "mkdir" -> runIo(result) { ensureDir(tree!!, path!!) }
+                    "mkdir" -> runIo(result) {
+                        ensureDir(tree!!, path!!)
+                            ?: throw IOException("Cannot create folder $path")
+                    }
                     "openUrl" -> result.success(openUrl(path))
                     else -> result.notImplemented()
                 }
@@ -234,23 +238,36 @@ class MainActivity : FlutterActivity() {
 
     private fun readFile(tree: String, relPath: String): String {
         val f = findFile(tree, relPath) ?: return ""
-        return contentResolver.openInputStream(f.uri)?.use {
-            it.readBytes().toString(Charsets.UTF_8)
-        } ?: ""
+        val input = contentResolver.openInputStream(f.uri)
+            ?: throw IOException("Cannot read $relPath")
+        return input.use { it.readBytes().toString(Charsets.UTF_8) }
     }
 
     private fun writeText(tree: String, relPath: String, content: String) =
         writeBytes(tree, relPath, content.toByteArray(Charsets.UTF_8))
 
+    // A change that did not happen must be reported: the app takes silence for
+    // success, drops its own copy of the text, and — when moving a note to the
+    // archive or the trash — deletes the original.
+
     private fun writeBytes(tree: String, relPath: String, bytes: ByteArray) {
-        val f = findFile(tree, relPath) ?: createFile(tree, relPath) ?: return
+        val f = findFile(tree, relPath) ?: createFile(tree, relPath)
+            ?: throw IOException("Cannot create $relPath")
         // "wt" truncates before writing.
-        contentResolver.openOutputStream(f.uri, "wt")?.use { it.write(bytes) }
+        val output = contentResolver.openOutputStream(f.uri, "wt")
+            ?: throw IOException("Cannot write $relPath")
+        output.use { it.write(bytes) }
+    }
+
+    /** A file that is already gone counts as deleted. */
+    private fun delete(tree: String, relPath: String) {
+        val f = findFile(tree, relPath) ?: return
+        if (!f.delete()) throw IOException("Cannot delete $relPath")
     }
 
     private fun rename(tree: String, relPath: String, newRelPath: String) {
-        val f = findFile(tree, relPath) ?: return
+        val f = findFile(tree, relPath) ?: throw IOException("$relPath not found")
         val newName = newRelPath.split("/").last()
-        f.renameTo(newName)
+        if (!f.renameTo(newName)) throw IOException("Cannot rename $relPath")
     }
 }

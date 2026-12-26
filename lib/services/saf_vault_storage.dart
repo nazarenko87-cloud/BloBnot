@@ -176,7 +176,10 @@ class SafVaultStorage implements VaultBackend {
   @override
   Future<String> shelve(Note note, String folder) async {
     final rel = safRelPath(note.path);
-    final body = await SafChannel.readFile(treeUri, rel);
+    final onDisk = await SafChannel.readFile(treeUri, rel);
+    // A file the provider no longer finds reads as empty: put away the text
+    // the app still holds, not a blank note.
+    final body = onDisk.isEmpty ? note.body : onDisk;
     // SAF cannot move, only copy and delete. If an earlier attempt copied
     // this note and then failed to delete it, the copy is already there:
     // do not make a second "(1)" one, just finish the delete.

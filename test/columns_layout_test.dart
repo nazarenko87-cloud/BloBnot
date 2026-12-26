@@ -5,7 +5,7 @@ import 'package:blobnot/services/settings_store.dart';
 import 'package:blobnot/state/external_files_controller.dart';
 import 'package:blobnot/state/vault_controller.dart';
 import 'package:blobnot/ui/home_page.dart';
-import 'package:blobnot/ui/note_list.dart';
+import 'package:blobnot/utils/note_snippet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -239,5 +239,27 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('rail')), findsOneWidget);
     expect(find.byKey(const Key('folders-pane')), findsNothing);
+  });
+
+  testWidgets('a pinned note is marked open in one place of the tree', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await controller.setTheme(layout: 'horizontal');
+      await controller.togglePin('Prices');
+    });
+    controller.select(controller.notes.firstWhere((n) => n.title == 'Prices'));
+    await pumpApp(tester, const Size(1400, 860));
+
+    // The open note's title is the bolder one.
+    List<bool> marks() => [
+      for (final t in tester.widgetList<Text>(inFolders('Prices')))
+        t.style?.fontWeight == FontWeight.w600,
+    ];
+    expect(marks(), [true, false]);
+
+    await tester.tap(inFolders('Prices').last);
+    await tester.pump();
+    expect(marks(), [false, true]);
   });
 }

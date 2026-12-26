@@ -8,7 +8,7 @@ import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../services/settings_store.dart' show AppState;
 import '../state/vault_controller.dart';
-import '../utils/properties.dart' show stripFrontMatter;
+import '../utils/note_snippet.dart';
 import 'hot_tasks_view.dart' show HotBadge;
 import 'theme.dart' show ShellStyle, kHotColor;
 import 'inline_editor.dart';
@@ -1200,8 +1200,6 @@ class NoteScope {
   int get hashCode => Object.hash(kind, value);
 }
 
-final _tableRule = RegExp(r'^\|?[\s:|-]+\|?$');
-
 /// When a note last changed, as short as it can be: "14:05" today,
 /// "Yesterday", "Dec 9" this year, "Dec 9, 2025" before.
 String noteStampLabel(DateTime when, DateTime now) {
@@ -1215,67 +1213,4 @@ String noteStampLabel(DateTime when, DateTime now) {
   final date = shortDate(when);
   if (when.year == now.year) return date;
   return appLanguage == 'en' ? '$date, ${when.year}' : '$date ${when.year}';
-}
-
-/// The first line a reader would see in [note]: no front matter, no title
-/// heading, Markdown marks stripped, at most ~140 characters.
-///
-/// Asked for on every build of a list, so remembered with the note.
-String firstLineOf(Note note) => _firstLines[note] ??= _findFirstLine(note);
-
-final _firstLines = Expando<String>();
-
-String _findFirstLine(Note note) {
-  final text = stripFrontMatter(note.body);
-  // Line by line, not all at once: a long note has the answer at its top.
-  for (var at = 0; at < text.length;) {
-    final end = text.indexOf('\n', at);
-    final raw = text.substring(at, end < 0 ? text.length : end);
-    at = end < 0 ? text.length : end + 1;
-    var line = raw.trim();
-    if (line.isEmpty || line == '# ${note.title}') continue;
-    // A table row reads as its cells; the |---| row under the header is
-    // skipped.
-    if (line.startsWith('|')) {
-      if (_tableRule.hasMatch(line)) continue;
-      line = line
-          .split('|')
-          .map((c) => c.trim())
-          .where((c) => c.isNotEmpty)
-          .join(' · ');
-      if (line.isEmpty) continue;
-    }
-    final plain = line
-        .replaceFirst(
-          RegExp(r'^(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+\.\s+|>\s*)'),
-          '',
-        )
-        .replaceFirst(RegExp(r'^\[!(NOTE|WARNING|IMPORTANT)\]\s*'), '')
-        .replaceAllMapped(
-          RegExp(r'\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]'),
-          (m) => (m.group(2) ?? m.group(1))!,
-        )
-        .replaceAllMapped(
-          RegExp(r'!?\[([^\]]*)\]\([^)]*\)'),
-          (m) => m.group(1)!,
-        )
-        .replaceAll(RegExp(r'[*_`~]|\{\{remind:[^}]*\}\}'), '')
-        .trim();
-    if (plain.isEmpty) continue;
-    // "Claude улучшения" under the title "Claude": skip the repeated name
-    // ("_Карта блокнота" repeats as "Карта блокнота").
-    final name = note.title.replaceFirst(RegExp(r'^[_\s]+'), '');
-    final after = plain.length > name.length ? plain[name.length] : ' ';
-    if (name.isNotEmpty &&
-        plain.toLowerCase().startsWith(name.toLowerCase()) &&
-        !RegExp(r'[\wЀ-ӿ]').hasMatch(after)) {
-      final rest = plain
-          .substring(name.length)
-          .replaceFirst(RegExp(r'^[\s—–:\-·.,]+'), '');
-      if (rest.isEmpty) continue;
-      return rest.length > 140 ? '${rest.substring(0, 140)}…' : rest;
-    }
-    return plain.length > 140 ? '${plain.substring(0, 140)}…' : plain;
-  }
-  return '';
 }

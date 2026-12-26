@@ -7,7 +7,6 @@ import '../../l10n/tr.dart';
 import '../../models/note.dart';
 import '../../state/vault_controller.dart';
 import '../editor_pane.dart';
-import '../note_dialogs.dart';
 
 // Full-screen pages the phone home screen pushes. Each has a back arrow in
 // its app bar, and the system back gesture returns to the notes too.
@@ -43,7 +42,6 @@ class MobileNoteScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<VaultController>();
-    final note = controller.current;
     return PopScope(
       // Write the last keystrokes now rather than after the typing pause.
       onPopInvokedWithResult: (didPop, _) {
@@ -51,66 +49,17 @@ class MobileNoteScreen extends StatelessWidget {
       },
       child: Scaffold(
         key: const Key('mobile-note-screen'),
-        appBar: AppBar(
-          title: Text(
-            note?.title ?? '',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          actions: note == null ? null : _actions(context, controller, note),
-        ),
-        body: const SafeArea(top: false, child: EditorPane()),
+        // The editor brings its own bar; without a note there is only "back".
+        appBar: controller.current == null ? AppBar() : null,
+        body: const SafeArea(top: false, child: EditorPane(asPage: true)),
       ),
     );
-  }
-
-  List<Widget> _actions(
-    BuildContext context,
-    VaultController controller,
-    Note note,
-  ) {
-    final pinned = controller.isPinned(note.title);
-    return [
-      IconButton(
-        tooltip: pinned ? tr('Unpin') : tr('Pin'),
-        icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
-        onPressed: () => controller.togglePin(note.title),
-      ),
-      IconButton(
-        tooltip: tr('Archive'),
-        icon: const Icon(Icons.archive_outlined),
-        onPressed: () async {
-          Navigator.of(context).pop();
-          await controller.archiveNote(note);
-        },
-      ),
-      PopupMenuButton<String>(
-        tooltip: tr('More'),
-        onSelected: (v) async {
-          switch (v) {
-            case 'rename':
-              await renameNoteWithDialog(context, note);
-            case 'glyph':
-              await showGlyphPicker(context, note);
-            case 'delete':
-              final navigator = Navigator.of(context);
-              final before = controller.notes.length;
-              await deleteNote(context, note);
-              if (controller.notes.length < before) navigator.pop();
-          }
-        },
-        itemBuilder: (context) => [
-          PopupMenuItem(value: 'rename', child: Text(tr('Rename'))),
-          PopupMenuItem(value: 'glyph', child: Text(tr('Set glyph…'))),
-          PopupMenuItem(value: 'delete', child: Text(tr('Delete'))),
-        ],
-      ),
-    ];
   }
 }
 
 /// Keep-style quick capture: a title and the text, saved on the way back.
-/// Nothing typed — nothing created.
+/// Nothing typed — nothing created. The page stays open until the note is on
+/// disk: a failed write must not take the text with it.
 class QuickNoteScreen extends StatefulWidget {
   const QuickNoteScreen({super.key, this.project});
 
@@ -124,7 +73,7 @@ class QuickNoteScreen extends StatefulWidget {
 class _QuickNoteScreenState extends State<QuickNoteScreen> {
   final _title = TextEditingController();
   final _body = TextEditingController();
-  bool _saved = false;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -136,9 +85,51 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
   /// Longest title taken from the first line of the text.
   static const _maxDerivedTitle = 60;
 
+  /// Saves the note, then leaves the page; on failure asks what to do.
+  Future<void> _saveAndClose(VaultController controller) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await _save(controller);
+    } catch (e) {
+      // Any failure at all (disk, Android folder access, timeout) keeps the
+      // text on screen.
+      if (!mounted) return;
+      setState(() => _saving = false);
+      if (!await _confirmDiscard(e)) return;
+    }
+    // pop(), unlike maybePop(), is not held back by the PopScope below.
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// True when the user gives the unsaved text up.
+  Future<bool> _confirmDiscard(Object error) async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('quick-save-failed'),
+        title: Text(tr('Save failed')),
+        content: SingleChildScrollView(
+          child: Text(
+            tr('Could not create the note: {error}', {'error': error}),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('Discard note')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('Keep editing')),
+          ),
+        ],
+      ),
+    );
+    return discard ?? false;
+  }
+
   Future<void> _save(VaultController controller) async {
-    if (_saved) return;
-    _saved = true;
     final text = _body.text.trimRight();
     var title = _title.text.trim();
     if (title.isEmpty && text.trim().isEmpty) return;
@@ -163,8 +154,9 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
   Widget build(BuildContext context) {
     final controller = context.read<VaultController>();
     return PopScope(
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) unawaited(_save(controller));
+        if (!didPop) unawaited(_saveAndClose(controller));
       },
       child: Scaffold(
         key: const Key('quick-note-screen'),
@@ -179,7 +171,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
               key: const Key('quick-done'),
               tooltip: tr('Save'),
               icon: const Icon(Icons.check),
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: _saving ? null : () => _saveAndClose(controller),
             ),
           ],
         ),
@@ -192,6 +184,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
                 TextField(
                   key: const Key('quick-title'),
                   controller: _title,
+                  readOnly: _saving,
                   textCapitalization: TextCapitalization.sentences,
                   style: const TextStyle(
                     fontSize: 20,
@@ -206,6 +199,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
                   child: TextField(
                     key: const Key('quick-body'),
                     controller: _body,
+                    readOnly: _saving,
                     autofocus: true,
                     expands: true,
                     maxLines: null,
