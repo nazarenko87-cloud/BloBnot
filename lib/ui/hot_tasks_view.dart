@@ -82,11 +82,19 @@ class _HotTasksViewState extends State<HotTasksView> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.local_fire_department, color: kHotColor, size: 26),
-                  SizedBox(width: 8),
+                  const Icon(
+                    Icons.local_fire_department,
+                    color: kHotColor,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 8),
                   Text(
                     tr('Hot tasks'),
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: hotInk(Theme.of(context)),
+                    ),
                   ),
                 ],
               ),
@@ -106,6 +114,14 @@ class _HotTasksViewState extends State<HotTasksView> {
                   prefixIcon: const Icon(Icons.add_task, size: 20),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: kHotColor),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: kHotColor, width: 2),
                   ),
                   suffixIcon: IconButton(
                     tooltip: tr('Add task (Enter)'),
@@ -371,7 +387,7 @@ class _InProgressTileState extends State<_InProgressTile> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final muted = scheme.onSurface.withValues(alpha: 0.55);
+    final muted = scheme.onSurfaceVariant;
     final instant = MediaQuery.of(context).disableAnimations;
     final duration = Duration(milliseconds: instant ? 0 : 320);
     final created = widget.task.created;
@@ -571,9 +587,11 @@ class _DoneTileState extends State<_DoneTile> {
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
-    final muted = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.55);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    // The green of the check mark is too light for the small time beside it.
+    final doneInk = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xFFA6D58A)
+        : const Color(0xFF3F6B2A);
     final instant = MediaQuery.of(context).disableAnimations;
     final done = task.done!;
     final created = task.created;
@@ -662,9 +680,9 @@ class _DoneTileState extends State<_DoneTile> {
                   ),
                   child: Text(
                     time,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: kTagGreen,
+                      color: doneInk,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -821,10 +839,38 @@ class HotBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Badge(
       isLabelVisible: count > 0,
-      backgroundColor: kHotColor,
+      backgroundColor: kHotDeep,
       textColor: Colors.white,
       label: Text('$count'),
       child: child,
     );
   }
+}
+
+/// The number of open tasks beside their name, where a badge over the flame
+/// would cover the flame itself.
+class HotCount extends StatelessWidget {
+  const HotCount(this.count, {super.key});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minWidth: 20),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(
+      color: kHotDeep,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Text(
+      '$count',
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w700,
+        color: Colors.white,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ),
+  );
 }

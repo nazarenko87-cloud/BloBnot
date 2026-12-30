@@ -12,6 +12,7 @@ import '../calculator_dialog.dart';
 import '../dashboard.dart';
 import '../folder_picker.dart';
 import '../hot_tasks_view.dart';
+import '../refresh_button.dart';
 import '../note_dialogs.dart';
 import '../note_list.dart' show kProjectColors, noteStampLabel;
 import '../settings_dialog.dart';
@@ -239,6 +240,7 @@ class _MobileHomeState extends State<MobileHome> {
                   _query = '';
                 }),
               ),
+            const RefreshButton(size: 24),
             IconButton(
               key: const Key('mobile-folders-toggle'),
               tooltip: _byFolder ? tr('All notes') : tr('Folders'),

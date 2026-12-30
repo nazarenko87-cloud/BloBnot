@@ -196,17 +196,30 @@ class _NoteTableViewState extends State<NoteTableView> {
                 ),
               ),
             ),
-            DropdownButton<String?>(
-              value: _project,
-              hint: Text(tr('All folders')),
-              underline: const SizedBox.shrink(),
-              items: [
-                DropdownMenuItem(value: null, child: Text(tr('All folders'))),
-                DropdownMenuItem(value: '', child: Text(tr('Root folder'))),
-                for (final p in controller.projects)
-                  DropdownMenuItem(value: p, child: Text(p)),
-              ],
-              onChanged: (v) => setState(() => _project = v),
+            Container(
+              height: 40,
+              padding: const EdgeInsets.only(left: 12, right: 6),
+              decoration: BoxDecoration(
+                border: Border.all(color: scheme.outline),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String?>(
+                  value: _project,
+                  isDense: true,
+                  hint: Text(tr('All folders')),
+                  items: [
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(tr('All folders')),
+                    ),
+                    DropdownMenuItem(value: '', child: Text(tr('Root folder'))),
+                    for (final p in controller.projects)
+                      DropdownMenuItem(value: p, child: Text(p)),
+                  ],
+                  onChanged: (v) => setState(() => _project = v),
+                ),
+              ),
             ),
             FilterChip(
               key: const Key('table-only-fields'),

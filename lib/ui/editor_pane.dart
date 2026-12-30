@@ -220,9 +220,9 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
         offset: sel.baseOffset.clamp(0, _textController.text.length),
       ),
     );
-    // The editable starts at the top of the scrolled content.
-    final caretTop = caret.top;
-    final caretBottom = caret.bottom;
+    // The editable starts below the gap at the top of the scrolled content.
+    final caretTop = caret.top + _editorTopGap;
+    final caretBottom = caret.bottom + _editorTopGap;
     final position = _scroll.position;
     final viewTop = position.pixels;
     final viewBottom = viewTop + position.viewportDimension;
@@ -340,10 +340,8 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
     );
     final position = _scroll.position;
     _scroll.jumpTo(
-      (caret.top - position.viewportDimension * alignment).clamp(
-        0,
-        position.maxScrollExtent,
-      ),
+      (caret.top + _editorTopGap - position.viewportDimension * alignment)
+          .clamp(0, position.maxScrollExtent),
     );
   }
 
@@ -386,7 +384,12 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
     if (y <= 1) return _before.length;
     return _before.length +
         editable
-            .getPositionForPoint(editable.localToGlobal(Offset(0, y + 4)))
+            .getPositionForPoint(
+              // The view's top edge, in the field's own coordinates.
+              editable.localToGlobal(
+                Offset(0, math.max(0, y - _editorTopGap) + 4),
+              ),
+            )
             .offset;
   }
 
@@ -613,6 +616,8 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
   }
 
   // Reminder bell and Edit/Split/Preview: 15% over Material's 24 and 18.
+  /// Keeps the first line, often a large heading, off the toolbar above it.
+  static const double _editorTopGap = 14;
   static const double _headerIconSize = 27.6;
   static const double _modeIconSize = 20.7;
 
@@ -960,7 +965,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
         // below the editor (attachments/backlinks panels, or the toolbar on
         // a narrow/mobile window) instead of the caret writing flush against
         // the very edge of the visible area.
-        padding: const EdgeInsets.only(bottom: 32),
+        padding: const EdgeInsets.only(top: _editorTopGap, bottom: 32),
         child: _readable(
           settings,
           // No IntrinsicHeight here: it laid the whole text out a second

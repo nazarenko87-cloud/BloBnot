@@ -202,6 +202,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                 ),
+                RefreshButton(style: _compactButton, size: 18),
                 if (widget.onToggleCompact != null)
                   IconButton(
                     key: const Key('pane-collapse'),
@@ -236,17 +237,15 @@ class _FoldersPaneState extends State<FoldersPane> {
               if (!widget.viewsInBar) ...[
                 _PaneRow(
                   key: const Key('rail-hot'),
-                  icon: HotBadge(
-                    count: controller.hotInProgressCount,
-                    child: const Icon(
-                      Icons.local_fire_department,
-                      size: 22,
-                      color: kHotColor,
-                    ),
+                  icon: const Icon(
+                    Icons.local_fire_department,
+                    size: 21,
+                    color: kHotColor,
                   ),
                   label: tr('Hot tasks'),
+                  count: controller.hotInProgressCount,
+                  hot: true,
                   active: widget.view == 'hot',
-                  color: kHotColor,
                   onTap: widget.onHot,
                 ),
                 _PaneRow(
@@ -284,24 +283,8 @@ class _FoldersPaneState extends State<FoldersPane> {
                   onTap: widget.onArchive,
                 ),
               ],
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 6, 2),
-                child: Row(
-                  children: [
-                    Expanded(child: _label(context, tr('Folders'))),
-                    IconButton(
-                      tooltip: tr('New folder'),
-                      style: _compactButton,
-                      icon: const Icon(
-                        Icons.create_new_folder_outlined,
-                        size: 17,
-                      ),
-                      onPressed: () => newFolderWithDialog(context),
-                    ),
-                  ],
-                ),
-              ),
-              // Pinned notes and the chosen tag's notes come first in the tree.
+              // Pinned notes and the chosen tag's notes come first in the tree,
+              // above the header that names the folders only.
               if (_tree && pinned > 0) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
@@ -335,6 +318,23 @@ class _FoldersPaneState extends State<FoldersPane> {
                 ))
                   _treeNote(controller, n),
               ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 6, 2),
+                child: Row(
+                  children: [
+                    Expanded(child: _label(context, tr('Folders'))),
+                    IconButton(
+                      tooltip: tr('New folder'),
+                      style: _compactButton,
+                      icon: const Icon(
+                        Icons.create_new_folder_outlined,
+                        size: 17,
+                      ),
+                      onPressed: () => newFolderWithDialog(context),
+                    ),
+                  ],
+                ),
+              ),
               // Notes at the vault's root, before the folders inside it.
               if (unfiled > 0)
                 _PaneRow(
@@ -491,13 +491,14 @@ class _FoldersPaneState extends State<FoldersPane> {
       bool active,
       VoidCallback onTap, {
       Key? key,
+      Color? ground,
     }) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Tooltip(
         message: tip,
         waitDuration: const Duration(milliseconds: 300),
         child: Material(
-          color: active ? wash : Colors.transparent,
+          color: ground ?? (active ? wash : Colors.transparent),
           borderRadius: BorderRadius.circular(10),
           child: InkWell(
             key: key,
@@ -526,6 +527,7 @@ class _FoldersPaneState extends State<FoldersPane> {
           icon: const Icon(Icons.add, size: 20),
           onPressed: widget.onNewNote,
         ),
+        const RefreshButton(size: 19),
         Expanded(
           child: ListView(
             key: const Key('folders-pane'),
@@ -534,10 +536,13 @@ class _FoldersPaneState extends State<FoldersPane> {
               Column(
                 children: [
                   item(
-                    const Icon(
-                      Icons.local_fire_department,
-                      size: 21,
-                      color: kHotColor,
+                    HotBadge(
+                      count: controller.hotInProgressCount,
+                      child: const Icon(
+                        Icons.local_fire_department,
+                        size: 21,
+                        color: kHotColor,
+                      ),
                     ),
                     tr('Hot tasks ({count})', {
                       'count': controller.hotInProgressCount,
@@ -545,6 +550,10 @@ class _FoldersPaneState extends State<FoldersPane> {
                     widget.view == 'hot',
                     widget.onHot,
                     key: const Key('rail-hot'),
+                    ground: hotWash(
+                      Theme.of(context),
+                      active: widget.view == 'hot',
+                    ),
                   ),
                   item(
                     plain(Icons.notes),
@@ -768,12 +777,15 @@ class _PaneRow extends StatefulWidget {
     required this.active,
     required this.onTap,
     this.count,
-    this.color,
     this.menu,
     this.dense = false,
     this.tooltip,
     this.open,
+    this.hot = false,
   });
+
+  /// The Hot tasks row: warm ground and ink whether it is open or not.
+  final bool hot;
 
   /// A tree row: true when its notes are shown, false when folded, null for
   /// a row that is not a branch.
@@ -784,7 +796,6 @@ class _PaneRow extends StatefulWidget {
   final bool active;
   final VoidCallback onTap;
   final int? count;
-  final Color? color;
   final Widget? menu;
   final bool dense;
 
@@ -807,27 +818,31 @@ class _PaneRowState extends State<_PaneRow> {
       :active,
       :onTap,
       :count,
-      :color,
       :menu,
       :dense,
       :tooltip,
       :open,
+      :hot,
     ) = widget;
     final showMenu = menu != null && (_hover || _focused);
-    final tint = color ?? Theme.of(context).colorScheme.primary;
+    final tint = hot
+        ? hotInk(Theme.of(context))
+        : Theme.of(context).colorScheme.primary;
     final muted = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.62);
     // The redesigned styles name the wash behind the active item.
     final wash =
-        (color == null
-            ? Theme.of(context).extension<ShellStyle>()?.activeColor
-            : null) ??
+        Theme.of(context).extension<ShellStyle>()?.activeColor ??
         tint.withValues(alpha: 0.14);
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: Material(
-        color: active ? wash : Colors.transparent,
+        color: hot
+            ? hotWash(Theme.of(context), active: active)
+            : active
+            ? wash
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -857,8 +872,10 @@ class _PaneRowState extends State<_PaneRow> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: dense ? 12 : 13.5,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                      color: active ? tint : null,
+                      fontWeight: active || hot
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: active || hot ? tint : null,
                     ),
                   ),
                 ),
@@ -870,7 +887,12 @@ class _PaneRowState extends State<_PaneRow> {
                     maintainState: true,
                     child: menu,
                   ),
-                if (count != null && !showMenu)
+                if (hot && count != null && count > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: HotCount(count),
+                  ),
+                if (!hot && count != null && !showMenu)
                   Container(
                     margin: const EdgeInsets.only(right: 8),
                     padding: const EdgeInsets.symmetric(

@@ -138,6 +138,7 @@ void main() {
     expect(onAccent(kUbuntuOrange), Colors.white);
   });
 }
+
 void contrastTests() {
   double ratio(Color a, Color b) {
     final x = a.computeLuminance(), y = b.computeLuminance();
@@ -147,11 +148,7 @@ void contrastTests() {
   test('redesigned styles reach 4.5:1 for text and accent', () {
     for (final style in kThemeStyles.where((s) => s.lightPane != null)) {
       for (final dark in [false, true]) {
-        final theme = buildTheme(
-          styleId: style.id,
-          accentIndex: 0,
-          dark: dark,
-        );
+        final theme = buildTheme(styleId: style.id, accentIndex: 0, dark: dark);
         final shell = theme.extension<ShellStyle>()!;
         final backgrounds = [
           theme.scaffoldBackgroundColor,
@@ -175,6 +172,32 @@ void contrastTests() {
         }
       }
     }
+  });
+
+  test('Hot tasks text is readable on every style, on its wash too', () {
+    for (final style in kThemeStyles) {
+      for (final dark in [false, true]) {
+        final theme = buildTheme(styleId: style.id, accentIndex: 0, dark: dark);
+        final shell = theme.extension<ShellStyle>()!;
+        for (final ground in [
+          theme.colorScheme.surface,
+          shell.paneColor ?? theme.colorScheme.surface,
+        ]) {
+          for (final bg in [
+            ground,
+            Color.alphaBlend(hotWash(theme), ground),
+            Color.alphaBlend(hotWash(theme, active: true), ground),
+          ]) {
+            expect(
+              ratio(hotInk(theme), bg),
+              greaterThanOrEqualTo(4.5),
+              reason: '${style.id} dark=$dark on $bg',
+            );
+          }
+        }
+      }
+    }
+    expect(ratio(Colors.white, kHotDeep), greaterThanOrEqualTo(4.5));
   });
 
   test('no style falls back on the lilac surfaces of Material', () {

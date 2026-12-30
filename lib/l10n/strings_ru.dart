@@ -177,6 +177,7 @@ const Map<String, String> stringsRu = {
   'Notes — show the list': 'Заметки — показать список',
   'Quick switcher': 'Быстрый поиск',
   'Focus mode': 'Режим концентрации',
+  'Refresh': 'Обновить',
   'Refresh from disk': 'Обновить с диска',
   'Open file (.txt / .md)': 'Открыть файл (.txt / .md)',
   'Calculator': 'Калькулятор',
@@ -301,7 +302,7 @@ const Map<String, String> stringsRu = {
   'Nothing found': 'Ничего не найдено',
   '↑ ↓ to choose  ·  Enter to open  ·  Esc to close':
       '↑ ↓ — выбор  ·  Enter — открыть  ·  Esc — закрыть',
-  '← Back': '← Назад',
+  'Back': 'Назад',
   'Layout': 'Расположение',
   'Window layout': 'Вид окна',
   'Folders, notes with their first line, the open note.':

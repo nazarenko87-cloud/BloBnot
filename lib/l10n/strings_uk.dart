@@ -177,6 +177,7 @@ const Map<String, String> stringsUk = {
   'Notes — show the list': 'Нотатки — показати список',
   'Quick switcher': 'Швидкий пошук',
   'Focus mode': 'Режим зосередження',
+  'Refresh': 'Оновити',
   'Refresh from disk': 'Оновити з диска',
   'Open file (.txt / .md)': 'Відкрити файл (.txt / .md)',
   'Calculator': 'Калькулятор',
@@ -300,7 +301,7 @@ const Map<String, String> stringsUk = {
   'Nothing found': 'Нічого не знайдено',
   '↑ ↓ to choose  ·  Enter to open  ·  Esc to close':
       '↑ ↓ — вибір  ·  Enter — відкрити  ·  Esc — закрити',
-  '← Back': '← Назад',
+  'Back': 'Назад',
   'Layout': 'Розташування',
   'Window layout': 'Вигляд вікна',
   'Folders, notes with their first line, the open note.':

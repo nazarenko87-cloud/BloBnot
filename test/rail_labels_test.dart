@@ -75,6 +75,7 @@ void main() {
       'Notes',
       'Dashboard',
       'Table',
+      'Refresh',
       'Quick switcher',
       'Graph',
       'Settings',
@@ -83,7 +84,7 @@ void main() {
       expect(rail(name), findsOneWidget, reason: name);
     }
     // Rarely used commands moved into the More menu.
-    for (final gone in ['Notes list', 'Refresh', 'Calculator', 'About']) {
+    for (final gone in ['Notes list', 'Calculator', 'About']) {
       expect(rail(gone), findsNothing, reason: gone);
     }
     // And the rail still fits without scrolling.

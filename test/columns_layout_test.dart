@@ -4,7 +4,11 @@ import 'package:blobnot/services/password_store.dart';
 import 'package:blobnot/services/settings_store.dart';
 import 'package:blobnot/state/external_files_controller.dart';
 import 'package:blobnot/state/vault_controller.dart';
+import 'package:blobnot/ui/dashboard.dart';
+import 'package:blobnot/ui/editor_pane.dart';
 import 'package:blobnot/ui/home_page.dart';
+import 'package:blobnot/ui/hot_tasks_view.dart';
+import 'package:blobnot/ui/table_view.dart';
 import 'package:blobnot/utils/note_snippet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -239,6 +243,73 @@ void main() {
     await tester.pump();
     expect(find.byKey(const Key('rail')), findsOneWidget);
     expect(find.byKey(const Key('folders-pane')), findsNothing);
+  });
+
+  testWidgets('a note clicked in the tree opens from every view', (
+    tester,
+  ) async {
+    await tester.runAsync(() => controller.setTheme(layout: 'horizontal'));
+    await pumpApp(tester, const Size(1500, 900));
+    await tester.tap(inFolders('Work'));
+    await tester.pump();
+
+    Finder inBar(Finder matching) => find.descendant(
+      of: find.byKey(const Key('top-bar')),
+      matching: matching,
+    );
+    final views = {
+      'Hot tasks': (find.textContaining('Hot tasks'), HotTasksView),
+      'Dashboard': (find.text('Dashboard'), DashboardView),
+      'Table': (find.text('Table'), NoteTableView),
+    };
+    for (final MapEntry(key: name, value: (label, view)) in views.entries) {
+      await tester.tap(inBar(label));
+      await tester.pump();
+      expect(find.byType(view), findsOneWidget, reason: name);
+
+      await tester.tap(inFolders('Staff'));
+      await tester.pump();
+      expect(controller.current?.title, 'Staff', reason: name);
+      expect(find.byType(view), findsNothing, reason: name);
+      expect(find.byType(EditorPane), findsOneWidget, reason: name);
+    }
+  });
+
+  testWidgets('the top bar refreshes notes changed on disk', (tester) async {
+    await tester.runAsync(() => controller.setTheme(layout: 'horizontal'));
+    await pumpApp(tester, const Size(1500, 900));
+    File(
+      '${tmp.path}/Outside.md',
+    ).writeAsStringSync('# Outside\n\nby another PC');
+
+    final button = find.byKey(const Key('bar-refresh'));
+    expect(
+      find.descendant(of: button, matching: find.text('Refresh')),
+      findsOneWidget,
+    );
+    await tester.runAsync(() async {
+      await tester.tap(button);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
+    await tester.pump();
+    expect(controller.notes.map((n) => n.title), contains('Outside'));
+    expect(find.text('Notes refreshed'), findsOneWidget);
+  });
+
+  testWidgets('the open task count stays when the bar loses its names', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await controller.setTheme(layout: 'horizontal');
+      await controller.addHotTask('Call the supplier');
+    });
+    await pumpApp(tester, const Size(1040, 700));
+    final hot = find.byKey(const Key('rail-hot'));
+    expect(
+      find.descendant(of: hot, matching: find.text('Hot tasks')),
+      findsNothing,
+    );
+    expect(find.descendant(of: hot, matching: find.text('1')), findsOneWidget);
   });
 
   testWidgets('a pinned note is marked open in one place of the tree', (

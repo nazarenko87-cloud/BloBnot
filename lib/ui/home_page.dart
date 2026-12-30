@@ -22,6 +22,7 @@ import 'external_file_view.dart';
 import 'graph_view.dart';
 import 'calculator_dialog.dart';
 import 'hot_tasks_view.dart';
+import 'refresh_button.dart';
 import 'table_view.dart';
 import 'lock_screen.dart';
 import 'mobile/mobile_home.dart';
@@ -462,7 +463,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         const SingleActivator(LogicalKeyboardKey.keyH, control: true): () =>
             _onEditor((e) => e.find(replace: true)),
         const SingleActivator(LogicalKeyboardKey.keyR, control: true): () =>
-            _refresh(context),
+            refreshVault(context),
         // Tabs: close the open note, cycle through the open ones.
         const SingleActivator(LogicalKeyboardKey.keyW, control: true): () {
           final files = context.read<ExternalFilesController>();
@@ -593,6 +594,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }),
       compact: compact,
       onToggleCompact: narrow ? null : _toggleCompactPane,
+      // The tree lists notes beside every view: picking one shows it.
+      onNoteOpened: _showNotes,
       onHot: () => _go(_MainView.hot),
       onDashboard: () => _go(_MainView.dashboard),
       onTable: () => _go(_MainView.table),
@@ -801,13 +804,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             _view == _MainView.notes,
             () => _go(_MainView.notes),
           ),
-          view(
-            Icons.local_fire_department_outlined,
-            tr('Hot tasks ({count})', {'count': controller.hotInProgressCount}),
-            _showHot,
-            () => _go(_MainView.hot),
-            key: const Key('rail-hot'),
-          ),
+          _hotTab(context, controller.hotInProgressCount, labels),
           view(
             Icons.dashboard_outlined,
             tr('Dashboard'),
@@ -862,6 +859,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(width: 8),
+          RefreshButton(
+            key: const Key('bar-refresh'),
+            labelled: labels,
+            style: labels
+                ? OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 34),
+                    foregroundColor: theme.colorScheme.primary,
+                    side: BorderSide(color: theme.dividerColor),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  )
+                : null,
+          ),
           IconButton(
             tooltip: _showGraph ? tr('Hide graph') : tr('Show graph'),
             isSelected: _showGraph,
@@ -885,6 +896,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 8),
         ],
+      ),
+    );
+  }
+
+  /// Hot tasks in the top bar: orange whether open or not, unlike the other
+  /// views, and the number stays when the names are hidden.
+  Widget _hotTab(BuildContext context, int count, bool labels) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Tooltip(
+        message: labels ? '' : tr('Hot tasks ({count})', {'count': count}),
+        child: Material(
+          color: hotWash(theme, active: _showHot),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: _showHot
+                ? const BorderSide(color: kHotColor, width: 1.5)
+                : BorderSide.none,
+          ),
+          child: InkWell(
+            key: const Key('rail-hot'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => _go(_MainView.hot),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.local_fire_department,
+                    size: 18,
+                    color: kHotColor,
+                  ),
+                  if (labels) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      tr('Hot tasks'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: hotInk(theme),
+                      ),
+                    ),
+                  ],
+                  if (count > 0) ...[const SizedBox(width: 6), HotCount(count)],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1164,6 +1226,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     final tools = [
       item(
+        Icons.refresh,
+        '${tr('Refresh from disk')} (Ctrl+R)',
+        false,
+        () => refreshVault(context),
+        small: true,
+        label: tr('Refresh'),
+      ),
+      item(
         Icons.bolt,
         tr('Quick switcher (Ctrl+P)'),
         false,
@@ -1280,7 +1350,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         entry(
           Icons.refresh,
           tr('Refresh from disk'),
-          () => _refresh(context),
+          () => refreshVault(context),
           shortcut: 'Ctrl+R',
         ),
         entry(
@@ -1501,21 +1571,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (mounted) _showNotes();
-  }
-
-  /// Re-reads the vault from disk without restarting the app — picks up
-  /// notes changed outside BloBnot (e.g. by an AI editing files directly).
-  Future<void> _refresh(BuildContext context) async {
-    final controller = context.read<VaultController>();
-    await controller.reload();
-    if (!context.mounted) return;
-    final error = controller.openError;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(error ?? tr('Notes refreshed')),
-        duration: Duration(seconds: error == null ? 1 : 5),
-      ),
-    );
   }
 
   Future<void> _pickVault(BuildContext context) async {

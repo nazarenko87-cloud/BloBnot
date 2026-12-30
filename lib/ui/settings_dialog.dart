@@ -111,14 +111,15 @@ class _SettingsPageState extends State<_SettingsPage> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       child: Row(
         children: [
-          OutlinedButton(
+          OutlinedButton.icon(
             key: const Key('settings-back'),
             style: OutlinedButton.styleFrom(
               visualDensity: VisualDensity.compact,
               side: BorderSide(color: scheme.outlineVariant),
             ),
             onPressed: () => Navigator.of(context).maybePop(),
-            child: Text(tr('← Back')),
+            icon: const Icon(Icons.arrow_back, size: 17),
+            label: Text(tr('Back')),
           ),
           const SizedBox(width: 14),
           Icon(Icons.settings, color: scheme.primary),
@@ -867,26 +868,55 @@ class _StyleSwatch extends StatelessWidget {
               ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
+            // The redesigned styles share one dark palette, so their dark
+            // halves would all look alike: show the accent and the light
+            // grounds instead.
+            child: style.lightPane != null
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(child: Container(color: style.darkScaffold)),
-                      Expanded(child: Container(color: style.darkSurface)),
+                      Expanded(
+                        flex: 2,
+                        child: ColoredBox(color: style.fixedAccent!),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: ColoredBox(color: style.lightPane!),
+                      ),
+                      Expanded(
+                        flex: 3,
+                        child: ColoredBox(color: style.lightSurface),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Container(color: style.darkScaffold),
+                            ),
+                            Expanded(
+                              child: Container(color: style.darkSurface),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Container(color: style.lightScaffold),
+                            ),
+                            Expanded(
+                              child: Container(color: style.lightSurface),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Expanded(child: Container(color: style.lightScaffold)),
-                      Expanded(child: Container(color: style.lightSurface)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 3),
           Text(tr(style.label), style: const TextStyle(fontSize: 11)),

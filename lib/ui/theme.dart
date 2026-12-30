@@ -323,6 +323,25 @@ const Color kTagGreen = Color(0xFF6E9E52);
 /// The flame of the Hot tasks view — same warm orange as the Sand accent.
 const Color kHotColor = Color(0xFFE07A3F);
 
+/// The fill under white digits: [kHotColor] is too light to carry small text.
+const Color kHotDeep = Color(0xFFB4531A);
+
+/// Hot tasks written out, readable on the theme's own ground.
+Color hotInk(ThemeData theme) {
+  final ground = theme.colorScheme.surface.computeLuminance();
+  if (ground > 0.75) return const Color(0xFF963F0A); // white and near-white
+  if (ground > 0.25) return const Color(0xFF6E2D05); // the grey of Graphite
+  if (ground > 0.05) return const Color(0xFFFFCCAA); // dark grey
+  return const Color(0xFFFFB084);
+}
+
+/// The warm ground that marks Hot tasks wherever they are listed.
+Color hotWash(ThemeData theme, {bool active = false}) => kHotColor.withValues(
+  alpha:
+      (theme.brightness == Brightness.dark ? 0.16 : 0.14) +
+      (active ? (theme.brightness == Brightness.dark ? 0.08 : 0.12) : 0),
+);
+
 /// Rounded-card shell metrics shared across the redesigned surfaces.
 const double kCardRadius = 18;
 const double kShellGap = 12;
@@ -525,8 +544,20 @@ ThemeData _buildTheme({
     appBarTheme: base.appBarTheme.copyWith(backgroundColor: scaffold),
     // Material 3 tints menus and dialogs toward its own seed colour, which
     // fights every one of these palettes; use the style's own surface.
-    popupMenuTheme: base.popupMenuTheme.copyWith(color: surface),
-    dialogTheme: base.dialogTheme.copyWith(backgroundColor: surface),
+    // Menus and dialogs keep the corners of the rest of the window, not
+    // Material's much rounder dialogs and nearly square menus.
+    popupMenuTheme: base.popupMenuTheme.copyWith(
+      color: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(style.flat ? 0 : 10),
+      ),
+    ),
+    dialogTheme: base.dialogTheme.copyWith(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(style.flat ? 0 : 14),
+      ),
+    ),
     dividerColor: plain ? hairline : (dark ? Colors.white12 : Colors.black12),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: accent,
