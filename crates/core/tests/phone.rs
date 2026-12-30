@@ -1,0 +1,313 @@
+//! A vault in a cloud folder of a phone, which a PC changes too.
+mod common;
+
+use std::{fs, sync::atomic::Ordering::SeqCst, thread};
+
+use blobnot_core::{
+    moment::Moment,
+    vault::{Shelf, Vault},
+};
+use common::{PhoneHome, titles};
+
+fn phone() -> PhoneHome {
+    PhoneHome::with(&[("A.md", "# A"), ("Work/B.md", "# B")])
+}
+
+fn body(vault: &Vault, path: &str) -> String {
+    vault.note(path).unwrap().body.clone()
+}
+
+#[test]
+fn an_edit_from_the_pc_is_kept_as_a_copy_beside_the_note() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("Work/B.md", "from the PC");
+    vault.edit("Work/B.md", "from the phone").unwrap();
+    vault.flush().unwrap();
+    assert_eq!(phone.cloud.text("Work/B.md").unwrap(), "from the phone");
+    let copies = phone.cloud.conflict_copies();
+    assert!(copies.len() == 1 && copies[0].starts_with("Work/B (conflict "));
+    assert_eq!(phone.cloud.text(&copies[0]).unwrap(), "from the PC");
+}
+
+#[test]
+fn own_saves_and_files_that_are_gone_are_no_conflict() {
+    let phone = phone();
+    let vault = phone.open();
+    for text in ["one", "one two"] {
+        vault.edit("A.md", text).unwrap();
+        vault.flush().unwrap();
+    }
+    phone.cloud.remove("A.md");
+    vault.edit("A.md", "kept").unwrap();
+    vault.flush().unwrap();
+    assert_eq!(phone.cloud.text("A.md").unwrap(), "kept");
+    assert!(phone.cloud.conflict_copies().is_empty());
+}
+
+#[test]
+fn opening_a_note_shows_what_the_pc_wrote() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put_at("A.md", "newer", 77_000);
+    vault.select("A.md", Moment::now()).unwrap();
+    let current = vault.current().unwrap();
+    assert_eq!((current.body.as_str(), current.modified), ("newer", 77_000));
+    vault.edit("A.md", "newer still").unwrap();
+    vault.flush().unwrap();
+    assert!(phone.cloud.conflict_copies().is_empty());
+}
+
+#[test]
+fn nothing_is_overwritten_while_the_file_cannot_be_checked() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("A.md", "from the PC");
+    phone.cloud.reads_fail.store(true, SeqCst);
+    vault.edit("A.md", "from the phone").unwrap();
+    assert!(vault.flush().is_err());
+    assert_eq!(phone.cloud.text("A.md").unwrap(), "from the PC");
+    assert!(vault.is_dirty() && vault.save_error().is_some());
+
+    phone.cloud.reads_fail.store(false, SeqCst);
+    vault.flush().unwrap();
+    assert_eq!(phone.cloud.text("A.md").unwrap(), "from the phone");
+    assert_eq!(phone.cloud.text(&phone.cloud.conflict_copies()[0]).unwrap(), "from the PC");
+}
+
+#[test]
+fn text_typed_while_a_write_runs_is_kept_and_saved() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.writing.shut();
+    vault.edit("A.md", "one").unwrap();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| vault.flush());
+        phone.cloud.writing.wait_for_someone();
+        vault.edit("A.md", "one two").unwrap();
+        assert!(vault.is_dirty());
+        // One that comes second waits for the first.
+        let second = scope.spawn(|| vault.flush());
+        phone.cloud.writing.open();
+        first.join().unwrap().unwrap();
+        second.join().unwrap().unwrap();
+    });
+    assert_eq!((body(&vault, "A.md"), phone.cloud.text("A.md").unwrap()), ("one two".into(), "one two".into()));
+    assert!(!vault.is_dirty() && phone.cloud.conflict_copies().is_empty());
+}
+
+#[test]
+fn a_note_moves_to_another_folder_and_back() {
+    let phone = phone();
+    let vault = phone.open();
+    vault.edit("A.md", "last words").unwrap();
+    vault.move_note("A.md", "Work").unwrap();
+    assert_eq!(phone.cloud.notes(), ["Work/A.md", "Work/B.md"]);
+    assert_eq!(phone.cloud.text("Work/A.md").unwrap(), "last words");
+    vault.move_note("Work/A.md", "").unwrap();
+    assert_eq!(phone.cloud.notes(), ["A.md", "Work/B.md"]);
+}
+
+#[test]
+fn a_move_that_could_not_remove_the_old_file_is_finished_later() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.deletes_fail.store(true, SeqCst);
+    assert!(vault.move_note("A.md", "Work").is_err());
+    assert_eq!((phone.cloud.text("A.md").unwrap(), body(&vault, "A.md")), ("# A".into(), "# A".into()));
+
+    phone.cloud.deletes_fail.store(false, SeqCst);
+    vault.reload().unwrap();
+    vault.move_note("A.md", "Work").unwrap();
+    assert_eq!(phone.cloud.notes(), ["Work/A.md", "Work/B.md"]);
+    assert_eq!(titles(&vault.notes()), ["A", "B"]);
+}
+
+#[test]
+fn a_moved_text_from_the_pc_is_no_conflict_later() {
+    let phone = phone();
+    let vault = phone.open();
+    vault.edit("A.md", "mine").unwrap();
+    vault.flush().unwrap();
+    phone.cloud.put("A.md", "from the PC");
+    vault.move_note("A.md", "Work").unwrap();
+    assert_eq!(body(&vault, "Work/A.md"), "from the PC");
+    vault.edit("Work/A.md", "from the PC, and me").unwrap();
+    vault.flush().unwrap();
+    assert!(phone.cloud.conflict_copies().is_empty());
+}
+
+#[test]
+fn a_note_whose_archive_copy_fails_is_not_deleted() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.writes_fail.store(true, SeqCst);
+    assert!(vault.put_away("A.md", Shelf::Archive).is_err());
+    assert!(phone.cloud.changed.lock().unwrap().is_empty());
+    assert!(vault.note("A.md").is_some());
+}
+
+#[test]
+fn a_note_the_cloud_reads_as_empty_is_put_away_with_its_text() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("A.md", "");
+    vault.put_away("A.md", Shelf::Archive).unwrap();
+    assert_eq!(phone.cloud.text("_archive/A.md").unwrap(), "# A");
+}
+
+/// The cloud does not answer a refresh until `meanwhile` is done.
+fn refresh_slowly(phone: &PhoneHome, vault: &Vault, meanwhile: impl FnOnce()) {
+    phone.cloud.listing.shut();
+    thread::scope(|scope| {
+        let refresh = scope.spawn(|| vault.reload());
+        phone.cloud.listing.wait_for_someone();
+        meanwhile();
+        phone.cloud.listing.open();
+        refresh.join().unwrap().unwrap();
+    });
+}
+
+#[test]
+fn the_copy_shows_first_then_only_news_is_read() {
+    let phone = phone();
+    drop(phone.open());
+    phone.cloud.put("A.md", "from the PC");
+    phone.cloud.put("New.md", "new");
+    phone.cloud.remove("Work/B.md");
+
+    let vault = phone.open();
+    assert!(vault.is_from_copy() && phone.cloud.read.lock().unwrap().is_empty());
+    assert_eq!((titles(&vault.notes()), vault.folders()), (vec!["A", "B"], vec!["Work".to_string()]));
+    assert_eq!(body(&vault, "A.md"), "# A");
+
+    vault.reload().unwrap();
+    assert!(!vault.is_from_copy());
+    assert_eq!(titles(&vault.notes()), ["A", "New"]);
+    assert_eq!(body(&vault, "A.md"), "from the PC");
+    assert!(phone.cloud.changed.lock().unwrap().is_empty(), "opening writes nothing to the vault");
+}
+
+#[test]
+fn unchanged_notes_are_not_read_again() {
+    let phone = phone();
+    drop(phone.open());
+    let vault = phone.open();
+    vault.reload().unwrap();
+    assert_eq!(*phone.cloud.read.lock().unwrap(), ["_hot/tasks.md"]);
+}
+
+#[test]
+fn an_edit_made_on_an_old_copy_keeps_the_pcs_text_too() {
+    let phone = phone();
+    drop(phone.open());
+    phone.cloud.put("A.md", "from the PC");
+    let vault = phone.open();
+    vault.edit("A.md", "from the phone").unwrap();
+    vault.flush().unwrap();
+    vault.reload().unwrap();
+    assert_eq!(phone.cloud.text("A.md").unwrap(), "from the phone");
+    assert_eq!(phone.cloud.text(&phone.cloud.conflict_copies()[0]).unwrap(), "from the PC");
+    assert_eq!((body(&vault, "A.md"), vault.notes().len()), ("from the phone".into(), 3));
+}
+
+#[test]
+fn a_slow_refresh_does_not_undo_what_was_done_meanwhile() {
+    let phone = PhoneHome::with(&[("A.md", "# A"), ("Gone.md", "x"), ("Saved.md", "x")]);
+    let vault = phone.open();
+    refresh_slowly(&phone, &vault, || {
+        vault.edit("Saved.md", "saved meanwhile").unwrap();
+        vault.flush().unwrap();
+        vault.put_away("Gone.md", Shelf::Trash).unwrap();
+        vault.create_note("Made", "", None).unwrap();
+        vault.edit("A.md", "typed meanwhile").unwrap();
+    });
+    assert_eq!(titles(&vault.notes()), ["A", "Made", "Saved"]);
+    assert_eq!(body(&vault, "Saved.md"), "saved meanwhile");
+    assert_eq!(body(&vault, "A.md"), "typed meanwhile");
+    vault.flush().unwrap();
+    assert_eq!(phone.cloud.text("A.md").unwrap(), "typed meanwhile");
+    assert!(phone.cloud.conflict_copies().is_empty());
+}
+
+#[test]
+fn a_rename_waits_until_the_names_in_the_folder_are_known() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("Taken.md", "mine");
+    phone.cloud.listing.shut();
+    thread::scope(|scope| {
+        scope.spawn(|| vault.reload());
+        phone.cloud.listing.wait_for_someone();
+        let rename = scope.spawn(|| vault.rename_note("A.md", "Taken"));
+        phone.cloud.listing.open();
+        assert_eq!(rename.join().unwrap().unwrap().unwrap().title, "Taken (1)");
+    });
+    assert_eq!(phone.cloud.text("Taken.md").unwrap(), "mine");
+}
+
+#[test]
+fn only_saved_text_gets_into_the_copy() {
+    let phone = phone();
+    let vault = phone.open();
+    vault.edit("Work/B.md", "saved").unwrap();
+    vault.flush().unwrap();
+    phone.cloud.writes_fail.store(true, SeqCst);
+    vault.edit("A.md", "never saved").unwrap();
+    assert!(vault.flush().is_err());
+    vault.save_copy().unwrap();
+    let copy = fs::read_to_string(phone.copy()).unwrap();
+    assert!(!copy.contains("never saved") && copy.contains("# A") && copy.contains("saved"));
+    drop(vault);
+    assert_eq!(body(&phone.open(), "Work/B.md"), "saved");
+}
+
+#[test]
+fn secret_notes_are_left_out_of_the_copy() {
+    let phone = phone();
+    let vault = phone.open();
+    vault.toggle_secret("A").unwrap();
+    assert!(!fs::read_to_string(phone.copy()).unwrap().contains("# A"));
+    drop(vault);
+
+    let vault = phone.open();
+    assert_eq!(titles(&vault.notes()), ["B"]);
+    vault.reload().unwrap();
+    assert_eq!(titles(&vault.notes()), ["A", "B"]);
+    assert!(!fs::read_to_string(phone.copy()).unwrap().contains("# A"));
+}
+
+#[test]
+fn a_note_the_cloud_gave_as_empty_is_not_remembered_empty() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put_at("A.md", "", 90_000);
+    vault.reload().unwrap();
+    drop(vault);
+    phone.cloud.put_at("A.md", "here it is", 90_000);
+    let vault = phone.open();
+    vault.reload().unwrap();
+    assert_eq!(body(&vault, "A.md"), "here it is");
+}
+
+#[test]
+fn without_the_cloud_the_copy_stays_and_the_refresh_says_so() {
+    let phone = phone();
+    drop(phone.open());
+    let vault = phone.open();
+    phone.cloud.reads_fail.store(true, SeqCst);
+    assert!(vault.reload().is_err());
+    assert_eq!(titles(&vault.notes()), ["A", "B"]);
+    phone.cloud.reads_fail.store(false, SeqCst);
+    vault.reload().unwrap();
+}
+
+#[test]
+fn a_damaged_copy_only_makes_the_start_slower() {
+    let phone = phone();
+    drop(phone.open());
+    fs::write(phone.copy(), "{\"version\":2,\"vault\":\"content://vault\",\"notes\":[{").unwrap();
+    let vault = phone.open();
+    assert!(!vault.is_from_copy());
+    assert_eq!(titles(&vault.notes()), ["A", "B"]);
+}

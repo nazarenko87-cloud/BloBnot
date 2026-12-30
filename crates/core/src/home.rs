@@ -1,0 +1,157 @@
+//! The program's own folder on this PC: the launch password and the open
+//! tabs. None of it travels with the vault.
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::error::{Error, Result};
+use crate::safe_file::{read_json, read_object_leniently, replace_file};
+use crate::small_files::lock;
+
+const SALT: &str = "pwSalt";
+const HASH: &str = "pwHash";
+const SALT_BYTES: usize = 16;
+
+/// Notes open as tabs, by path.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Tabs {
+    pub open: Vec<String>,
+    pub current: Option<String>,
+}
+
+pub struct Home {
+    dir: PathBuf,
+    /// Held while one of the files is read and written back.
+    files: Mutex<()>,
+}
+
+/// As 2.x keeps it: SHA-256 of the salt's text and the password.
+fn hash_of(password: &str, salt: &str) -> String {
+    let digest = Sha256::new().chain_update(salt).chain_update(password).finalize();
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn new_salt() -> Result<String> {
+    let mut bytes = [0; SALT_BYTES];
+    getrandom::fill(&mut bytes).map_err(|e| Error::Io { path: "random numbers".into(), cause: e.to_string() })?;
+    Ok(STANDARD.encode(bytes))
+}
+
+impl Home {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into(), files: Mutex::default() }
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    fn settings_path(&self) -> PathBuf {
+        self.dir.join("settings.json")
+    }
+
+    fn tabs_path(&self) -> PathBuf {
+        self.dir.join("tabs.json")
+    }
+
+    /// Salt and hash. A settings file that is there but cannot be read is an
+    /// error: it must never look like "no password".
+    fn password(&self) -> Result<Option<(String, String)>> {
+        let settings = read_object_leniently(&self.settings_path())?;
+        let text = |key: &str| settings.get(key)?.as_str().map(str::to_string);
+        Ok(text(SALT).zip(text(HASH)).filter(|(_, hash)| !hash.is_empty()))
+    }
+
+    pub fn has_password(&self) -> Result<bool> {
+        Ok(self.password()?.is_some())
+    }
+
+    /// Whether `password` opens the program; any does when none is set.
+    pub fn is_password(&self, password: &str) -> Result<bool> {
+        Ok(self.password()?.is_none_or(|(salt, hash)| hash_of(password, &salt) == hash))
+    }
+
+    /// Sets the launch password; an empty one takes it off.
+    pub fn set_password(&self, password: &str) -> Result<()> {
+        let _files = lock(&self.files);
+        let mut settings = read_object_leniently(&self.settings_path())?;
+        settings.shift_remove(SALT);
+        settings.shift_remove(HASH);
+        if !password.is_empty() {
+            let salt = new_salt()?;
+            settings.insert(HASH.into(), hash_of(password, &salt).into());
+            settings.insert(SALT.into(), salt.into());
+        }
+        replace_file(&self.settings_path(), &Value::Object(settings).to_string())
+    }
+
+    /// The tabs left open in `vault`.
+    pub fn tabs(&self, vault: &str) -> Tabs {
+        // Not worth a word when lost: the vault opens at its first note.
+        let all = read_json(&self.tabs_path()).ok().flatten();
+        all.and_then(|all| serde_json::from_value(all.get(vault)?.clone()).ok()).unwrap_or_default()
+    }
+
+    pub fn save_tabs(&self, vault: &str, tabs: &Tabs) -> Result<()> {
+        let _files = lock(&self.files);
+        // Unreadable now: leave it, rather than drop the tabs of other vaults.
+        let all = read_json(&self.tabs_path())?;
+        let mut all = all.and_then(|all| all.as_object().cloned()).unwrap_or_else(Map::new);
+        all.insert(vault.to_string(), json!(tabs));
+        replace_file(&self.tabs_path(), &Value::Object(all).to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    #[test]
+    fn a_password_is_kept_as_2x_keeps_it() {
+        // SHA-256 of "c2FsdA==secret", worked out by another program.
+        let expected = "8abb247373fbd216e4b6ed6e975cda4bb2d6496439a56541a142403fb8b7310b";
+        assert_eq!(hash_of("secret", "c2FsdA=="), expected);
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path());
+        assert!(!home.has_password().unwrap() && home.is_password("").unwrap());
+        home.set_password("пароль").unwrap();
+        assert!(home.has_password().unwrap());
+        assert!(home.is_password("пароль").unwrap() && !home.is_password("Пароль").unwrap());
+        assert!(!fs::read_to_string(home.settings_path()).unwrap().contains("пароль"));
+        home.set_password("").unwrap();
+        assert!(!home.has_password().unwrap());
+    }
+
+    #[test]
+    fn a_damaged_or_locked_settings_file_does_not_let_anyone_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path());
+        home.set_password("secret").unwrap();
+        let text = fs::read_to_string(home.settings_path()).unwrap();
+        fs::write(home.settings_path(), &text[..text.len() - 1]).unwrap();
+        assert!(home.is_password("secret").unwrap() && !home.is_password("wrong").unwrap());
+
+        fs::remove_file(home.settings_path()).unwrap();
+        fs::create_dir(home.settings_path()).unwrap();
+        assert!(home.has_password().is_err() && home.is_password("secret").is_err());
+        assert!(home.set_password("new").is_err());
+    }
+
+    #[test]
+    fn tabs_are_remembered_for_each_vault() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path());
+        let tabs = Tabs { open: vec!["A.md".into(), "Work/B.md".into()], current: Some("A.md".into()) };
+        home.save_tabs("one", &tabs).unwrap();
+        home.save_tabs("two", &Tabs::default()).unwrap();
+        assert_eq!((home.tabs("one"), home.tabs("three")), (tabs, Tabs::default()));
+        fs::write(home.tabs_path(), "{").unwrap();
+        assert_eq!(home.tabs("one"), Tabs::default());
+    }
+}

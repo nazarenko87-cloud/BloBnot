@@ -1,0 +1,20 @@
+[package]
+name = "blobnot-core"
+version = "0.1.0"
+description = "BloBnot without its windows: notes, vault files, hot tasks, reminders."
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+getrandom = "0.4.4"
+indexmap = { version = "2", features = ["serde"] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11.3"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

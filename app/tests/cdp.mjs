@@ -1,0 +1,35 @@
+import fs from 'node:fs'
+import { spawn } from 'node:child_process'
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export async function launch(exe, home, port = 9333, env = {}) {
+  const t0 = performance.now()
+  const child = spawn(exe, [], { env: { ...process.env, ...env, BLOBNOT_HOME: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'ignore' })
+  let target
+  for (let i = 0; i < 100 && !target; i++) {
+    await sleep(100)
+    try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page' && t.url.includes('tauri.localhost')) } catch {}
+  }
+  const ws = new WebSocket(target.webSocketDebuggerUrl)
+  await new Promise((r) => { ws.onopen = r })
+  let id = 0; const wait = new Map(); const logs = []
+  ws.onmessage = (m) => { const d = JSON.parse(m.data)
+    if (d.id) { wait.get(d.id)(d); wait.delete(d.id) }
+    else if (d.method === 'Runtime.exceptionThrown') logs.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text)
+    else if (d.method === 'Log.entryAdded') logs.push(d.params.entry.text) }
+  const send = (method, params = {}) => new Promise((r) => { wait.set(++id, r); ws.send(JSON.stringify({ id, method, params })) })
+  await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable')
+  const ev = async (e) => { const r = (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'eval'); return r.result.value }
+  const until = async (e, ms = 8000) => { const t = performance.now(); while (performance.now() - t < ms) { if (await ev(e)) return performance.now() - t; await sleep(20) } throw new Error('timeout: ' + e) }
+  const key = async (key, code, mod = 0) => { const vk = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, Backspace: 8, End: 35, Home: 36 }[key] ?? code.replace(/Key/, '').charCodeAt(0)
+    const text = key === 'Enter' && !mod ? '\r' : undefined
+    await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code, modifiers: mod, windowsVirtualKeyCode: vk, text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers: mod, windowsVirtualKeyCode: vk }) }
+  const type = (text) => send('Input.insertText', { text })
+  const click = async (sel, button = 'left') => { const p = await ev(`(()=>{const e=${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`};e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button, clickCount: 1 }) }
+  const shot = async (f) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(f, Buffer.from(r.result.data, 'base64')) }
+  return { child, ev, until, key, type, click, shot, send, logs, t0, exited: new Promise((r) => child.on('exit', r)) }
+}
+let bad = 0
+export const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', name, extra) }
+export const failures = () => bad

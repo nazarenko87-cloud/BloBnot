@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>BloBnot 3</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="gate" hidden></main>
+    <div id="shell" hidden>
+      <nav id="folders" aria-label="Папки"></nav>
+      <section id="list" aria-label="Заметки">
+        <header>
+          <h1 id="scope-title"></h1>
+          <span id="scope-count"></span>
+          <button id="sort" class="icon" title="Порядок" aria-label="Порядок">⇅</button>
+          <button id="new-note" class="icon accent" title="Новая заметка (Ctrl+N)" aria-label="Новая заметка">+</button>
+        </header>
+        <button id="open-search">Поиск по всем заметкам <kbd>Ctrl+P</kbd></button>
+        <ul id="cards"></ul>
+      </section>
+      <section id="pane" aria-label="Заметка">
+        <p id="unsaved" role="alert" hidden></p>
+        <div id="tabs" role="tablist" aria-label="Открытые заметки"></div>
+        <header id="note-head">
+          <input id="title" aria-label="Название" spellcheck="false" />
+          <span id="status" role="status"></span>
+          <button id="mode"></button>
+          <button id="note-menu" class="icon" title="Действия" aria-label="Действия">⋯</button>
+        </header>
+        <div id="veil" hidden>
+          <p>Текст этой заметки скрыт.</p>
+          <button id="reveal">Показать</button>
+        </div>
+        <div id="writing"></div>
+        <article id="reading" tabindex="0" hidden></article>
+        <p id="nothing" hidden>Заметка не выбрана. Новая: Ctrl+N.</p>
+      </section>
+    </div>
+    <div id="toasts" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
