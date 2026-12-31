@@ -144,7 +144,9 @@ impl Boards {
     pub fn rename(&self, name: &str, wanted: &str) -> Result<String> {
         let (from, new_name) = (self.path(name)?, Self::clean(wanted)?);
         let to = self.path(&new_name)?;
-        if new_name.to_lowercase() != name.to_lowercase() && to.exists() {
+        // Letter case does not make another name: the vault is shared with Windows.
+        let is_same = |other: &String| other != name && other.to_lowercase() == new_name.to_lowercase();
+        if self.list()?.iter().any(is_same) {
             return Err(Error::NameTaken(new_name));
         }
         fs::rename(&from, &to).at(&from)?;

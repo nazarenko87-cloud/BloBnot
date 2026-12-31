@@ -10,7 +10,7 @@ use crate::{
     backend::{ARCHIVE_FOLDER, Backend, Loaded, RESERVED_FOLDERS, TRASH_FOLDER, by_name, first_text, join, read_all},
     error::{At, Error, Result},
     note::{Note, is_note_name},
-    safe_file::{free_path, read_text, replace_file},
+    safe_file::{free_path, is_taken, read_text, replace_file},
 };
 
 pub struct Disk {
@@ -173,8 +173,7 @@ impl Backend for Disk {
         let folder = note.path.rsplit_once('/').map_or("", |(folder, _)| folder);
         let path = join(folder, &format!("{new_title}.md"));
         let (from, to) = (self.at(&note.path)?, self.at(&path)?);
-        // A change of letter case only is the same file on Windows.
-        if path.to_lowercase() != note.path.to_lowercase() && to.exists() {
+        if is_taken(&from, &to) {
             return Err(Error::NameTaken(new_title.to_string()));
         }
         fs::rename(&from, &to).at(&from)?;
@@ -222,7 +221,7 @@ impl Backend for Disk {
 
     fn rename_folder(&self, name: &str, new_name: &str) -> Result<()> {
         let (from, to) = (self.at(name)?, self.at(new_name)?);
-        if name.to_lowercase() != new_name.to_lowercase() && to.exists() {
+        if is_taken(&from, &to) {
             return Err(Error::NameTaken(new_name.to_string()));
         }
         fs::rename(&from, &to).at(&from)

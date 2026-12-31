@@ -371,11 +371,28 @@ fn paths_do_not_lead_out_of_the_vault() {
     use blobnot_core::backend::Backend;
     let pc = pc();
     let disk = blobnot_core::disk::Disk::new(pc.at("Work"));
-    for path in ["../A.md", "x/../../A.md", "/A.md", "", "..\\A.md"] {
+    // Elsewhere a backslash is a letter like any other.
+    let of_windows = if cfg!(windows) { "..\\A.md" } else { "" };
+    for path in ["../A.md", "x/../../A.md", "/A.md", "", of_windows] {
         assert!(disk.write_text(path, "out").is_err(), "{path}");
         assert!(disk.write(&Note::new(path, "out", 0)).is_err(), "{path}");
     }
     assert_eq!(pc.read("A.md"), "# A");
+}
+
+/// On Windows the two are one file, see `b` above.
+#[test]
+#[cfg(target_os = "linux")]
+fn another_note_in_other_letter_case_is_not_written_over() {
+    let pc = pc();
+    pc.put("a.md", "the small one");
+    let vault = pc.open();
+    assert!(vault.rename_note("A.md", "a").is_err());
+    assert_eq!((pc.read("A.md"), pc.read("a.md")), ("# A".into(), "the small one".into()));
+    pc.put("work/N.md", "n");
+    vault.reload().unwrap();
+    assert!(vault.rename_folder("Work", "work").is_err());
+    assert_eq!(vault.rename_note("B.md", "b").unwrap().unwrap().title, "b");
 }
 
 #[test]

@@ -114,16 +114,13 @@ fn a_deleted_board_can_be_brought_back() {
 #[test]
 fn trying_a_failed_save_again_makes_no_more_copies() {
     let (pc, boards) = pc();
-    let locked = |is_locked| {
-        let mut may = std::fs::metadata(pc.at("Plan.canvas")).unwrap().permissions();
-        may.set_readonly(is_locked);
-        std::fs::set_permissions(pc.at("Plan.canvas"), may).unwrap();
-    };
-    locked(true);
+    // In the way of the temporary file, so that no system can write the board.
+    let hurdle = pc.at(".Plan.canvas.tmp");
+    std::fs::create_dir(&hurdle).unwrap();
     for _ in 0..2 {
         assert!(boards.save("Plan", "{}", r#"{"nodes":[]}"#, now()).is_err());
     }
-    locked(false);
+    std::fs::remove_dir(&hurdle).unwrap();
     let copy = boards.save("Plan", "{}", r#"{"nodes":[]}"#, now()).unwrap();
     assert_eq!(copy.as_deref(), Some("Plan (conflict 2026-12-31 10-20)"));
     assert_eq!(boards.list().unwrap().len(), 2);

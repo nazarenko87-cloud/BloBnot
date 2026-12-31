@@ -106,6 +106,20 @@ pub fn free_path(dir: &Path, name: &str) -> PathBuf {
     paths.find(|path| !path.exists()).expect("the numbers do not end")
 }
 
+/// Whether renaming `from` would go over another file. Names that differ in
+/// letter case only are one file on Windows and two on Linux; what is really
+/// there is seen in the listing.
+pub fn is_taken(from: &Path, to: &Path) -> bool {
+    if !to.exists() {
+        return false;
+    }
+    let lower = |path: &Path| path.to_string_lossy().to_lowercase();
+    let is_listed = |dir: &Path| {
+        fs::read_dir(dir).map_or(true, |items| items.flatten().any(|item| Some(&*item.file_name()) == to.file_name()))
+    };
+    lower(from) != lower(to) || (from != to && to.parent().is_none_or(is_listed))
+}
+
 /// Makes a new file in `dir` called `name`, or `name` with a number when that
 /// is taken. No file already there is ever touched.
 pub fn create_free(dir: &Path, name: &str) -> Result<(PathBuf, fs::File)> {
