@@ -55,7 +55,7 @@ await step('menu', async () => {
   await a.click('#rail header button'); check('the menu without names', await a.ev(`document.querySelector('#rail').offsetWidth`) < 70 && !(await seen('#more span'))); check('every sign is drawn', await a.ev(BARE) === '', await a.ev(BARE)); await a.click('#rail header button')
 })
 await step('recent', async () => {
-  await a.click('#query'); await a.type('CRLF'); await a.until(card('CRLF')); await a.click(card('CRLF')); await title('CRLF'); await a.key('w', 'KeyW', 2); await a.until(`document.querySelector('#title').value!=='CRLF'`); await a.click('#clear-query')
+  await a.click('#query'); await a.type('CRLF'); await count(1); await a.click(card('CRLF')); await title('CRLF'); await a.key('w', 'KeyW', 2); await a.until(`document.querySelector('#title').value!=='CRLF'`); await a.click('#clear-query')
   await a.click('#recent'); await a.click(byText('.recent button', 'CRLF')); await title('CRLF'); check('a closed note is among the recent ones', true); await a.click('#recent').catch(() => {})
 })
 check('no errors in the page', a.logs.length === 0, a.logs.join('\n'))
