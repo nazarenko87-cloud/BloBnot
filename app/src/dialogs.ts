@@ -1,4 +1,5 @@
 import { byId, el } from './dom'
+import { errorText, tr } from './i18n'
 
 const TOAST_MS = 6000
 
@@ -9,7 +10,14 @@ export function toast(text: string, action?: { label: string; run: () => void })
   setTimeout(() => box.remove(), TOAST_MS)
 }
 
-export const showError = (error: unknown) => toast(String(error))
+/** A message that stays until it is closed, for work that goes on. */
+export function openStatus(text: string) {
+  const box = el('div', { className: 'toast' }, text)
+  byId('toasts').append(box)
+  return { tell: (next: string) => { box.textContent = next }, close: () => box.remove() }
+}
+
+export const showError = (error: unknown) => toast(errorText(error))
 
 /** A window over the page; Esc closes it. Resolves once it is closed. */
 export function openDialog(className: string, title: string, ...content: (Node | string)[]) {
@@ -23,20 +31,20 @@ export function openDialog(className: string, title: string, ...content: (Node |
   return { dialog, closed }
 }
 
-export interface Field { label: string; value?: string; isPassword?: boolean }
+export interface Field { label: string; value?: string; type?: 'password' | 'datetime-local' }
 
 /** Asks for some texts; null when the user went back. */
 export async function ask(title: string, fields: Field[], confirm: string, note = ''): Promise<string[] | null> {
-  const inputs = fields.map((f) => el('input', { type: f.isPassword ? 'password' : 'text', value: f.value ?? '' }))
+  const inputs = fields.map((f) => el('input', { type: f.type ?? 'text', value: f.value ?? '', required: f.type === 'datetime-local' }))
   let answer: string[] | null = null
-  const cancel = el('button', { type: 'button', textContent: 'Отмена' })
+  const cancel = el('button', { type: 'button', textContent: tr('Cancel') })
   const form = el('form', { method: 'dialog' }, el('h2', {}, title), ...(note ? [el('p', {}, note)] : []),
     ...fields.map((f, i) => el('label', {}, f.label, inputs[i])),
     el('footer', {}, cancel, el('button', { className: 'accent', textContent: confirm })))
   form.onsubmit = () => { answer = inputs.map((input) => input.value) }
   const { dialog, closed } = openDialog('ask', title, form)
   cancel.onclick = () => dialog.close()
-  inputs[0]?.select()
+  if (inputs[0]?.type !== 'datetime-local') inputs[0]?.select()
   await closed
   return answer
 }
@@ -77,4 +85,20 @@ export function openMenu(x: number, y: number, items: Item[]) {
 export function openMenuUnder(button: HTMLElement, items: Item[]) {
   const place = button.getBoundingClientRect()
   openMenu(place.left, place.bottom + 4, items)
+}
+
+/** Lets one of the colours be chosen, by its number, or none. */
+export function openColours(x: number, y: number, colours: string[], choose: (colour: number | null) => void) {
+  const set = (colour: number | null) => { box.hidePopover(); choose(colour) }
+  const box = el('div', { className: 'menu colours', popover: 'auto' },
+    ...colours.map((colour, i) => {
+      const button = el('button', { className: 'dot', ariaLabel: `${tr('Colour…')} ${i + 1}`, onclick: () => set(i) })
+      button.style.background = colour
+      return button
+    }), el('button', { onclick: () => set(null) }, tr('Clear')))
+  box.ontoggle = (e) => { if ((e as ToggleEvent).newState === 'closed') box.remove() }
+  document.body.append(box)
+  box.showPopover()
+  box.style.left = `${Math.min(x, innerWidth - box.offsetWidth - 8)}px`
+  box.style.top = `${Math.min(y, innerHeight - box.offsetHeight - 8)}px`
 }

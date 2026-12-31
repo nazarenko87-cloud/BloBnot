@@ -60,7 +60,7 @@ try {
   // search
   await a.key('p', 'KeyP', 2); await a.until(`document.querySelector('dialog.search')`); await a.type('секретноеслово')
   await a.until(`document.querySelector('#found').textContent.includes('Тайная')`)
-  check('search hides secret text', (await a.ev(`document.querySelector('#found').textContent`)).includes('Текст скрыт'))
+  check('search hides secret text', (await a.ev(`document.querySelector('#found').textContent`)).includes('Секретная заметка'))
   await a.key('Escape', 'Escape'); await sleep(100); check('Esc closes', !(await a.ev(`!!document.querySelector('dialog')`)))
   await a.key('p', 'KeyP', 2); await a.until(`document.querySelector('dialog.search')`); await a.type('вынести мусор')
   await a.until(`document.querySelector('#found mark')`); await a.shot('06-search.png')
@@ -71,5 +71,4 @@ try {
   console.log('     long note (reading), ms', Math.round(performance.now() - t))
 } catch (e) { check('script ' + e.message, false); await a.shot('fail.png') }
 console.log('logs', a.logs)
-await a.ev(`window.__TAURI_INTERNALS__.invoke('plugin:window|destroy',{label:'main'})`).catch(() => {})
-setTimeout(() => process.exit(failures() ? 1 : 0), 1500)
+process.exit(failures() ? 1 : 0)

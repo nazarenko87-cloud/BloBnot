@@ -1,0 +1,48 @@
+// Every text of the window is there in every language.
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import { STYLES, coloursOf, contrast } from '../../src/styles.ts'
+import { CATEGORIES } from '../../src/units.ts'
+
+const root = path.join(import.meta.dirname, '../..')
+const files = (dir: string, end: string) =>
+  fs.readdirSync(path.join(root, dir), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith(end))
+    .map((f) => fs.readFileSync(path.join(root, dir, f), 'utf8'))
+const tables: Record<string, Record<string, string>> = Object.fromEntries(['ru', 'uk'].map((lang) =>
+  [lang, JSON.parse(fs.readFileSync(path.join(root, `src/strings/${lang}.json`), 'utf8'))]))
+
+const literal = (text: string) => text.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1')
+function used(): Set<string> {
+  const scripts = files('src', '.ts')
+  const found = scripts.flatMap((text) => [...text.matchAll(/\b(?:tr|item|row|toggle|button|leaving|number|modeButton|move|edit|line|fill)\(((?:[^()']|'(?:[^'\\]|\\.)*')*)/g)]
+    .flatMap(([call]) => [...call.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(([, text]) => literal(text))))
+  const labels = scripts.flatMap((text) => [...text.matchAll(/label: '([^']+)'/g)].map(([, label]) => label))
+  const page = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/data-(?:tr|tip)="([^"]+)"/g)].map(([, text]) => text)
+  const problems = files('src-tauri/src', '.rs').flatMap((text) =>
+    [...text.matchAll(/(?:Problem|Self)::new\("((?:[^"\\]|\\.)*)"\)/g)].map(([, text]) => literal(text)))
+  const names = [...STYLES.map((s) => s.name), ...CATEGORIES.flatMap((c) => [c.name, c.note ?? c.name])]
+  // Of the arguments only English texts count, not signs, keys and class names.
+  return new Set([...found.filter((text) => /^["{🔒↑]|^[A-Z][a-z]|^[a-z]+ [a-z]/u.test(text)), ...labels, ...page, ...problems, ...names])
+}
+
+const places = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort().join()
+
+for (const [lang, table] of Object.entries(tables)) {
+  test(`${lang} has every text, with the same places to fill in`, () => {
+    assert.deepEqual([...used()].filter((text) => !table[text]), [])
+    assert.deepEqual(Object.entries(table).filter(([text, own]) => places(text) !== places(own)), [])
+  })
+}
+test('both languages have the same texts', () =>
+  assert.deepEqual(Object.keys(tables.ru).sort(), Object.keys(tables.uk).sort()))
+
+test('texts of every style can be read', () => {
+  for (const { id } of STYLES) for (const isDark of [false, true]) {
+    const [, , , surface, accent, , , ink, muted, on] = coloursOf(id, 0, isDark)
+    for (const [text, under] of [[ink, surface], [muted, surface], [accent, surface], [on, accent]]) {
+      assert.ok(contrast(text, under) >= 4.4, `${id} ${isDark}: ${text} on ${under} ${contrast(text, under).toFixed(2)}`)
+    }
+  }
+})

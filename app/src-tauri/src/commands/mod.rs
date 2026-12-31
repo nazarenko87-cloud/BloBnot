@@ -1,5 +1,9 @@
 //! What the page can ask for. Everything touches files, so nothing here runs
 //! on the window's thread.
+pub mod boards;
+pub mod files;
+pub mod views;
+
 use std::{env, path::Path};
 
 use blobnot_core::{
@@ -7,6 +11,7 @@ use blobnot_core::{
     home::Tabs,
     moment::Moment,
     search,
+    text::clean_title,
     vault::{Shelf, Vault},
 };
 use serde::Serialize;
@@ -15,12 +20,12 @@ use tauri::{AppHandle, Manager, async_runtime::spawn_blocking};
 use crate::{
     session::{self, Session},
     view::{self, Card, Found, Screen},
-    words,
+    words::Problem,
 };
 
 const MAX_FOUND: usize = 60;
 
-type Answer<T> = Result<T, String>;
+type Answer<T> = Result<T, Problem>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,6 +33,8 @@ pub struct Start {
     is_locked: bool,
     has_password: bool,
     has_copy: bool,
+    /// The copy was made without the attachments that the vault has.
+    lacks_attachments: bool,
     /// The vault to offer for the copy.
     suggested: Option<String>,
 }
@@ -43,15 +50,15 @@ pub struct Text {
 #[derive(Serialize)]
 pub struct Saved {
     card: Card,
-    error: Option<String>,
+    error: Option<Problem>,
 }
 
 async fn with_session<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Session) -> Result<T, Error> + Send + 'static,
 ) -> Answer<T> {
-    let work = move || work(&app.state::<Session>()).map_err(|e| words::error(&e));
-    spawn_blocking(work).await.map_err(|e| e.to_string())?
+    let work = move || work(&app.state::<Session>()).map_err(Problem::from);
+    spawn_blocking(work).await.map_err(Problem::other)?
 }
 
 /// Refused until the password was given.
@@ -65,7 +72,7 @@ async fn with_vault<T: Send + 'static>(
         session.save_tabs(&vault);
         result.map(Some)
     };
-    with_session(app, work).await?.ok_or_else(|| "Сначала введите пароль".to_string())
+    with_session(app, work).await?.ok_or_else(|| Problem::new("Enter the password first"))
 }
 
 /// Does `work` and gives the window as it is afterwards.
@@ -76,11 +83,13 @@ async fn change<T>(app: AppHandle, work: impl FnOnce(&Vault) -> Result<T, Error>
 #[tauri::command]
 pub async fn start(app: AppHandle) -> Answer<Start> {
     with_session(app, |session| {
+        let suggested = env::home_dir().and_then(|dir| Session::last_vault_of_2x(&dir));
         Ok(Start {
             is_locked: session.is_locked()?,
             has_password: session.has_password()?,
             has_copy: session.has_copy(),
-            suggested: env::home_dir().and_then(|dir| Session::last_vault_of_2x(&dir)),
+            lacks_attachments: suggested.as_ref().is_some_and(|from| session.lacks_attachments(Path::new(from))),
+            suggested,
         })
     })
     .await
@@ -148,7 +157,7 @@ pub async fn save_note(app: AppHandle, path: String, base: String, body: String)
     with_vault(app, move |vault| {
         let path = session::save_note(vault, &path, &base, &body)?;
         let note = vault.note(&path).ok_or(Error::NoNote(path))?;
-        Ok(Saved { card: view::card(vault, &note), error: vault.save_error().as_ref().map(words::error) })
+        Ok(Saved { card: view::card(vault, &note), error: vault.save_error().as_ref().map(Problem::from) })
     })
     .await
 }
@@ -169,18 +178,26 @@ pub async fn search(app: AppHandle, query: String) -> Answer<Vec<Found>> {
 }
 
 #[tauri::command]
-pub async fn create_note(app: AppHandle, title: String, folder: String) -> Answer<Screen> {
-    change(app, move |vault| vault.create_note(&title, &folder, None)).await
+pub async fn create_note(app: AppHandle, title: String, folder: String, body: Option<String>) -> Answer<Screen> {
+    change(app, move |vault| vault.create_note(&title, &folder, body.as_deref())).await
 }
 
 #[tauri::command]
 pub async fn rename_note(app: AppHandle, path: String, title: String) -> Answer<Screen> {
-    change(app, move |vault| vault.rename_note(&path, &title)).await
+    boards::relocate(app, move |vault| {
+        let renamed = vault.rename_note(&path, &title)?;
+        Ok(renamed.map(|note| (path, note.path.clone())))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn move_note(app: AppHandle, path: String, folder: String) -> Answer<Screen> {
-    change(app, move |vault| vault.move_note(&path, &folder)).await
+    boards::relocate(app, move |vault| {
+        let moved = vault.move_note(&path, &folder)?;
+        Ok(Some((path, moved.path.clone())))
+    })
+    .await
 }
 
 /// Puts the note in the trash; its title there undoes that.
@@ -210,7 +227,12 @@ pub async fn create_folder(app: AppHandle, name: String) -> Answer<Screen> {
 
 #[tauri::command]
 pub async fn rename_folder(app: AppHandle, name: String, wanted: String) -> Answer<Screen> {
-    change(app, move |vault| vault.rename_folder(&name, &wanted)).await
+    boards::relocate(app, move |vault| {
+        let is_renamed = vault.rename_folder(&name, &wanted)?;
+        // As a folder can have it.
+        Ok(is_renamed.then(|| (name, clean_title(&wanted))))
+    })
+    .await
 }
 
 #[tauri::command]

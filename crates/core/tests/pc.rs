@@ -254,6 +254,29 @@ fn a_deleted_folder_comes_back_note_by_note() {
 }
 
 #[test]
+fn other_files_of_a_deleted_folder_go_to_the_trash() {
+    let pc = pc();
+    let vault = pc.open();
+    pc.put("Work/Pictures/a.png", "picture");
+    pc.put("Work/price.xlsx", "table");
+    vault.delete_folder("Work").unwrap();
+    assert!(!pc.has("Work") && pc.has("_archive/W.md"));
+    assert_eq!(
+        (pc.read(".trash/Work/Pictures/a.png"), pc.read(".trash/Work/price.xlsx")),
+        ("picture".into(), "table".into())
+    );
+
+    // The files of the first one stay when the next is called the same.
+    vault.create_folder("Work").unwrap();
+    pc.put("Work/price.xlsx", "another");
+    vault.delete_folder("Work").unwrap();
+    assert_eq!(
+        (pc.read(".trash/Work/price.xlsx"), pc.read(".trash/Work (1)/price.xlsx")),
+        ("table".into(), "another".into())
+    );
+}
+
+#[test]
 fn a_folder_delete_that_fails_can_be_finished() {
     let pc = pc();
     let vault = pc.open();

@@ -2,8 +2,12 @@ import fs from 'node:fs'
 import { spawn } from 'node:child_process'
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export async function launch(exe, home, port = 9333, env = {}) {
+  port += Number(process.env.PORT_SHIFT ?? 0)
   const t0 = performance.now()
-  const child = spawn(exe, [], { env: { ...process.env, ...env, BLOBNOT_HOME: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }, stdio: 'ignore' })
+  // A user of its own: the real vault is never offered to a check.
+  const user = home + '-user'; for (const d of ['Local', 'Roaming']) fs.mkdirSync(`${user}/AppData/${d}`, { recursive: true })
+  const child = spawn(exe, [], { env: { ...process.env, USERPROFILE: user, ...env, BLOBNOT_HOME: home, WEBVIEW2_USER_DATA_FOLDER: home + '-webview', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --lang=ru` }, stdio: 'ignore' })
+  process.on('exit', () => child.kill()); child.on('exit', (code, signal) => console.log('     window ended', code, signal, Math.round(performance.now() - t0), 'ms'))
   let target
   for (let i = 0; i < 100 && !target; i++) {
     await sleep(100)

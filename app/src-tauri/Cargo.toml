@@ -1,6 +1,6 @@
 [package]
 name = "blobnot-desktop"
-version = "3.0.0-alpha.2"
+version = "3.0.0-alpha.3"
 edition.workspace = true
 license.workspace = true
 
@@ -8,7 +8,10 @@ license.workspace = true
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+base64 = "0.23.1"
 blobnot-core = { path = "../../crates/core" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+indexmap = { version = "2", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri = { version = "2.13.1", features = [] }
@@ -19,3 +22,8 @@ tauri-plugin-window-state = "2"
 
 [dev-dependencies]
 tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+# The versions Tauri itself has, or their objects would not fit.
+webview2-com = "0.39"
+windows = "0.62"

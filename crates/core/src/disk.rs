@@ -7,10 +7,10 @@ use std::{
 };
 
 use crate::{
-    backend::{ARCHIVE_FOLDER, Backend, Loaded, RESERVED_FOLDERS, by_name, first_text, join, read_all},
+    backend::{ARCHIVE_FOLDER, Backend, Loaded, RESERVED_FOLDERS, TRASH_FOLDER, by_name, first_text, join, read_all},
     error::{At, Error, Result},
     note::{Note, is_note_name},
-    safe_file::{read_text, replace_file},
+    safe_file::{free_path, read_text, replace_file},
 };
 
 pub struct Disk {
@@ -24,6 +24,18 @@ fn stamp(path: &Path) -> Result<(i64, u64)> {
     let modified = meta.modified().at(path)?;
     let millis = modified.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     Ok((millis, meta.len()))
+}
+
+/// Whether there is anything but folders in `dir`, however deep.
+fn has_files(dir: &Path) -> Result<bool> {
+    for item in fs::read_dir(dir).at(dir)? {
+        let item = item.at(dir)?;
+        let path = item.path();
+        if !item.file_type().at(&path)?.is_dir() || has_files(&path)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn is_hidden(name: &str) -> bool {
@@ -229,8 +241,15 @@ impl Backend for Disk {
             let moved = self.move_note(&*self.read(path, None)?, ARCHIVE_FOLDER)?;
             shelved.push(format!("{}.md", moved.title));
         }
-        // Reached only with every note safely in the archive.
-        fs::remove_dir_all(&dir).at(&dir)?;
+        // Reached only with every note safely in the archive. Pictures and other
+        // files kept in the folder are not ours to destroy.
+        if has_files(&dir)? {
+            let trash = self.root.join(TRASH_FOLDER);
+            fs::create_dir_all(&trash).at(&trash)?;
+            fs::rename(&dir, free_path(&trash, name)).at(&dir)?;
+        } else {
+            fs::remove_dir_all(&dir).at(&dir)?;
+        }
         Ok(shelved)
     }
 

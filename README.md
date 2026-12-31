@@ -2,14 +2,16 @@
 
 BloBnot на Rust: ядро в `crates/core`, программа для ПК в `app` (Tauri 2, экраны на TypeScript).
 
-До конца третьего этапа программа работает только с копией базы. Копия и настройки лежат в `%USERPROFILE%\.bloknot3`, рядом с 2.x они не пересекаются. Другую папку для проб задаёт переменная `BLOBNOT_HOME`.
+Программа пока работает только с копией базы, вложения копируются вместе с заметками. Копия и настройки лежат в `%USERPROFILE%\.bloknot3`, рядом с 2.x они не пересекаются. Другую папку для проб задаёт переменная `BLOBNOT_HOME`, а место для экспорта и бэкапа `BLOBNOT_DOWNLOADS`.
 
     cargo test                                  # ядро и связка с окном
+    cd app && node --test 'tests/unit/*.test.ts'      # страницы без окна
     cd app && npm ci && npx tauri build --no-bundle   # target/release/blobnot3.exe
 
-Проверки живого окна запускаются из пустой временной папки, данные в ней они создают сами:
+Доски (карточки заметок и текстов со стрелками) это файлы `<имя>.canvas` в корне базы, открытый формат [JSON Canvas](https://jsoncanvas.org). Чего программа в таком файле не знает, она оставляет как есть.
 
-    python <app>/tests/make_vault.py
-    node <app>/tests/notes.mjs <blobnot3.exe>
-    node <app>/tests/safety.mjs <blobnot3.exe>
-    node <app>/tests/copy.mjs <blobnot3.exe>
+Проверки живого окна запускаются из пустой временной папки, данные в ней они создают сами. Пять наборов идут одновременно, около полуминуты:
+
+    sh <app>/tests/all.sh <blobnot3.exe>
+
+Тексты программы: ключ это английский текст, переводы лежат в `app/src/strings`.

@@ -1,12 +1,14 @@
 //! Reminders of a note, of a line in it (`{{remind:}}`), and those of their
 //! own from the calendar.
 use chrono::Local;
+use serde::{Deserialize, Serialize};
 
 use super::Vault;
 use crate::{error::Result, line_reminders, moment::Moment, note::Note, small_files::CalendarEvent};
 
 /// A reminder whose time has come.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Due {
     Note { title: String },
     Line { path: String, title: String },

@@ -3,6 +3,8 @@ import { EditorView } from '@codemirror/view'
 import * as api from './api'
 import { showError, toast } from './dialogs'
 import { byId } from './dom'
+import { errorText, tr } from './i18n'
+import type { Change } from './marks'
 import * as editor from './editor'
 import * as reading from './reading'
 
@@ -27,9 +29,11 @@ let isHidden = false
 let isReading = false
 let isLoading = false
 let timer = 0
-let settings: api.Settings
+let settings: api.Settings | undefined
 let onSaved: (from: string, card: api.Card) => void = () => {}
-let openByTitle: (title: string) => void = () => {}
+let actions: Pick<reading.Actions, 'openNote' | 'openAttachment'>
+/** Told whenever another text, or none, is on the screen. */
+let onShown = () => {}
 
 /** Jobs that touch the vault run one after another, in the order asked for. */
 let tail: Promise<unknown> = Promise.resolve()
@@ -39,20 +43,28 @@ export function enqueue<T>(job: () => Promise<T>): Promise<T> {
   return run
 }
 
-export function setUp(saved: typeof onSaved, open: typeof openByTitle) {
+export function setUp(saved: typeof onSaved, shown: typeof onShown, given: typeof actions) {
   onSaved = saved
-  openByTitle = open
+  onShown = shown
+  actions = given
 }
 
-export function setSettings(next: api.Settings) { settings = next }
+export function setSettings(next: api.Settings) {
+  const isOther = JSON.stringify(next) !== JSON.stringify(settings)
+  settings = next
+  if (isOther) editor.applyLooks(view, next)
+}
 
 export const currentPath = () => path
 export const isSafe = () => !isDirty && !isUnwritten
+/** Whether there is a text on the screen, for reading or writing. */
+export const isShown = () => path !== null && !isHidden
+export const text = () => view.state.doc.toString()
 
-function setStatus(text: string, error: string | null = null) {
+function setStatus(text: string, error: api.Problem | null = null) {
   byId('status').textContent = text
   byId('unsaved').hidden = !error
-  byId('unsaved').textContent = error ? `Не сохранено, пробую снова. ${error}` : ''
+  byId('unsaved').textContent = error ? tr('Not saved, trying again. {error}', { error: errorText(error) }) : ''
 }
 
 function changed() {
@@ -83,19 +95,19 @@ export async function save() {
     } catch (error) {
       // Not taken in: the editor is the only place that has this text.
       isDirty = true
-      setStatus('', String(error))
+      setStatus('', { text: errorText(error), values: {} })
       saveIn(RETRY_MS)
     }
   } else if (isUnwritten) {
-    report(await api.flush().then(() => null, String))
+    report(await api.flush().then(() => null, (e) => ({ text: errorText(e), values: {} })))
   }
 }
 
 /** Tells whether the last write went through; a failed one is tried again. */
-export function report(error: string | null) {
+export function report(error: api.Problem | null) {
   isUnwritten = error !== null
   if (isDirty) return
-  setStatus(error || path === null ? '' : 'Сохранено', error)
+  setStatus(error || path === null ? '' : tr('Saved'), error)
   if (error) saveIn(RETRY_MS)
 }
 
@@ -138,7 +150,7 @@ export async function show(next: string | null, isNew = false): Promise<boolean>
     if (isSame && text.body === base && hides === isHidden) return true
     path = next
     isHidden = hides
-    if (!isSame) isReading = settings.openForReading && !isNew
+    if (!isSame) isReading = settings!.openForReading && !isNew
     load(text.body, isSame)
   }
   draw()
@@ -150,7 +162,7 @@ function load(body: string, keepPlace = false) {
   const at = view.state.selection.main.head
   base = body
   isLoading = true
-  view.setState(editor.stateFor(body, settings.lineNumbers, changed))
+  view.setState(editor.stateFor(body, settings!, changed))
   if (keepPlace) view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) } })
   isLoading = false
   view.scrollDOM.scrollTop = keepPlace ? top : 0
@@ -159,18 +171,20 @@ function load(body: string, keepPlace = false) {
   byId('status').textContent = ''
 }
 
-function draw() {
+export function draw() {
   const isOpen = path !== null
   byId('note-head').hidden = !isOpen
   byId('nothing').hidden = isOpen
   byId('veil').hidden = !isOpen || !isHidden
   byId('mode').hidden = isHidden
-  byId('mode').textContent = isReading ? 'Писать' : 'Читать'
-  byId('mode').title = `${isReading ? 'Писать' : 'Читать'} (Ctrl+E)`
+  byId('mode').textContent = tr(isReading ? 'Write' : 'Read')
+  byId('mode').title = tr(isReading ? 'Edit (Ctrl+E)' : 'Read (Ctrl+E)')
+  byId('tools').hidden = !isOpen || isHidden || isReading
   host.hidden = !isOpen || isHidden || isReading
   page.hidden = !isOpen || isHidden || !isReading
   CSS.highlights.delete('found')
-  if (!page.hidden) reading.render(page, view.state.sliceDoc(), { openNote: openByTitle, toggleBox })
+  if (!page.hidden) reading.render(page, view.state.sliceDoc(), { ...actions, toggleBox })
+  onShown()
 }
 
 function toggleBox(index: number) {
@@ -201,6 +215,32 @@ export function goTo(text: string) {
   else editor.goTo(view, text)
 }
 
+/** Changes the text as typing does; `caret` is a place in it afterwards. */
+export function edit(changes: Change[], caret?: number) {
+  const { lineBreak } = view.state
+  view.dispatch({
+    changes: changes.map((c) => ({ ...c, insert: c.insert.replaceAll('\n', lineBreak) })),
+    selection: caret === undefined ? undefined : { anchor: caret }, scrollIntoView: caret !== undefined, userEvent: 'input',
+  })
+  if (isReading) draw()
+}
+
+/** Puts `insert` where the caret is, or at the end when the note is read. */
+export function insert(insert: string) {
+  const { from, to } = view.state.selection.main
+  const end = view.state.doc.length
+  if (isReading) return edit([{ from: end, to: end, insert: `\n${insert}` }])
+  edit([{ from, to, insert }], from + insert.length)
+  view.focus()
+}
+
+/** Does something with the editor itself, as its buttons do. */
+export function withEditor(job: (view: EditorView) => void) {
+  if (isReading) toggleReading()
+  job(view)
+  view.focus()
+}
+
 export const focus = () => { if (!host.hidden) view.focus() }
 
 byId('mode').onclick = toggleReading
@@ -211,6 +251,6 @@ byId('reveal').onclick = () => {
 
 export function tellConflicts(conflicts: { title: string; copy: string }[]) {
   for (const { title, copy } of conflicts) {
-    toast(`«${title}» изменилась и в другом месте. Тот текст сохранён как «${copy}».`)
+    toast(tr('"{title}" was also changed elsewhere — that version is kept as "{copy}"', { title, copy }))
   }
 }

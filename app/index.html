@@ -1,42 +1,48 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <title>BloBnot 3</title>
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/views.css" />
   </head>
   <body>
     <main id="gate" hidden></main>
     <div id="shell" hidden>
-      <nav id="folders" aria-label="Папки"></nav>
-      <section id="list" aria-label="Заметки">
+      <nav id="folders" data-tip="Folders"></nav>
+      <section id="list" aria-label="Notes">
         <header>
           <h1 id="scope-title"></h1>
           <span id="scope-count"></span>
-          <button id="sort" class="icon" title="Порядок" aria-label="Порядок">⇅</button>
-          <button id="new-note" class="icon accent" title="Новая заметка (Ctrl+N)" aria-label="Новая заметка">+</button>
+          <button id="sort" class="icon" data-tip="Sort">⇅</button>
+          <button id="new-note" class="icon accent" data-tip="New note (Ctrl+N)">+</button>
         </header>
-        <button id="open-search">Поиск по всем заметкам <kbd>Ctrl+P</kbd></button>
+        <button id="open-search"><span data-tr="Search notes…"></span> <kbd>Ctrl+P</kbd></button>
         <ul id="cards"></ul>
       </section>
-      <section id="pane" aria-label="Заметка">
+      <section id="pane" aria-label="Note">
         <p id="unsaved" role="alert" hidden></p>
-        <div id="tabs" role="tablist" aria-label="Открытые заметки"></div>
+        <div id="tabs" role="tablist" aria-label="Open notes"></div>
         <header id="note-head">
-          <input id="title" aria-label="Название" spellcheck="false" />
+          <input id="title" aria-label="Title" spellcheck="false" />
           <span id="status" role="status"></span>
           <button id="mode"></button>
-          <button id="note-menu" class="icon" title="Действия" aria-label="Действия">⋯</button>
+          <button id="note-menu" class="icon" data-tip="Note actions">⋯</button>
         </header>
         <div id="veil" hidden>
-          <p>Текст этой заметки скрыт.</p>
-          <button id="reveal">Показать</button>
+          <p data-tr="This note is secret"></p>
+          <button id="reveal" data-tr="Show"></button>
         </div>
+        <div id="tools" role="toolbar" aria-label="Markdown" hidden></div>
         <div id="writing"></div>
-        <article id="reading" tabindex="0" hidden></article>
-        <p id="nothing" hidden>Заметка не выбрана. Новая: Ctrl+N.</p>
+        <article id="reading" class="prose" tabindex="0" hidden></article>
+        <p id="nothing" data-tr="No note selected" hidden></p>
+        <footer id="foot" hidden></footer>
+        <p id="drop" data-tr="Drop files to attach" hidden></p>
       </section>
+      <section id="view" hidden></section>
     </div>
+    <article id="print" class="prose"></article>
     <div id="toasts" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "BloBnot 3",
   "mainBinaryName": "blobnot3",
-  "version": "3.0.0-alpha.2",
+  "version": "3.0.0-alpha.3",
   "identifier": "dev.bloknot.three",
   "build": {
     "frontendDist": "../dist",
@@ -12,10 +12,10 @@
   },
   "app": {
     "windows": [
-      { "title": "BloBnot 3 · копия базы", "width": 1280, "height": 800, "minWidth": 720, "minHeight": 480 }
+      { "title": "BloBnot 3", "width": 1280, "height": 800, "minWidth": 720, "minHeight": 480 }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'",
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: attachment: http://attachment.localhost; font-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'",
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

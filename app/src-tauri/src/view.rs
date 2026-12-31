@@ -1,8 +1,13 @@
 //! What the page is told about the vault.
-use blobnot_core::{home::Tabs, note::Note, search::Hit, settings::Settings, snippet::card_text, vault::Vault};
+use blobnot_core::{
+    home::Tabs, hot_tasks::HotTask, moment::Moment, note::Note, search::Hit, settings::Settings, snippet::card_text,
+    vault::Vault,
+};
+use chrono::NaiveDateTime;
+use indexmap::IndexMap;
 use serde::Serialize;
 
-use crate::words;
+use crate::words::Problem;
 
 /// A note in the list. The text of a secret one is left out.
 #[derive(Debug, Serialize)]
@@ -16,6 +21,41 @@ pub struct Card {
     pub text: String,
     pub is_secret: bool,
     pub is_pinned: bool,
+    pub glyph: Option<String>,
+    pub words: usize,
+    pub tags: Vec<String>,
+    /// Titles in `[[links]]`, in lower case.
+    pub links: Vec<String>,
+    /// Empty for a secret note.
+    pub fields: IndexMap<String, String>,
+    /// Times of the reminders on its lines.
+    pub line_reminders: Vec<i64>,
+}
+
+/// A hot task; times as `2026-12-30T09:05:00`.
+#[derive(Debug, Serialize)]
+pub struct Task {
+    pub id: u64,
+    pub text: String,
+    pub done: Option<NaiveDateTime>,
+    pub created: Option<NaiveDateTime>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hot {
+    pub open: Vec<Task>,
+    pub done: Vec<Task>,
+    pub last_done: Option<u64>,
+    pub error: Option<Problem>,
+}
+
+/// A reminder of its own, or one of the note called `title`.
+#[derive(Debug, Serialize)]
+pub struct Reminder {
+    pub id: Option<String>,
+    pub title: String,
+    pub when: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -42,7 +82,11 @@ pub struct Screen {
     pub skipped: Vec<String>,
     /// Texts changed elsewhere at the same time, each kept as a note.
     pub conflicts: Vec<Conflict>,
-    pub save_error: Option<String>,
+    pub save_error: Option<Problem>,
+    /// Why cards of a note that moved could not be pointed to its new place.
+    pub board_error: Option<Problem>,
+    pub hot: Hot,
+    pub reminders: Vec<Reminder>,
 }
 
 #[derive(Debug, Serialize)]
@@ -68,7 +112,38 @@ pub fn card(vault: &Vault, note: &Note) -> Card {
         text: if is_secret { String::new() } else { card_text(note) },
         is_secret,
         is_pinned: vault.files().pinned.has(&note.title),
+        glyph: vault.glyph_of(note),
+        words: note.word_count(),
+        tags: note.tags().to_vec(),
+        links: note.links().iter().map(|link| link.to_lowercase()).collect(),
+        fields: if is_secret { IndexMap::new() } else { note.properties().clone() },
+        line_reminders: note.line_reminders().iter().map(millis).collect(),
     }
+}
+
+fn millis(when: &Moment) -> i64 {
+    when.instant().timestamp_millis()
+}
+
+pub fn task(task: HotTask) -> Task {
+    Task { id: task.id, text: task.text, done: task.done, created: task.created }
+}
+
+pub fn hot(vault: &Vault) -> Hot {
+    Hot {
+        open: vault.hot_open().into_iter().map(task).collect(),
+        done: vault.hot_done().into_iter().map(task).collect(),
+        last_done: vault.hot_last_done(),
+        error: vault.hot_error().as_ref().map(Problem::from),
+    }
+}
+
+fn reminders(vault: &Vault) -> Vec<Reminder> {
+    let of_notes = vault.files().reminders.all().into_iter();
+    let of_notes = of_notes.map(|(title, when)| Reminder { id: None, title, when: millis(&when) });
+    let events = vault.files().events.all().into_values();
+    let events = events.map(|e| Reminder { when: millis(&e.when), id: Some(e.id), title: e.title });
+    of_notes.chain(events).collect()
 }
 
 pub fn screen(vault: &Vault) -> Screen {
@@ -82,7 +157,10 @@ pub fn screen(vault: &Vault) -> Screen {
         settings: vault.files().settings(),
         skipped: vault.skipped(),
         conflicts: vault.take_conflicts().into_iter().map(conflict).collect(),
-        save_error: vault.save_error().as_ref().map(words::error),
+        save_error: vault.save_error().as_ref().map(Problem::from),
+        board_error: None,
+        hot: hot(vault),
+        reminders: reminders(vault),
     }
 }
 

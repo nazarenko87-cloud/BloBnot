@@ -6,13 +6,16 @@ use std::{
 };
 
 use blobnot_core::{
+    attachments::{self, Attachments},
+    backup::back_up,
     disk::Disk,
     error::{Error, Result},
     home::{Home, Tabs},
     note::title_of,
     vault::Vault,
-    vault_copy::copy_vault,
+    vault_copy::{copy_attachments, copy_vault},
 };
+use chrono::Local;
 
 /// The folder of the copy. No other vault can be opened by this version.
 const COPY_FOLDER: &str = "vault-copy";
@@ -40,6 +43,28 @@ impl Session {
 
     fn copy_path(&self) -> PathBuf {
         self.home.dir().join(COPY_FOLDER)
+    }
+
+    /// The files attached to the notes of the copy.
+    pub fn attachments(&self) -> Attachments {
+        Attachments::new(&self.copy_path())
+    }
+
+    /// Whether the copy was made without the attachments of the vault in
+    /// `from`, as the first copies were.
+    pub fn lacks_attachments(&self, from: &Path) -> bool {
+        let has = |vault: &Path| vault.join(attachments::FOLDER).is_dir();
+        self.has_copy() && has(from) && !has(&self.copy_path())
+    }
+
+    /// Brings the attachments of the vault in `from`, which is only read.
+    pub fn copy_attachments(&self, from: &Path) -> Result<usize> {
+        copy_attachments(from, &self.copy_path())
+    }
+
+    /// Packs the copy into a new archive in `to`.
+    pub fn back_up(&self, to: &Path, progress: impl FnMut(f64)) -> Result<PathBuf> {
+        back_up(&self.copy_path(), to, Local::now().naive_local(), progress)
     }
 
     pub fn has_copy(&self) -> bool {

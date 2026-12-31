@@ -18,4 +18,4 @@ put('Тайная.md','# Тайная\n\nсекретноеслово внутр
 put('Длинная.md','# Длинная\n\n'+'\n\n'.join(' '.join(random.choices(W,k=40)) for _ in range(2000)))
 put('secret.json',json.dumps(['Тайная'],ensure_ascii=False)); put('pinned.json',json.dumps(['CRLF']))
 put('project_colors.json',json.dumps({'Дом':5,'Работа':8},ensure_ascii=False))
-put('settings.json',json.dumps({'themeMode':'light','themeStyle':'classicblue','openForReading':True,'lineNumbers':True,'editorScale':1.1}))
+put('settings.json',json.dumps({'themeMode':'light','themeStyle':'classicblue','openForReading':True,'lineNumbers':True,'editorScale':1.1,'language':'ru'}))

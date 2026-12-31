@@ -1,8 +1,9 @@
 import * as api from './api'
 import { openDialog, showError } from './dialogs'
-import { el, stamp } from './dom'
+import { el } from './dom'
+import { stamp, tr } from './i18n'
 
-export interface Choice { path: string; text: string | null }
+export interface Choice { path: string; title: string; text: string | null }
 
 /** Search over all notes. Gives the chosen one and the words found in its text. */
 export async function chooseNote(): Promise<Choice | null> {
@@ -11,17 +12,17 @@ export async function chooseNote(): Promise<Choice | null> {
   let asked = 0
   let choice: Choice | null = null
 
-  const input = el('input', { type: 'text', placeholder: 'Искать в названиях и текстах…', ariaLabel: 'Поиск' })
+  const input = el('input', { type: 'text', placeholder: tr('Search titles and texts…'), ariaLabel: tr('Search notes') })
   const list = el('ul', { id: 'found', role: 'listbox' })
-  const hint = el('p', { className: 'hint' }, '↑ ↓ выбрать · Enter открыть · Esc закрыть')
+  const hint = el('p', { className: 'hint' }, tr('↑ ↓ to choose  ·  Enter to open  ·  Esc to close'))
   input.setAttribute('role', 'combobox')
   input.setAttribute('aria-controls', 'found')
   input.setAttribute('aria-expanded', 'true')
-  const { dialog, closed } = openDialog('search', 'Поиск', input, list, hint)
+  const { dialog, closed } = openDialog('search', tr('Search notes'), input, list, hint)
 
   const open = (note: api.Found | undefined) => {
     if (!note) return
-    choice = { path: note.path, text: note.excerpt?.[1] ?? null }
+    choice = { path: note.path, title: note.title, text: note.excerpt?.[1] ?? null }
     dialog.close()
   }
   const point = (to: number) => {
@@ -33,7 +34,7 @@ export async function chooseNote(): Promise<Choice | null> {
     input.setAttribute('aria-activedescendant', row?.id ?? '')
   }
   const row = (note: api.Found, i: number) => {
-    const text = note.isSecret ? ['🔒 Текст скрыт'] : note.excerpt
+    const text = note.isSecret ? [tr('🔒 Secret note')] : note.excerpt
       ? [note.excerpt[0], el('mark', {}, note.excerpt[1]), note.excerpt[2]] : []
     const place = [note.folder, stamp(note.modified)].filter(Boolean).join(' · ')
     return el('li', { id: `found-${i}`, role: 'option', onclick: () => open(note) },
@@ -45,7 +46,7 @@ export async function chooseNote(): Promise<Choice | null> {
     // An answer to an earlier word may come after the newer one.
     if (mine !== asked) return
     found = answer
-    list.replaceChildren(...(found.length ? found.map(row) : [el('li', { className: 'empty' }, 'Ничего не найдено')]))
+    list.replaceChildren(...(found.length ? found.map(row) : [el('li', { className: 'empty' }, tr('Nothing found'))]))
     point(0)
   }
   input.oninput = () => { look().catch(showError) }

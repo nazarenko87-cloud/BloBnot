@@ -91,6 +91,33 @@ pub fn replace_file(path: &Path, text: &str) -> Result<()> {
     written
 }
 
+/// `name`, then `name (1)` and so on, the number before the extension.
+fn numbered(name: &str) -> impl Iterator<Item = String> {
+    let path = Path::new(name);
+    let part = |part: Option<&std::ffi::OsStr>| part.unwrap_or_default().to_string_lossy().into_owned();
+    let (stem, end) = (part(path.file_stem()), path.extension().map(|end| format!(".{}", end.to_string_lossy())));
+    let end = end.unwrap_or_default();
+    std::iter::once(name.to_string()).chain((1..).map(move |i| format!("{stem} ({i}){end}")))
+}
+
+/// A path in `dir` that is not taken: `name`, or `name` with a number.
+pub fn free_path(dir: &Path, name: &str) -> PathBuf {
+    let mut paths = numbered(name).map(|name| dir.join(name));
+    paths.find(|path| !path.exists()).expect("the numbers do not end")
+}
+
+/// Makes a new file in `dir` called `name`, or `name` with a number when that
+/// is taken. No file already there is ever touched.
+pub fn create_free(dir: &Path, name: &str) -> Result<(PathBuf, fs::File)> {
+    for path in numbered(name).map(|name| dir.join(name)) {
+        match fs::File::create_new(&path) {
+            Err(_) if path.exists() => {}
+            file => return Ok((path.clone(), file.at(&path)?)),
+        }
+    }
+    unreachable!("the numbers do not end")
+}
+
 fn write_through(path: &Path, text: &str) -> io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(text.as_bytes())?;

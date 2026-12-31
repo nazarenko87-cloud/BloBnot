@@ -7,7 +7,10 @@
     "core:event:default",
     "core:window:allow-destroy",
     "core:window:allow-set-theme",
+    "core:window:allow-set-title",
+    "core:window:allow-request-user-attention",
     "dialog:allow-open",
+    "dialog:allow-save",
     { "identifier": "opener:allow-open-url", "allow": [{ "url": "http://*" }, { "url": "https://*" }, { "url": "mailto:*" }] }
   ]
 }
