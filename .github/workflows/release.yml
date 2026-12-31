@@ -1,0 +1,146 @@
+name: Release
+
+# Push a version tag and this produces the whole release:
+#   git tag v3.0.0 && git push origin v3.0.0
+#
+# Assets: a Windows installer, a portable Windows zip, a Linux .deb and
+# AppImage, and the Android APK when the key it is signed with is among the
+# secrets.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build (without the leading v)'
+        required: true
+
+env:
+  RUST_VERSION: '1.99.1'
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.pick.outputs.value }}
+    steps:
+      - id: pick
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+  windows:
+    needs: version
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+
+  # A phone takes an update only when it is signed with the same key as before.
+  # So without ANDROID_KEYSTORE (the keystore in base64) there is no APK here,
+  # and the one built on the owner's PC is added to the draft by hand.
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+    steps:
+      - name: Look for the key
+        id: key
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+            echo "found=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No ANDROID_KEYSTORE secret, so the APK is not built here"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.found
+
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.found
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.found
+        with:
+          node-version: 24
+
+      - name: Build the APK
+        if: steps.key.outputs.found
+        env:
+          BLOBNOT_RELEASE: '1'
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal -t aarch64-linux-android
+          rustup default "$RUST_VERSION"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null || true
+          export NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          cd app
+          npm ci
+          npx tauri android build --apk --target aarch64 --ci
+          mkdir -p ../dist
+          mv src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk \
+             "../dist/BloBnot-${{ needs.version.outputs.value }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.found
+        with:
+          name: android
+          path: dist/*
+
+  linux:
+    needs: version
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+
+  release:
+    needs: [version, windows, android, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: BloBnot ${{ needs.version.outputs.value }}
+          draft: true
+          generate_release_notes: true
+          files: dist/*
+          body: |
+            ## Install
+
+            **Windows** — download `BloBnot-${{ needs.version.outputs.value }}-setup.exe` and run it.
+            No admin rights needed; it installs for the current user. The setup offers an optional
+            MCP server that lets Claude read and write your notes, and can connect it to Claude
+            Desktop for you.
+
+            Prefer no installer? `-windows-portable.zip` holds the same program — unpack it
+            and run `blobnot.exe`.
+
+            Coming from 2.x: the setup goes over it, and your notes, password and settings stay.
+            Before the first opening the program packs the whole vault into one `.zip` file.
+
+            **Android** — download the `.apk` and allow installing from an unknown source.
+            On first launch, pick a vault folder; a Google Drive folder syncs your notes across
+            devices.
+
+            **Linux** — on Ubuntu or Debian, download the `.deb` and run
+            `sudo apt install ./BloBnot-${{ needs.version.outputs.value }}-amd64.deb`;
+            BloBnot then appears in the app menu. On any other distribution, the `.AppImage`
+            runs as is: make it executable and start it.
+
+            To keep the vault in sync with Google Drive on Linux, run `blobnot-sync-setup`
+            once (it comes with the .deb). It connects rclone to your Drive, copies the vault
+            to `~/BloBnot-Vault` and keeps both in sync every 5 minutes.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { STYLES, coloursOf, contrast } from '../../src/styles.ts'
+import { coloursOf } from '../../src/styles.ts'
 import { CATEGORIES } from '../../src/units.ts'
 
 const root = path.join(import.meta.dirname, '../..')
@@ -23,7 +23,7 @@ function used(): Set<string> {
   const page = [...pages.matchAll(/data-(?:tr|tip)="([^"]+)"/g)].map(([, text]) => text)
   const problems = files('src-tauri/src', '.rs').flatMap((text) =>
     [...text.matchAll(/(?:Problem|Self)::new\("((?:[^"\\]|\\.)*)"\)/g)].map(([, text]) => literal(text)))
-  const names = [...STYLES.map((s) => s.name), ...CATEGORIES.flatMap((c) => [c.name, c.note ?? c.name])]
+  const names = CATEGORIES.flatMap((c) => [c.name, c.note ?? c.name])
   // Of the arguments only English texts count, not signs, keys and class names.
   return new Set([...found.filter((text) => /^["{🔒↑]|^[A-Z][a-z]|^[a-z]+ [a-z]/u.test(text)), ...labels, ...page, ...problems, ...names])
 }
@@ -39,11 +39,23 @@ for (const [lang, table] of Object.entries(tables)) {
 test('both languages have the same texts', () =>
   assert.deepEqual(Object.keys(tables.ru).sort(), Object.keys(tables.uk).sort()))
 
-test('texts of every style can be read', () => {
-  for (const { id } of STYLES) for (const isDark of [false, true]) {
-    const [, , , surface, accent, , , ink, muted, on] = coloursOf(id, 0, isDark)
-    for (const [text, under] of [[ink, surface], [muted, surface], [accent, surface], [on, accent]]) {
-      assert.ok(contrast(text, under) >= 4.4, `${id} ${isDark}: ${text} on ${under} ${contrast(text, under).toFixed(2)}`)
+function brightness(colour: string): number {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16))
+    .map((n) => (n / 255 <= 0.03928 ? n / 3294.6 : ((n / 255 + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+function contrast(a: string, b: string): number {
+  const [low, high] = [brightness(a), brightness(b)].sort((x, y) => x - y)
+  return (high + 0.05) / (low + 0.05)
+}
+
+test('the texts can be read, light and dark', () => {
+  for (const isDark of [false, true]) {
+    const [, pane, , surface, accent, , , ink, muted, on] = coloursOf(isDark)
+    // The hot tasks, as `style.css` has them.
+    const hot = isDark ? '#ffb084' : '#963f0a'
+    for (const [text, under] of [[ink, surface], [muted, surface], [accent, surface], [on, accent], [hot, surface], [hot, pane], ['#ffffff', '#b4531a']]) {
+      assert.ok(contrast(text, under) >= 4.4, `${isDark}: ${text} on ${under} ${contrast(text, under).toFixed(2)}`)
     }
   }
 })

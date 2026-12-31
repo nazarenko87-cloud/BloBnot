@@ -89,6 +89,7 @@ export function drawFolders(screen: Screen, scope: Scope, actions: Actions) {
   const viewButton = ({ label, view }: Actions['views'][number]) => {
     const count = view.name === 'tasks' && screen.hot.open.length ? [el('small', {}, String(screen.hot.open.length))] : []
     const button = el('button', { onclick: () => { views.show(view); drawFolders(screen, scope, actions) } }, el('span', {}, tr(label)), ...count)
+    if (view.name === 'tasks') button.className = 'hot-place'
     if (views.shownName() === view.name) button.setAttribute('aria-current', 'true')
     return button
   }

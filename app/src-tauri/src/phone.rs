@@ -154,19 +154,6 @@ pub async fn pick_folder(app: AppHandle) -> Answer<Option<Offer>> {
     .await
 }
 
-/// Goes on with a picked folder. Refused until the password was given.
-#[tauri::command]
-pub async fn use_folder(app: AppHandle, id: String) -> Answer<bool> {
-    let work = move |session: &Session| {
-        let is_locked = session.is_locked()?;
-        if !is_locked {
-            session.use_vault(&id)?;
-        }
-        Ok(!is_locked)
-    };
-    with_session(app, work).await
-}
-
 /// Whether this is the trial version, which stands beside 2.x.
 #[tauri::command]
 pub async fn is_trial(app: AppHandle) -> Answer<bool> {

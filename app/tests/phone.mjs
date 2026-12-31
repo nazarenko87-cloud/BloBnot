@@ -5,14 +5,15 @@ import { launch, check, sleep, failures } from './cdp.mjs'
 const [exe] = process.argv.slice(2)
 const here = process.cwd(); const home = here + '/home-phone'
 for (const dir of [home, home + '-webview']) fs.rmSync(dir, { recursive: true, force: true })
+fs.cpSync('vault', home + '/vault-copy', { recursive: true, preserveTimestamps: true })
 const copy = (p) => home + '/vault-copy/' + p; const read = (p) => fs.readFileSync(copy(p), 'utf8')
 // Tauri asks the program by `fetch`: what it asks can be answered here instead.
 const fake = `(() => {
   const played = window.played = { calls: [], offer: { id: 'content://copy', name: 'Копия', notes: 306 }, slow: 0, failFlush: false }
   let messages = 0
   const answers = {
-    start: () => ({ isLocked: false, hasPassword: false, hasCopy: sessionStorage.picked === '1', lacksAttachments: false, suggested: null }),
-    pick_folder: () => played.offer, is_trial: () => true, use_folder: () => { sessionStorage.picked = '1'; return true },
+    start: () => ({ isLocked: false, hasPassword: false, hasVault: sessionStorage.picked === '1', needsBackup: false, vault: null }),
+    pick_folder: () => played.offer, is_trial: () => true, use_folder: () => { sessionStorage.picked = '1'; return null },
     save_page: () => true, print: () => null, leave: () => null, set_bars: () => null,
     'plugin:app|register_listener': ({ handler }) => {
       const id = Number(handler.split(':')[1])
@@ -43,8 +44,7 @@ const find = async (t) => { await a.ev(`(()=>{const q=document.querySelector('#q
 const hold = async (t) => { await a.click(note(t), 'right'); await a.until(`!!document.querySelector('.sheet')`) }
 const files = () => fs.readdirSync(home + '/vault-copy', { recursive: true }).map((f) => f.replaceAll('\\', '/'))
 try {
-  await a.until(`document.querySelector("#gate")?.hidden===false`)
-  await a.ev(`window.__TAURI_INTERNALS__.invoke('copy_vault',{from:${JSON.stringify(here + '/vault')}})`)
+  await a.until(`document.querySelectorAll('#cards button').length>300`)
   await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
   await a.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await a.send('Page.addScriptToEvaluateOnNewDocument', { source: fake })

@@ -1,0 +1,89 @@
+name: Windows build
+
+# Builds the program, its installer and a portable zip, and installs the result
+# over the files that 2.x leaves. Called by ci.yml and release.yml.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+env:
+  RUST_VERSION: '1.99.1'
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            mcp/package-lock.json
+
+      - name: Test and build the program
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          cd app
+          npm ci
+          npm run build
+          cargo test --workspace --locked
+          npx tauri build --no-bundle --ci
+
+      - name: Test and build the MCP server
+        working-directory: mcp
+        shell: bash
+        run: |
+          npm ci
+          npm test
+          npm run build:exe
+
+      - name: Build the installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $webview = 'installer\MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $webview
+          $signature = Get-AuthenticodeSignature $webview
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+            throw "WebView2 setup is not signed by Microsoft: $($signature.Status)"
+          }
+          choco install innosetup --no-progress -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ inputs.version }}" installer\blobnot.iss
+          if ($LASTEXITCODE) { throw "The installer was not built" }
+
+      - name: Package the portable zip
+        run: |
+          Compress-Archive -Path target\release\blobnot.exe, LICENSE `
+            -DestinationPath "dist\BloBnot-${{ inputs.version }}-windows-portable.zip"
+
+      - name: Install it over 2.x and start it
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $to = "$env:RUNNER_TEMP\BloBnot"
+          New-Item -ItemType Directory "$to\data\flutter_assets" | Out-Null
+          'old' | Set-Content "$to\data\app.so"
+          'old' | Set-Content "$to\flutter_windows.dll"
+          'own' | Set-Content "$to\mine.txt"
+          $setup = Start-Process (Get-Item dist\*-setup.exe) -Wait -PassThru `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/CURRENTUSER', '/TYPE=compact', "/DIR=$to"
+          if ($setup.ExitCode) { throw "The setup ended with $($setup.ExitCode)" }
+          if (Test-Path "$to\data") { throw 'Files of 2.x stayed' }
+          if (Test-Path "$to\flutter_windows.dll") { throw 'A library of 2.x stayed' }
+          if (-not (Test-Path "$to\mine.txt")) { throw "The user's own file is gone" }
+          $env:BLOBNOT_HOME = "$env:RUNNER_TEMP\home"
+          $app = Start-Process "$to\blobnot.exe" -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { throw "BloBnot ended early with $($app.ExitCode)" }
+          Stop-Process $app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*

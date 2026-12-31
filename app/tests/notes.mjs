@@ -2,17 +2,11 @@ import fs from 'node:fs'
 import { launch, check, sleep, failures } from './cdp.mjs'
 const [exe] = process.argv.slice(2)
 const here = process.cwd(); const home = here + '/home'
-fs.rmSync(home, { recursive: true, force: true })
+fs.rmSync(home, { recursive: true, force: true }); fs.cpSync('vault', home + '/vault-copy', { recursive: true, preserveTimestamps: true })
 const copy = (p) => home + '/vault-copy/' + p; const read = (p) => fs.readFileSync(copy(p), 'utf8')
 const a = await launch(exe, home)
 const card = (t) => `([...document.querySelectorAll('#cards button')].find(b=>b.querySelector('strong').textContent===${JSON.stringify(t)}))`
 try {
-  await a.until(`document.querySelector("#gate")?.hidden===false`)
-  check('first start asks for a copy', (await a.ev(`document.querySelector('#gate').innerText`)).includes('копия базы'))
-  await a.shot('01-gate.png')
-  const n = await a.ev(`window.__TAURI_INTERNALS__.invoke('copy_vault',{from:${JSON.stringify(here + '/vault')}})`)
-  check('copied', n === 306, n)
-  await a.ev(`location.reload()`); await sleep(300)
   await a.until(`document.querySelectorAll('#cards button').length>300`)
   check('all listed', await a.ev(`document.querySelector('#scope-count').textContent`) === '306')
   check('pinned first', await a.ev(`document.querySelector('#cards strong').textContent`) === 'CRLF')
@@ -26,8 +20,6 @@ try {
   check('box ticked in the file', read('Дом/Проба.md').includes('- [x] купить краску') && read('Дом/Проба.md').startsWith('---\nstatus: open\n---'))
   await a.click(`(document.querySelectorAll('#reading input')[2])`); await sleep(1300)
   check('nested box', read('Дом/Проба.md').includes('  - [x] вложенный'))
-  const before = fs.readFileSync(here + '/vault/Дом/Проба.md', 'utf8')
-  check('real vault untouched', before.includes('- [ ] купить'))
   await a.click(`(document.querySelector('#reading [data-note="Заметка 5"]'))`); await a.until(`document.querySelector('#title').value==='Заметка 5'`)
   check('link opens a note, tabs', await a.ev(`document.querySelectorAll('.tab').length`) >= 2)
   // writing

@@ -5,8 +5,6 @@ pub mod files;
 pub mod pages;
 pub mod views;
 
-use std::{env, path::Path};
-
 use blobnot_core::{
     error::Error,
     home::Tabs,
@@ -33,11 +31,10 @@ pub(crate) type Answer<T> = Result<T, Problem>;
 pub struct Start {
     is_locked: bool,
     has_password: bool,
-    has_copy: bool,
-    /// The copy was made without the attachments that the vault has.
-    lacks_attachments: bool,
-    /// The vault to offer for the copy.
-    suggested: Option<String>,
+    /// There is a vault to open; its folder may be away for now.
+    has_vault: bool,
+    needs_backup: bool,
+    vault: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -76,6 +73,15 @@ pub(crate) async fn with_vault<T: Send + 'static>(
     with_session(app, work).await?.ok_or_else(|| Problem::new("Enter the password first"))
 }
 
+/// Refused until the password was given; the vault need not be open.
+pub(crate) async fn once_unlocked<T: Send + 'static>(
+    app: AppHandle,
+    work: impl FnOnce(&Session) -> Result<T, Error> + Send + 'static,
+) -> Answer<T> {
+    let work = |session: &Session| if session.is_locked()? { Ok(None) } else { work(session).map(Some) };
+    with_session(app, work).await?.ok_or_else(|| Problem::new("Enter the password first"))
+}
+
 /// Does `work` and gives the window as it is afterwards.
 async fn change<T>(app: AppHandle, work: impl FnOnce(&Vault) -> Result<T, Error> + Send + 'static) -> Answer<Screen> {
     with_vault(app, |vault| work(vault).map(|_| view::screen(vault))).await
@@ -84,13 +90,14 @@ async fn change<T>(app: AppHandle, work: impl FnOnce(&Vault) -> Result<T, Error>
 #[tauri::command]
 pub async fn start(app: AppHandle) -> Answer<Start> {
     with_session(app, |session| {
-        let suggested = env::home_dir().and_then(|dir| Session::last_vault_of_2x(&dir));
+        let is_locked = session.is_locked()?;
         Ok(Start {
-            is_locked: session.is_locked()?,
+            is_locked,
             has_password: session.has_password()?,
-            has_copy: session.has_vault()?,
-            lacks_attachments: suggested.as_ref().is_some_and(|from| session.lacks_attachments(Path::new(from))),
-            suggested,
+            has_vault: session.has_vault()?,
+            // Asked again after the password. A phone makes no backups yet.
+            needs_backup: cfg!(desktop) && !is_locked && session.needs_backup()?,
+            vault: session.vault_id()?,
         })
     })
     .await
@@ -111,15 +118,10 @@ pub async fn open_vault(app: AppHandle) -> Answer<Screen> {
     change(app, |_| Ok(())).await
 }
 
+/// Goes on with a folder the user chose.
 #[tauri::command]
-pub async fn copy_vault(app: AppHandle, from: String) -> Answer<Option<usize>> {
-    with_session(
-        app,
-        move |session| {
-            if session.is_locked()? { Ok(None) } else { session.copy_vault(Path::new(&from)).map(Some) }
-        },
-    )
-    .await
+pub async fn use_folder(app: AppHandle, id: String) -> Answer<()> {
+    once_unlocked(app, move |session| session.use_vault(&id)).await
 }
 
 #[tauri::command]

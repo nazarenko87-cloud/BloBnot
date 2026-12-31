@@ -3,7 +3,7 @@ import * as api from './api'
 import { listenForFiles, openAttachment } from './attach'
 import * as boardview from './boardview'
 import { openCalculator } from './calculator'
-import { type Item, ask, confirmed, openColours, openMenu, openMenuUnder, toast } from './dialogs'
+import { type Item, ask, confirmed, openColours, openMenu, openMenuUnder, showError, toast } from './dialogs'
 import { byId } from './dom'
 import { backUp, isBackingUp } from './exports'
 import { drawFoot } from './foot'
@@ -129,10 +129,21 @@ function cycleTabs(step: number) {
   select(open[(open.indexOf(path) + step + open.length) % open.length])
 }
 
+/** Reads the folder again, as another PC may have changed it. */
+async function refresh() {
+  const button = byId<HTMLButtonElement>('refresh')
+  if (button.disabled) return
+  button.disabled = true
+  try {
+    await reload()
+    toast(tr('Notes refreshed'))
+  } finally { button.disabled = false }
+}
+
 const SHORTCUTS: Record<string, () => void> = {
   KeyP: () => run(search),
   KeyN: () => run(newNote),
-  KeyR: () => run(reload),
+  KeyR: () => run(refresh),
   KeyE: () => { if (!views.shownName()) pane.toggleReading() },
   KeyF: () => { if (!views.shownName()) pane.find() },
   KeyW: () => { if (screen.tabs.current && !views.shownName()) close(screen.tabs.current) },
@@ -160,6 +171,7 @@ function listen() {
   })
   byId('open-search').onclick = () => run(search)
   byId('new-note').onclick = () => run(chooseTemplate)
+  byId('refresh').onclick = () => run(refresh)
   byId('sort').onclick = () => openMenuUnder(byId('sort'), list.sorts().map(({ key, label, isOn }) =>
     ({ label, isOn, run: () => { list.setSort(key); redraw() } })))
   byId('note-menu').onclick = () => {
@@ -199,36 +211,45 @@ async function guardClose() {
   })
 }
 
+/** Everything starts anew with the notes of another folder. */
+async function chooseOther() {
+  if (await gate.chooseFolder()) location.reload()
+}
+
+async function leaveForOther() {
+  await pane.enqueue(async () => { await pane.save(); await boardview.save() })
+  if (pane.isSafe() && boardview.isSafe()) await chooseOther()
+  else toast(tr('The last changes to your notes are not saved yet.'))
+}
+
 const storage = [
   { label: 'Backup', note: 'Saves the whole vault as one .zip file.', button: 'Backup vault (.zip)', run: () => backUp() },
-  { label: 'Copy of the notes', note: 'This trial version works only with a copy, your notes stay as they are.',
-    button: 'Take a new copy…', run: () => gate.copyAgain(replaceVault) },
-  { label: 'Attachments', note: 'Brings the files that the copy does not have yet.',
-    button: 'Copy attachments', run: () => gate.bringAttachments() },
+  { label: 'Folder of the notes', note: '', button: 'Choose another folder', run: leaveForOther },
 ]
 
-const replaceVault = (copy: () => Promise<void>) => change(async () => {
-  await copy()
-  return api.openVault()
-})
-
 async function start() {
-  try { await enter() } catch (error) { gate.showFailure(error, () => { void start() }) }
+  try { await enter() } catch (error) {
+    gate.showFailure(error, () => { void start() }, () => { chooseOther().catch(showError) })
+  }
 }
 
 async function enter() {
-  const now = await api.start()
-  if (now.isLocked) await gate.askPassword()
-  if (!now.hasCopy) await gate.askForCopy(now.suggested)
+  let now = await api.start()
+  if (now.isLocked) {
+    await gate.askPassword()
+    now = await api.start()
+  }
+  if (!now.hasVault) {
+    await gate.askForFolder(gate.chooseFolder, '', tr('Choose the folder of your notes, for example on Google Drive.'), tr('An empty folder will do to begin with.'))
+    now = await api.start()
+  }
+  if (now.needsBackup) await gate.backUpFirst(now.vault!, chooseOther)
+  gate.showWaiting()
   await reopen()
+  storage[1].note = now.vault!
   byId('gate').hidden = true
   byId('shell').hidden = false
   watchReminders()
-  if (now.lacksAttachments) toast(tr('This copy has no attachments yet.'), { label: tr('Copy attachments'), run: () => run(async () => {
-    await gate.bringAttachments()
-    pane.draw()
-    redraw()
-  }) })
 }
 
 state.setUp({

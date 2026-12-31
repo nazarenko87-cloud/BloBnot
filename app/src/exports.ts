@@ -1,7 +1,7 @@
 // The open note as a file for others, and the whole vault as an archive.
 import * as api from './api'
 import { openStatus, toast } from './dialogs'
-import { byId, el, isPhone } from './dom'
+import { byId, el, isPhone, isWindows } from './dom'
 import { errorText, tr } from './i18n'
 import * as pane from './pane'
 import { copy, html } from './reading'
@@ -35,12 +35,14 @@ export const exportPdf = (card: api.Card) => finish(() => pane.enqueue(async () 
   try {
     // A picture that is not there leaves an empty place, not a failure.
     await Promise.allSettled([...paper.querySelectorAll('img')].map((picture) => picture.decode()))
-    if (!isPhone()) return await api.exportPdf(card.path)
-    await api.print(card.title)
+    if (isPhone()) await api.print(card.title)
+    else if (isWindows) return await api.exportPdf(card.path)
+    // The system's own window has a printer that writes PDF files.
+    else print()
     return null
   } finally {
-    // Android draws it only while its window is open: there it goes with the note.
-    if (!isPhone()) paper.replaceChildren()
+    // Elsewhere it is drawn while the system's window is open: it goes with the next one.
+    if (isWindows && !isPhone()) paper.replaceChildren()
   }
 }))
 

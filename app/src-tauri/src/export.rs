@@ -10,7 +10,7 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use blobnot_core::{attachments::decode_name, error::Error, safe_file::create_free};
 use tauri::{AppHandle, Manager, http, webview::PlatformWebview};
 
-use crate::session::Session;
+use crate::session::{Session, attachments};
 
 const PAGE_STYLE: &str = "body{font-family:'Segoe UI',sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;\
 line-height:1.6;color:#222;overflow-wrap:anywhere}h1,h2,h3{color:#0b5560}code,pre{background:#f0f0f0;border-radius:3px}\
@@ -33,13 +33,10 @@ fn picture_kind(name: &str) -> Option<&'static str> {
 
 /// The attached picture named in an address, once the password was given.
 pub fn attached_picture(app: &AppHandle, encoded: &str) -> Option<(&'static str, Vec<u8>)> {
-    let session = app.state::<Session>();
-    if session.is_locked().unwrap_or(true) {
-        return None;
-    }
+    let vault = app.state::<Session>().vault().ok()??;
     let name = decode_name(encoded);
     let kind = picture_kind(&name)?;
-    Some((kind, fs::read(session.attachments().path(&name).ok()?).ok()?))
+    Some((kind, fs::read(attachments(&vault).path(&name).ok()?).ok()?))
 }
 
 /// The picture of a sticker, which comes with the program.

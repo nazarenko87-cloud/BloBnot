@@ -18,8 +18,8 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
-use super::{Answer, with_session, with_vault};
-use crate::{export, session::Session, words::Problem};
+use super::{Answer, once_unlocked, with_vault};
+use crate::{export, session::attachments, words::Problem};
 
 /// Where exports and backups go; the checks have a place of their own.
 fn downloads(app: &AppHandle) -> Answer<PathBuf> {
@@ -39,8 +39,8 @@ pub struct Attached {
 
 #[tauri::command]
 pub async fn attach_files(app: AppHandle, paths: Vec<PathBuf>) -> Answer<Attached> {
-    let files = app.state::<Session>().attachments();
-    with_vault(app, move |_| {
+    with_vault(app, move |vault| {
+        let files = attachments(vault);
         let mut names = Vec::new();
         for path in &paths {
             match files.add(path) {
@@ -68,22 +68,24 @@ pub async fn attach_picture(app: AppHandle, request: Request<'_>) -> Answer<Stri
         _ => "png",
     };
     let name = format!("screenshot-{}.{end}", chrono::Local::now().timestamp_millis());
-    let files = app.state::<Session>().attachments();
-    with_vault(app, move |_| files.add_bytes(&name, &bytes)).await
+    with_vault(app, move |vault| attachments(vault).add_bytes(&name, &bytes)).await
 }
 
 /// Sizes of attachments, null for those whose file is not there.
 #[tauri::command]
 pub async fn attachment_sizes(app: AppHandle, names: Vec<String>) -> Answer<Vec<Option<u64>>> {
-    let files = app.state::<Session>().attachments();
-    with_vault(app, move |_| Ok(names.iter().map(|name| files.size(name)).collect())).await
+    with_vault(app, move |vault| {
+        let files = attachments(vault);
+        Ok(names.iter().map(|name| files.size(name)).collect())
+    })
+    .await
 }
 
 /// Opens an attachment in the program the system has for it.
 #[tauri::command]
 pub async fn open_attachment(app: AppHandle, name: String) -> Answer<()> {
-    let files = app.state::<Session>().attachments();
-    let path = with_vault(app.clone(), move |_| {
+    let path = with_vault(app.clone(), move |vault| {
+        let files = attachments(vault);
         let path = files.path(&name)?;
         if files.size(&name).is_some() { Ok(path) } else { Err(Error::Unreachable(name)) }
     })
@@ -94,8 +96,7 @@ pub async fn open_attachment(app: AppHandle, name: String) -> Answer<()> {
 /// Copies an attachment to the place chosen in the system's dialog.
 #[tauri::command]
 pub async fn save_attachment(app: AppHandle, name: String, to: PathBuf) -> Answer<()> {
-    let files = app.state::<Session>().attachments();
-    let path = with_vault(app, move |_| files.path(&name)).await?;
+    let path = with_vault(app, move |vault| attachments(vault).path(&name)).await?;
     let copy = move || std::fs::copy(path, to).map(|_| ());
     spawn_blocking(copy).await.map_err(Problem::other)?.map_err(Problem::other)
 }
@@ -109,23 +110,14 @@ fn is_used(vault: &Vault, name: &str) -> Result<bool, Error> {
 /// the archive or the trash too. Gives whether it was deleted.
 #[tauri::command]
 pub async fn delete_attachment(app: AppHandle, name: String) -> Answer<bool> {
-    let files = app.state::<Session>().attachments();
     with_vault(app, move |vault| {
         let is_free = !is_used(vault, &name)?;
         if is_free {
-            files.delete(&name)?;
+            attachments(vault).delete(&name)?;
         }
         Ok(is_free)
     })
     .await
-}
-
-/// Brings the attachments a copy was made without; gives their number.
-#[tauri::command]
-pub async fn copy_attachments(app: AppHandle, from: PathBuf) -> Answer<usize> {
-    let open = app.clone();
-    with_vault(open, |_| Ok(())).await?;
-    with_session(app, move |session| session.copy_attachments(&from)).await
 }
 
 /// Packs the vault into the downloads folder. The window goes on meanwhile and
@@ -133,8 +125,7 @@ pub async fn copy_attachments(app: AppHandle, from: PathBuf) -> Answer<usize> {
 #[tauri::command]
 pub async fn back_up(app: AppHandle, on_progress: Channel<u8>) -> Answer<PathBuf> {
     let to = downloads(&app)?;
-    with_vault(app.clone(), |vault| vault.flush()).await?;
-    with_session(app, move |session| {
+    once_unlocked(app, move |session| {
         let mut told = None;
         session.back_up(&to, |done| {
             let percent = (done * 100.0) as u8;

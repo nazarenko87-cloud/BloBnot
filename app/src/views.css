@@ -14,6 +14,9 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); f
 .rows li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--border); }
 .rows li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rows li > .link { flex: 1; }
+#view .hot-title { color: var(--hot-ink); }
+#view .hot-line { border-color: #e07a3f; }
+#view .hot-line:focus-visible { outline-color: #e07a3f; }
 .rows .last { background: var(--active); }
 .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: 4px 20px 20px; }
 .columns section { overflow-y: auto; }
@@ -125,13 +128,9 @@ canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; }
 .settings-window > footer { grid-column: 1 / -1; }
 .tab-body { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 6px; }
 .row { display: flex; align-items: center; gap: 16px; }
-.row > div:first-child { flex: 1; }
+.row > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row small { display: block; }
 .row > button { border-color: var(--border); flex: none; }
-.styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
-.styles button { display: flex; align-items: center; gap: 9px; border-color: var(--border); text-align: left; }
-.styles i { width: 30px; height: 20px; border-radius: 5px; border: 1px solid var(--border); flex: none; }
-.accents { display: flex; gap: 8px; }
 button.dot { width: 26px; height: 26px; border-radius: 50%; padding: 0; }
 [aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .menu.colours:popover-open { grid-template-columns: repeat(6, 26px); gap: 8px; padding: 10px; }

@@ -17,6 +17,8 @@ export function openDrawer(storage: Storage[]) {
   const button = (label: string, go: () => void, ...more: HTMLElement[]) =>
     el('button', { onclick: () => { dialog.close(); go() } }, ...more.slice(0, -1), el('span', {}, label), ...more.slice(-1))
   const row = (label: string, go: () => void, count = 0) => button(tr(label), go, el('small', {}, count ? String(count) : ''))
+  const tasks = row('Hot tasks', () => views.show(tasksView), screen.hot.open.length)
+  tasks.className = 'hot-place'
   const show = (filter: Filter) => () => setFilter(filter)
   const folders = screen.folders.map(({ name, colour }) => {
     const dot = el('i', { className: 'dot' })
@@ -27,7 +29,7 @@ export function openDrawer(storage: Storage[]) {
   const glyphs = [...new Set(screen.notes.flatMap((card) => card.glyph ?? []))].sort()
   const { dialog } = openDialog('drawer', tr('Open navigation menu'), el('h1', {}, 'BloBnot'),
     row('Notes', show({})),
-    row('Hot tasks', () => views.show(tasksView), screen.hot.open.length),
+    tasks,
     row('Dashboard', () => views.show(overview)),
     row('Table', () => views.show(table)),
     ...(folders.length ? [el('h2', {}, tr('Folders')), ...folders] : []),

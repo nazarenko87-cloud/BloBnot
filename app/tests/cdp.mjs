@@ -6,6 +6,9 @@ export async function launch(exe, home, port = 9333, env = {}) {
   const t0 = performance.now()
   // A user of its own: the real vault is never offered to a check.
   const user = home + '-user'; for (const d of ['Local', 'Roaming']) fs.mkdirSync(`${user}/AppData/${d}`, { recursive: true })
+  // It goes on with a vault it knows. The first start has a check of its own.
+  const known = home + '/settings.json'; const vault = home + '/vault-copy'
+  if (fs.existsSync(vault) && !fs.existsSync(known)) fs.writeFileSync(known, JSON.stringify({ vault, openedBy3: [vault] }))
   const child = spawn(exe, [], { env: { ...process.env, USERPROFILE: user, ...env, BLOBNOT_HOME: home, WEBVIEW2_USER_DATA_FOLDER: home + '-webview', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --lang=ru` }, stdio: 'ignore' })
   process.on('exit', () => child.kill()); child.on('exit', (code, signal) => console.log('     window ended', code, signal, Math.round(performance.now() - t0), 'ms'))
   let target

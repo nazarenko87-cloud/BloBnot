@@ -276,7 +276,7 @@ dependencies = [
 
 [[package]]
 name = "blobnot-desktop"
-version = "3.0.0-alpha.3"
+version = "3.0.0"
 dependencies = [
  "base64 0.23.1",
  "blobnot-core",

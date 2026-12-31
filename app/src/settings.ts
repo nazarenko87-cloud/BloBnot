@@ -6,7 +6,6 @@ import { el, isPhone } from './dom'
 import { changePassword } from './password'
 import { tr } from './i18n'
 import { change, run, screen } from './state'
-import { ACCENTS, STYLES, coloursOf, hasOwnAccent, isAlwaysDark } from './styles'
 
 const SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5]
 type Pairs = [value: string, label: string][]
@@ -42,22 +41,6 @@ export function openSettings(storage: Storage[]) {
   const leaving = (label: string, job: () => Promise<unknown>) =>
     el('button', { onclick: () => { dialog.close(); run(job) } }, tr(label))
 
-  const styleButton = ({ id, name }: (typeof STYLES)[number]) => {
-    const isDark = isAlwaysDark(id) || matchMedia('(prefers-color-scheme: dark)').matches && screen.settings.themeMode === 'system'
-      || screen.settings.themeMode === 'dark'
-    const [page, , , surface, accent] = coloursOf(id, screen.settings.accentIndex, isDark)
-    const sample = el('i')
-    sample.style.background = `linear-gradient(90deg, ${page} 40%, ${surface} 40% 75%, ${accent} 75%)`
-    const option = el('button', { onclick: () => set('themeStyle', id) }, sample, tr(name))
-    option.setAttribute('aria-pressed', String(screen.settings.themeStyle === id))
-    return option
-  }
-  const accentButton = (colour: string, i: number) => {
-    const option = el('button', { className: 'dot', ariaLabel: `${tr('Accent colour')} ${i + 1}`, onclick: () => set('accentIndex', i) })
-    option.style.background = colour
-    option.setAttribute('aria-pressed', String(screen.settings.accentIndex === i))
-    return option
-  }
   const scale = () => {
     const now = screen.settings.editorScale
     const steps = [...new Set([...SCALES, now])].sort((a, b) => a - b)
@@ -72,10 +55,6 @@ export function openSettings(storage: Storage[]) {
       row('Language', isPhone() ? '' : 'Saved with the vault, so it follows it to other PCs.',
         choice('language', [['system', tr(isPhone() ? 'System' : 'As on this computer')], ['en', 'English'], ['ru', 'Русский'], ['uk', 'Українська']])),
       row('Colour mode', '', choice('themeMode', [['system', tr('System')], ['light', tr('Light')], ['dark', tr('Dark')]])),
-      el('strong', {}, tr('Theme style')), el('div', { className: 'styles' }, ...STYLES.filter((s) => !s.isOlder).map(styleButton)),
-      el('strong', {}, tr('Other styles')), el('div', { className: 'styles' }, ...STYLES.filter((s) => s.isOlder).map(styleButton)),
-      ...(hasOwnAccent(screen.settings.themeStyle)
-        ? [row('Accent colour', '', el('div', { className: 'accents' }, ...ACCENTS.map(accentButton)))] : []),
     ]],
     ['Editor', () => [
       toggle('openForReading', 'Open notes for reading',

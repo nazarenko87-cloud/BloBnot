@@ -1,0 +1,61 @@
+name: CI
+
+# Every push: run the tests and prove that the installer and the Linux
+# packages still work. Releases come from release.yml on a version tag.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+env:
+  RUST_VERSION: '1.99.1'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            mcp/package-lock.json
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev
+          rustup toolchain install "$RUST_VERSION" --profile minimal -c clippy -c rustfmt
+          rustup default "$RUST_VERSION"
+
+      - name: Pages
+        working-directory: app
+        run: |
+          npm ci
+          npm run build
+          node --test 'tests/unit/*.test.ts'
+
+      - name: Program
+        run: |
+          cargo fmt --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+      - name: MCP server
+        working-directory: mcp
+        run: |
+          npm ci
+          npm test
+
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: 0.0.0-ci
+
+  linux:
+    uses: ./.github/workflows/linux.yml
+    with:
+      version: 0.0.0-ci

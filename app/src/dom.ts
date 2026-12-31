@@ -1,3 +1,5 @@
+/** Only there can a page be printed into a file without asking. */
+export const isWindows = navigator.userAgent.includes('Windows')
 /** Whether these are the pages of a phone, not the window of a PC. */
 export const isPhone = () => document.body.classList.contains('phone')
 

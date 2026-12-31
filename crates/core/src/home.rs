@@ -16,6 +16,7 @@ use crate::small_files::lock;
 const SALT: &str = "pwSalt";
 const HASH: &str = "pwHash";
 const VAULT: &str = "vault";
+const OPENED: &str = "openedBy3";
 /// So much of a vault's hash names the folder of its small files.
 const KEY_LENGTH: usize = 16;
 const SALT_BYTES: usize = 16;
@@ -75,6 +76,22 @@ impl Home {
         let _files = lock(&self.files);
         let mut settings = read_object_leniently(&self.settings_path())?;
         settings.insert(VAULT.into(), id.into());
+        replace_file(&self.settings_path(), &Value::Object(settings).to_string())
+    }
+
+    /// Whether version 3 has opened the vault `id` before.
+    pub fn was_opened(&self, id: &str) -> Result<bool> {
+        let settings = read_object_leniently(&self.settings_path())?;
+        let opened = settings.get(OPENED).and_then(Value::as_array);
+        Ok(opened.is_some_and(|ids| ids.iter().any(|known| known == id)))
+    }
+
+    pub fn set_opened(&self, id: &str) -> Result<()> {
+        let _files = lock(&self.files);
+        let mut settings = read_object_leniently(&self.settings_path())?;
+        let mut opened = settings.get(OPENED).and_then(Value::as_array).cloned().unwrap_or_default();
+        opened.push(id.into());
+        settings.insert(OPENED.into(), opened.into());
         replace_file(&self.settings_path(), &Value::Object(settings).to_string())
     }
 
@@ -171,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn the_phone_goes_on_with_the_vault_of_2x() {
+    fn the_vault_of_2x_is_gone_on_with() {
         let dir = tempfile::tempdir().unwrap();
         let home = Home::new(dir.path());
         assert_eq!(home.vault().unwrap(), None);
@@ -180,6 +197,10 @@ mod tests {
         // SHA-1 of the address, worked out by another program.
         assert!(home.small_files_of("content://a/tree/b").ends_with("vaults/5ed1d13e7291d1a0"));
         home.set_vault("content://other").unwrap();
+        assert_eq!(home.vault().unwrap().unwrap(), "content://other");
+        assert!(!home.was_opened("content://other").unwrap());
+        home.set_opened("content://other").unwrap();
+        assert!(home.was_opened("content://other").unwrap() && !home.was_opened("content://a/tree/b").unwrap());
         assert_eq!(home.vault().unwrap().unwrap(), "content://other");
         assert!(home.has_password().unwrap(), "the password stays");
     }

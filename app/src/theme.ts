@@ -1,7 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { type Settings, setBars } from './api'
 import { isPhone } from './dom'
-import { NAMES, coloursOf, isAlwaysDark } from './styles'
+import { NAMES, coloursOf } from './styles'
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 let settings: Settings | null = null
@@ -9,9 +9,9 @@ systemDark.addEventListener('change', () => { if (settings) applyTheme(settings)
 
 export function applyTheme(next: Settings) {
   settings = next
-  const mode = isAlwaysDark(next.themeStyle) ? 'dark' : next.themeMode
+  const mode = next.themeMode
   const isDark = mode === 'dark' || (mode !== 'light' && systemDark.matches)
-  const colours = coloursOf(next.themeStyle, next.accentIndex, isDark)
+  const colours = coloursOf(isDark)
   const root = document.documentElement.style
   NAMES.forEach((name, i) => root.setProperty(`--${name}`, colours[i]))
   root.setProperty('color-scheme', isDark ? 'dark' : 'light')

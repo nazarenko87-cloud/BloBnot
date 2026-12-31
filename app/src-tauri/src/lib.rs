@@ -18,11 +18,11 @@ use commands::{boards, files, pages, views};
 #[cfg(desktop)]
 use session::Session;
 
-/// The program's own folder. Not the one of 2.x, which has settings of its own.
+/// The program's own folder, the one of 2.x: its vault and password stay.
 /// `BLOBNOT_HOME` names another one, to try things out.
 #[cfg(desktop)]
 fn home_dir() -> Option<PathBuf> {
-    let user = || env::home_dir().map(|home| home.join(".bloknot3"));
+    let user = || env::home_dir().map(|home| home.join(".bloknot"));
     env::var_os("BLOBNOT_HOME").map(PathBuf::from).or_else(user)
 }
 
@@ -61,7 +61,7 @@ pub fn run() {
             commands::unlock,
             commands::set_password,
             commands::open_vault,
-            commands::copy_vault,
+            commands::use_folder,
             commands::reload,
             commands::read_note,
             commands::select_note,
@@ -113,7 +113,6 @@ pub fn run() {
             files::open_attachment,
             files::save_attachment,
             files::delete_attachment,
-            files::copy_attachments,
             files::back_up,
             files::export_html,
             files::export_pdf,
@@ -127,8 +126,6 @@ pub fn run() {
             pages::matching,
             #[cfg(target_os = "android")]
             phone::pick_folder,
-            #[cfg(target_os = "android")]
-            phone::use_folder,
             #[cfg(target_os = "android")]
             phone::is_trial,
             #[cfg(target_os = "android")]

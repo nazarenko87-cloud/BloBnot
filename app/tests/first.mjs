@@ -1,0 +1,58 @@
+// The first start of version 3 on the vault of 2.x: a backup, then the notes as they were; and another folder.
+import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { launch, check, sleep, failures } from './cdp.mjs'
+const here = process.cwd().replaceAll('\\', '/'); const home = here + '/home5'; const vault = home + '/База'; const other = home + '/Другая'; const down = home + '/down'
+fs.rmSync(home, { recursive: true, force: true }); fs.cpSync('vault', vault, { recursive: true, preserveTimestamps: true })
+fs.mkdirSync(vault + '/attachments'); fs.writeFileSync(vault + '/attachments/a.txt', 'вложение')
+fs.mkdirSync(other); fs.writeFileSync(other + '/Одна.md', '# Одна\n')
+const known = () => JSON.parse(fs.readFileSync(home + '/settings.json', 'utf8'))
+fs.writeFileSync(home + '/settings.json', JSON.stringify({ vault, own: 'of 2.x' }))
+const files = () => Object.fromEntries(fs.readdirSync(vault, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
+  .map((f) => [(f.parentPath + '/' + f.name).replaceAll('\\', '/').slice(vault.length + 1), fs.readFileSync(f.parentPath + '/' + f.name, 'utf8')]))
+const before = files(); const J = JSON.stringify
+const a = await launch(process.argv[2], home, 9335, { BLOBNOT_DOWNLOADS: down })
+process.on('uncaughtException', async (e) => { console.log('FAIL', e.message); await a.shot('fail-first.png'); process.exit(1) })
+const gate = () => a.ev(`document.querySelector('#gate').innerText`)
+const button = (t, where = '#gate') => `([...document.querySelectorAll('${where} button')].find(b=>b.textContent.startsWith(${J(t)})))`
+await a.until(`document.querySelector('#gate .path')`)
+check('a backup comes first', (await gate()).includes('Сначала бэкап') && (await gate()).includes(vault) && await a.ev(`document.querySelectorAll('#cards button').length===0`))
+await a.shot('12-backup.png')
+check('no way around it yet', await a.ev(`${button('Открыть без')}.hidden`))
+await a.click(button('Сделать бэкап')); await a.until(`document.querySelector('#gate .error').textContent`)
+check('a failed backup is told', await a.ev(`!${button('Открыть без')}.hidden && document.querySelector('#shell').hidden`), await a.ev(`document.querySelector('#gate .error').textContent`))
+check('nothing is written before', J(files()) === J(before) && !known().openedBy3)
+fs.mkdirSync(down); await a.click(button('Сделать бэкап')); await a.until(`document.querySelectorAll('#cards button').length>300`)
+const zip = fs.readdirSync(down)
+const packed = JSON.parse(execFileSync('python', ['-X', 'utf8', '-c', 'import zipfile,json,sys; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps({n:z.read(n).decode() for n in z.namelist()}))', down + '/' + zip[0]], { encoding: 'utf8', maxBuffer: 1e8 }))
+const sorted = (o) => J(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : 1)))
+check('the backup has every file', zip.length === 1 && zip[0].startsWith('База-backup-') && sorted(packed) === sorted(before), Object.keys(packed).length)
+await sleep(600); const now = files()
+check('opening changes no file', Object.keys(before).every((f) => now[f] === before[f]), Object.keys(now).filter((f) => now[f] !== before[f]).join())
+await a.click(`([...document.querySelectorAll('#cards button')].find(b=>b.querySelector('strong').textContent==='Проба'))`); await a.until(`document.querySelector('#title').value==='Проба'`)
+await a.key('e', 'KeyE', 2); await a.until(`!document.querySelector('#writing').hidden`); await a.ev(`document.querySelector('.cm-content').focus()`); await a.key('End', 'End', 2); await a.type('в базе')
+await a.until(`document.querySelector('#status').textContent==='Сохранено'`); check('writing goes into the vault', fs.readFileSync(vault + '/Дом/Проба.md', 'utf8').endsWith('в базе'))
+// Another PC writes a note: the button brings it.
+fs.writeFileSync(vault + '/С другого ПК.md', '# С другого ПК\n'); await a.click('#refresh'); await a.until(`document.querySelector('#toasts').textContent.includes('обновлены')`)
+check('refresh finds a new note', (await a.ev(`document.querySelector('#cards').textContent`)).includes('С другого ПК') && await a.ev(`!document.querySelector('#refresh').disabled`))
+await a.ev('location.reload()'); await sleep(300); await a.until(`document.querySelectorAll('#cards button').length>300`)
+check('the next start asks nothing', J(known().openedBy3) === J([vault]) && known().own === 'of 2.x')
+// The system's dialog is played: it gives the other folder.
+await a.ev(`(()=>{const real=window.fetch.bind(window);window.fetch=(url,o)=>decodeURIComponent(String(url)).endsWith('plugin:dialog|open')?Promise.resolve(new Response(${J(J(other))},{headers:{'Tauri-Response':'ok','Content-Type':'application/json'}})):real(url,o)})()`)
+await a.click(button('Настройки', '.tools')); await a.click(button('Хранение', '.settings-window nav')); await a.until(`document.querySelector('.tab-body').textContent.includes(${J(vault)})`); await a.shot('13-storage.png')
+await a.click(button('Выбрать другую', '.tab-body')); await a.until(`document.querySelector('#gate .path')?.textContent===${J(other)}`)
+check('another folder is backed up too', known().vault === other)
+fs.renameSync(other, other + '-нет'); await a.ev('location.reload()'); await a.until(`${button('Повторить')}||${button('Ещё раз')}||${button('Попробовать')}`)
+check('a folder that is away is told, not made', (await gate()).includes(other) && await a.ev(`!!${button('Выбрать другую')}`) && !fs.existsSync(other), await gate()); await a.shot('14-away.png')
+fs.renameSync(other + '-нет', other); await a.click('#gate .accent'); await a.until(button('Сделать бэкап')); await a.click(button('Сделать бэкап')); await a.until(`document.querySelectorAll('#cards button').length===1`)
+check('it opens once it is back', fs.readdirSync(down).length === 2)
+// A password from 2.x stands before the backup too.
+const third = home + '/Третья'; fs.mkdirSync(third); fs.writeFileSync(third + '/Т.md', 'т')
+await a.ev(`window.__TAURI_INTERNALS__.invoke('set_password',{current:'',new:'секрет'})`)
+await a.ev(`window.__TAURI_INTERNALS__.invoke('use_folder',{id:${J(third)}})`); const locked = known(); a.child.kill(); await sleep(1200)
+const b = await launch(process.argv[2], home, 9335, { BLOBNOT_DOWNLOADS: down })
+await b.until(`document.querySelector('#gate input[type=password]')`)
+check('nothing is packed or switched before the password', (await b.ev(`Promise.all(['back_up','use_folder'].map((c)=>window.__TAURI_INTERNALS__.invoke(c,{id:'x',onProgress:'__CHANNEL__:1'}).then(()=>'went',(e)=>JSON.stringify(e)))).then((r)=>r.join())`)).split('Enter the password first').length === 3 && J(known()) === J(locked) && fs.readdirSync(down).length === 2)
+await b.click('#gate input'); await b.type('секрет'); await b.click('#gate .accent'); await b.until(`document.querySelector('#gate .path')?.textContent===${J(third)}`)
+check('after the password a backup is asked for', !known().openedBy3.includes(third)); b.child.kill()
+console.log('logs', a.logs); a.child.kill(); setTimeout(() => process.exit(failures()), 800)

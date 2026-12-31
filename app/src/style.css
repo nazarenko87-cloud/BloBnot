@@ -1,4 +1,4 @@
-:root { color-scheme: light dark; }
+:root { color-scheme: light dark; --hot-ink: light-dark(#963f0a, #ffb084); --hot-wash: light-dark(#e07a3f24, #e07a3f29); --hot-deep: #b4531a; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -12,8 +12,8 @@ button:hover { background: var(--active, ButtonFace); }
 :focus-visible { outline: 2px solid var(--accent, Highlight); outline-offset: -2px; }
 input { background: var(--surface, Field); border: 1px solid var(--border, ButtonBorder); border-radius: 8px; padding: 7px 10px; }
 .icon { width: 32px; height: 32px; padding: 0; font-size: 17px; line-height: 1; flex: none; }
-.accent { background: var(--accent, #1665cb); color: var(--on-accent, #fff); }
-.accent:hover { background: var(--accent, #1665cb); filter: brightness(1.12); }
+.accent { background: var(--accent, #234e85); color: var(--on-accent, #fff); }
+.accent:hover { background: var(--accent, #234e85); filter: brightness(1.12); }
 .error { color: light-dark(#b3261e, #ff9a91); }
 
 #shell { height: 100%; display: grid; grid-template-columns: 210px 300px minmax(0, 1fr); }
@@ -30,6 +30,9 @@ input { background: var(--surface, Field); border: 1px solid var(--border, Butto
 #folders hr { width: 100%; border: none; border-top: 1px solid var(--border); margin: 6px 0; }
 [aria-current] { background: var(--active); }
 #folders [aria-current] span { font-weight: 600; }
+.hot-place { background: var(--hot-wash); color: var(--hot-ink); font-weight: 600; }
+.hot-place:is(:hover, [aria-current]) { background: light-dark(#e07a3f42, #e07a3f3d); }
+.hot-place small:not(:empty) { background: var(--hot-deep); color: #fff; border-radius: 10px; padding: 0 7px; font-weight: 700; }
 
 #list { background: var(--list); border-right: 1px solid var(--border); }
 #list header { display: flex; align-items: center; gap: 6px; padding: 12px 10px 8px 16px; }
@@ -37,6 +40,7 @@ input { background: var(--surface, Field); border: 1px solid var(--border, Butto
 #scope-count { color: var(--muted); flex: 1; }
 #open-search { margin: 0 12px 8px; text-align: left; background: var(--surface); border-color: var(--border); color: var(--muted); display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; overflow: hidden; }
 kbd { font: inherit; font-size: 12px; }
+#refresh:disabled { opacity: 0.4; }
 #cards { flex: 1; overflow-y: auto; padding: 0 12px 12px; }
 #cards li { content-visibility: auto; contain-intrinsic-height: auto 92px; padding-bottom: 6px; }
 #cards button { width: 100%; text-align: left; background: var(--surface); border-color: var(--border); padding: 9px 12px; display: block; }
@@ -127,6 +131,8 @@ img.sticker { width: 40px; height: 40px; vertical-align: middle; }
 #gate h1 { font-size: 22px; }
 #gate form, .ask form { display: grid; gap: 12px; }
 :is(.ask, #gate) label { display: grid; gap: 4px; }
+@keyframes appear { to { opacity: 1; } }
+#gate .waiting { opacity: 0; animation: appear 0.2s 0.4s forwards; }
 #gate .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 #gate button { border-color: var(--border, ButtonBorder); padding: 8px 14px; }
 .path { overflow-wrap: anywhere; font-weight: 600; }

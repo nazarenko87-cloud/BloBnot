@@ -22,7 +22,7 @@ export type Shelf = 'archive' | 'trash'
 export interface Shelved { path: string; title: string; modified: number }
 export interface Tabs { open: string[]; current: string | null }
 export interface Settings {
-  themeMode: string; themeStyle: string; accentIndex: number; editorScale: number; language: string
+  themeMode: string; editorScale: number; language: string
   livePreview: boolean; readableWidth: boolean; lineNumbers: boolean; openForReading: boolean
 }
 export interface Screen {
@@ -38,15 +38,13 @@ export interface Found {
   path: string; title: string; folder: string; modified: number; isSecret: boolean
   excerpt: [string, string, string] | null
 }
-export interface Start { isLocked: boolean; hasPassword: boolean; hasCopy: boolean; lacksAttachments: boolean; suggested: string | null }
+export interface Start { isLocked: boolean; hasPassword: boolean; hasVault: boolean; needsBackup: boolean; vault: string | null }
 
 export const start = () => invoke<Start>('start')
 export const unlock = (password: string) => invoke<boolean>('unlock', { password })
 /** False when `current` is not the password now; an empty `next` takes it off. */
 export const setPassword = (current: string, next: string) => invoke<boolean>('set_password', { current, new: next })
 export const openVault = () => invoke<Screen>('open_vault')
-/** Number of notes copied from the vault in `from`, which is only read. */
-export const copyVault = (from: string) => invoke<number | null>('copy_vault', { from })
 export const reload = () => invoke<Screen>('reload')
 export const readNote = (path: string, reveal: boolean) =>
   invoke<{ isSecret: boolean; body: string }>('read_note', { path, reveal })
@@ -74,8 +72,8 @@ export const matching = (query: string) => invoke<string[]>('matching', { query 
 /** On a phone: a folder the user picked, with the number of its notes. Nothing is changed yet. */
 export interface Offer { id: string; name: string | null; notes: number }
 export const pickFolder = () => invoke<Offer | null>('pick_folder')
-/** False when the password was not given yet. */
-export const useFolder = (id: string) => invoke<boolean>('use_folder', { id })
+/** The next `openVault` opens this one. */
+export const useFolder = (id: string) => invoke<void>('use_folder', { id })
 export const isTrial = () => invoke<boolean>('is_trial')
 /** False when the user chose no place for it. */
 export const savePage = (path: string, body: string) => invoke<boolean>('save_page', { path, body })
@@ -145,7 +143,6 @@ export const openAttachment = (name: string) => invoke<void>('open_attachment', 
 export const saveAttachment = (name: string, to: string) => invoke<void>('save_attachment', { name, to })
 /** False when another note names the file, which then stays. */
 export const deleteAttachment = (name: string) => invoke<boolean>('delete_attachment', { name })
-export const copyAttachments = (from: string) => invoke<number>('copy_attachments', { from })
 
 export const exportHtml = (path: string, body: string) => invoke<string>('export_html', { path, body })
 export const exportPdf = (path: string) => invoke<string>('export_pdf', { path })

@@ -5,12 +5,12 @@ import * as api from './api'
 import { openSheet, toast } from './dialogs'
 import { byId } from './dom'
 import { drawFoot } from './foot'
-import { askPassword, showFailure } from './gate'
+import { askPassword, showFailure, showWaiting } from './gate'
 import { errorText, setLanguage, tr } from './i18n'
 import { noteItems } from './notemenu'
 import * as pane from './pane'
 import { openDrawer } from './phonedrawer'
-import { askForFolder, chooseFolder, showWaiting } from './phonegate'
+import { askForFolder, chooseFolder } from './phonegate'
 import * as home from './phonehome'
 import * as quick from './phonequick'
 import { copy } from './reading'
@@ -101,7 +101,10 @@ function tellStale(error: unknown) {
   byId('stale').replaceChildren(errorText(error), again)
 }
 
-const drawBusy = () => { byId('busy').hidden = !isBusy && !refreshing }
+const drawBusy = () => {
+  byId('busy').hidden = !isBusy && !refreshing
+  byId<HTMLButtonElement>('refresh').disabled = refreshing !== null
+}
 
 /** Reads the folder again. That can take long, so the pages go on meanwhile. */
 function refresh(): Promise<void> {
@@ -179,6 +182,7 @@ function listen() {
   byId('open-drawer').onclick = () => openDrawer(storage)
   byId('new-note').onclick = () => quick.open({ title: '', text: '', folder: home.folder() })
   byId('note-menu').onclick = openNoteMenu
+  byId('refresh').onclick = () => { void refresh().then(() => { if (byId('stale').hidden) toast(tr('Notes refreshed')) }) }
   listenForPull()
   let leftAt = 0
   document.addEventListener('visibilitychange', () => {
@@ -198,7 +202,7 @@ async function start() {
 async function enter() {
   const now = await api.start()
   if (now.isLocked) await askPassword()
-  if (!now.hasCopy) await askForFolder(await api.isTrial())
+  if (!now.hasVault) await askForFolder(await api.isTrial())
   showWaiting()
   await state.reopen()
   byId('gate').hidden = true

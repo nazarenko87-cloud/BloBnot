@@ -8,18 +8,14 @@ use std::{
 #[cfg(desktop)]
 use blobnot_core::disk::Disk;
 use blobnot_core::{
-    attachments::{self, Attachments},
+    attachments::Attachments,
     backup::back_up,
     error::{Error, Result},
     home::{Home, Tabs},
     note::title_of,
     vault::Vault,
-    vault_copy::{copy_attachments, copy_vault},
 };
 use chrono::Local;
-
-/// The folder of the copy. No other vault can be opened by this version on a PC.
-const COPY_FOLDER: &str = "vault-copy";
 
 /// Which vault there is to open, and how.
 pub trait Place: Send + Sync {
@@ -27,23 +23,29 @@ pub trait Place: Send + Sync {
     fn open(&self, home: &Home) -> Result<Vault>;
 }
 
-/// On a PC: the copy in the program's own folder.
+/// On a PC: a folder the user chose.
 #[cfg(desktop)]
-struct Copy;
+struct Folder;
 
 #[cfg(desktop)]
-impl Place for Copy {
+impl Place for Folder {
     fn has_vault(&self, home: &Home) -> Result<bool> {
-        Ok(home.dir().join(COPY_FOLDER).is_dir())
+        Ok(home.vault()?.is_some())
     }
 
     fn open(&self, home: &Home) -> Result<Vault> {
-        let root = home.dir().join(COPY_FOLDER);
+        let root = PathBuf::from(home.vault()?.unwrap_or_default());
+        // A cloud drive that is not there yet must not look like an empty vault.
         if !root.is_dir() {
             return Err(Error::Unreachable(root.display().to_string()));
         }
         Vault::open(Box::new(Disk::new(&root)), &root, None)
     }
+}
+
+/// The files attached to the notes of `vault`.
+pub fn attachments(vault: &Vault) -> Attachments {
+    Attachments::new(Path::new(vault.id()))
 }
 
 pub struct Session {
@@ -62,7 +64,7 @@ struct State {
 impl Session {
     #[cfg(desktop)]
     pub fn new(home: PathBuf) -> Self {
-        Self::with(home, Box::new(Copy))
+        Self::with(home, Box::new(Folder))
     }
 
     pub fn with(home: PathBuf, place: Box<dyn Place>) -> Self {
@@ -73,30 +75,31 @@ impl Session {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn copy_path(&self) -> PathBuf {
-        self.home.dir().join(COPY_FOLDER)
+    /// The vault to open.
+    pub fn vault_id(&self) -> Result<Option<String>> {
+        self.home.vault()
     }
 
-    /// The files attached to the notes of the copy.
-    pub fn attachments(&self) -> Attachments {
-        Attachments::new(&self.copy_path())
+    /// Whether there is anything in the vault and version 3 did not open it
+    /// yet: a backup comes first then. An error when that cannot be seen, or a
+    /// drive that comes back a moment later would be opened without one.
+    pub fn needs_backup(&self) -> Result<bool> {
+        let Some(id) = self.home.vault()? else { return Ok(false) };
+        if self.home.was_opened(&id)? {
+            return Ok(false);
+        }
+        let mut items = fs::read_dir(&id).map_err(|_| Error::Unreachable(id))?;
+        Ok(items.next().is_some())
     }
 
-    /// Whether the copy was made without the attachments of the vault in
-    /// `from`, as the first copies were.
-    pub fn lacks_attachments(&self, from: &Path) -> bool {
-        let has = |vault: &Path| vault.join(attachments::FOLDER).is_dir();
-        self.copy_path().is_dir() && has(from) && !has(&self.copy_path())
-    }
-
-    /// Brings the attachments of the vault in `from`, which is only read.
-    pub fn copy_attachments(&self, from: &Path) -> Result<usize> {
-        copy_attachments(from, &self.copy_path())
-    }
-
-    /// Packs the copy into a new archive in `to`.
+    /// Packs the vault into a new archive in `to`. It need not be open.
     pub fn back_up(&self, to: &Path, progress: impl FnMut(f64)) -> Result<PathBuf> {
-        back_up(&self.copy_path(), to, Local::now().naive_local(), progress)
+        let open = self.state().vault.clone();
+        if let Some(vault) = open {
+            vault.flush()?;
+        }
+        let id = self.home.vault()?.unwrap_or_default();
+        back_up(Path::new(&id), to, Local::now().naive_local(), progress)
     }
 
     pub fn has_vault(&self) -> Result<bool> {
@@ -141,26 +144,17 @@ impl Session {
             return Ok(Some(vault.clone()));
         }
         let vault = Arc::new(self.place.open(&self.home)?);
+        if !self.home.was_opened(vault.id())? {
+            // When that is lost, a backup is only offered once more.
+            let _ = self.home.set_opened(vault.id());
+        }
         vault.restore_tabs(self.home.tabs(vault.id()));
         state.saved_tabs = vault.tabs();
         state.vault = Some(vault.clone());
         Ok(Some(vault))
     }
 
-    /// Makes the copy from the vault in `from`, which is only read, and closes
-    /// the one open until now.
-    pub fn copy_vault(&self, from: &Path) -> Result<usize> {
-        let mut state = self.state();
-        if let Some(vault) = &state.vault {
-            vault.flush()?;
-        }
-        let count = copy_vault(from, &self.copy_path())?;
-        state.vault = None;
-        Ok(count)
-    }
-
     /// Goes on with the vault `id` and closes the one open until now.
-    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn use_vault(&self, id: &str) -> Result<()> {
         let mut state = self.state();
         if let Some(vault) = &state.vault {
@@ -179,14 +173,6 @@ impl Session {
         if tabs != state.saved_tabs && self.home.save_tabs(vault.id(), &tabs).is_ok() {
             state.saved_tabs = tabs;
         }
-    }
-
-    /// The vault 2.x opened last, to offer it for the copy.
-    pub fn last_vault_of_2x(user_dir: &Path) -> Option<String> {
-        let text = fs::read_to_string(user_dir.join(".bloknot/settings.json")).ok()?;
-        let settings: serde_json::Value = serde_json::from_str(&text).ok()?;
-        let vault = settings.get("vault")?.as_str()?;
-        Path::new(vault).is_dir().then(|| vault.to_string())
     }
 }
 
@@ -216,28 +202,56 @@ mod tests {
 
     fn session() -> (tempfile::TempDir, Session) {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join("real/Work")).unwrap();
-        fs::write(dir.path().join("real/A.md"), "a").unwrap();
-        fs::write(dir.path().join("real/Work/B.md"), "b").unwrap();
+        fs::create_dir_all(dir.path().join("vault/Work")).unwrap();
+        fs::write(dir.path().join("vault/A.md"), "a").unwrap();
+        fs::write(dir.path().join("vault/Work/B.md"), "b").unwrap();
         let session = Session::new(dir.path().join("home"));
         (dir, session)
     }
 
+    fn choose(session: &Session, folder: PathBuf) {
+        session.use_vault(folder.to_str().unwrap()).unwrap();
+    }
+
     #[test]
-    fn only_the_copy_is_opened_and_written() {
+    fn a_vault_is_backed_up_before_it_is_opened_for_the_first_time() {
         let (dir, session) = session();
-        assert!(session.vault().is_err() && !session.has_vault().unwrap());
-        assert_eq!(session.copy_vault(&dir.path().join("real")), Ok(2));
+        assert!(!session.has_vault().unwrap() && !session.needs_backup().unwrap() && session.vault().is_err());
+        choose(&session, dir.path().join("vault"));
+        assert!(session.has_vault().unwrap() && session.needs_backup().unwrap());
+        let archive = session.back_up(dir.path(), |_| ()).unwrap();
+        assert!(archive.is_file() && session.needs_backup().unwrap(), "not opened yet");
+        assert_eq!(fs::read_dir(dir.path().join("vault")).unwrap().count(), 2, "nothing is added to the vault");
+        session.vault().unwrap().unwrap();
+        assert!(!session.needs_backup().unwrap());
+        assert!(!Session::new(dir.path().join("home")).needs_backup().unwrap());
+    }
+
+    #[test]
+    fn a_new_folder_needs_no_backup_later_either() {
+        let (dir, session) = session();
+        fs::create_dir(dir.path().join("new")).unwrap();
+        choose(&session, dir.path().join("new"));
+        assert!(!session.needs_backup().unwrap());
         let vault = session.vault().unwrap().unwrap();
-        save_note(&vault, "A.md", "a", "a, typed").unwrap();
-        assert_eq!(fs::read_to_string(dir.path().join("real/A.md")).unwrap(), "a");
-        assert_eq!(fs::read_to_string(dir.path().join("home/vault-copy/A.md")).unwrap(), "a, typed");
+        vault.create_note("First", "", Some("text")).unwrap();
+        assert!(dir.path().join("new/First.md").is_file() && !session.needs_backup().unwrap());
+    }
+
+    #[test]
+    fn a_vault_that_is_away_is_not_taken_for_an_empty_one() {
+        let (dir, session) = session();
+        let away = dir.path().join("away");
+        choose(&session, away.clone());
+        assert!(session.needs_backup().is_err());
+        assert!(session.vault().is_err() && session.back_up(dir.path(), |_| ()).is_err());
+        assert!(!away.exists());
     }
 
     #[test]
     fn nothing_is_given_before_the_password() {
         let (dir, session) = session();
-        session.copy_vault(&dir.path().join("real")).unwrap();
+        choose(&session, dir.path().join("vault"));
         assert!(session.set_password("", "secret").unwrap());
         let next = Session::new(dir.path().join("home"));
         assert!(next.vault().unwrap().is_none());
@@ -249,7 +263,7 @@ mod tests {
     #[test]
     fn tabs_come_back_at_the_next_start() {
         let (dir, session) = session();
-        session.copy_vault(&dir.path().join("real")).unwrap();
+        choose(&session, dir.path().join("vault"));
         let vault = session.vault().unwrap().unwrap();
         vault.select("Work/B.md", blobnot_core::moment::Moment::now()).unwrap();
         session.save_tabs(&vault);
@@ -260,9 +274,9 @@ mod tests {
     #[test]
     fn text_typed_in_a_note_that_went_away_is_kept() {
         let (dir, session) = session();
-        session.copy_vault(&dir.path().join("real")).unwrap();
+        choose(&session, dir.path().join("vault"));
         let vault = session.vault().unwrap().unwrap();
-        let file = dir.path().join("home/vault-copy/Work/B.md");
+        let file = dir.path().join("vault/Work/B.md");
         fs::remove_file(&file).unwrap();
         vault.reload().unwrap();
         assert_eq!(save_note(&vault, "Work/B.md", "b", "b, typed").unwrap(), "Work/B.md");

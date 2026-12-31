@@ -21,4 +21,3 @@ pub mod small_files;
 pub mod snippet;
 pub mod text;
 pub mod vault;
-pub mod vault_copy;

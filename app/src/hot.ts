@@ -43,7 +43,7 @@ function fill(host: HTMLElement, title: string, empty: string, tasks: api.Task[]
 export const tasksView: View = {
   name: 'tasks',
   build(host) {
-    const input = el('input', { type: 'text', placeholder: tr('New task — what needs doing?'), ariaLabel: tr('Add task (Enter)') })
+    const input = el('input', { type: 'text', className: 'hot-line', placeholder: tr('New task — what needs doing?'), ariaLabel: tr('Add task (Enter)') })
     const form = el('form', {}, input, el('button', { className: 'accent' }, tr('Add')))
     form.onsubmit = (e) => {
       e.preventDefault()
@@ -52,7 +52,7 @@ export const tasksView: View = {
       // The words stay in the line until they are safe.
       changeHot(() => api.addTask(text)).then(() => { if (input.value.trim() === text) input.value = '' }, showError)
     }
-    host.append(el('header', {}, el('h1', {}, tr('Hot tasks')), form,
+    host.append(el('header', {}, el('h1', { className: 'hot-title' }, tr('Hot tasks')), form,
       el('button', { onclick: () => run(openArchive), title: tr('Done tasks move to the archive after 30 days') }, tr('Archive'))),
     el('div', { className: 'columns' }, columns.open, columns.done))
     // It would bring up the keyboard over the tasks.
