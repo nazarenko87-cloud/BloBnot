@@ -116,6 +116,8 @@ pub fn run() {
             files::delete_attachment,
             files::back_up,
             files::export_html,
+            files::with_pictures,
+            files::save_export,
             files::export_pdf,
             files::note_context,
             pages::show_note,

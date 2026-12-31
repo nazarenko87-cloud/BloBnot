@@ -1,7 +1,7 @@
 // The pages of the phone, in the window of the PC at the size of a phone. What
 // only Android can do is played: picking a folder, printing, its back button.
 import fs from 'node:fs'
-import { launch, check, sleep, failures } from './cdp.mjs'
+import { BARE, launch, check, sleep, failures } from './cdp.mjs'
 const [exe] = process.argv.slice(2)
 const here = process.cwd(); const home = here + '/home-phone'
 for (const dir of [home, home + '-webview']) fs.rmSync(dir, { recursive: true, force: true })
@@ -65,6 +65,9 @@ try {
   check('secret hidden in list', !(await a.ev(`document.querySelector('#notes').textContent`)).includes('секретноеслово'))
   check('nothing is wider than the phone', await a.ev(`document.documentElement.scrollWidth<=390`))
   await a.shot('p03-home.png')
+  const look = `getComputedStyle(${note('CRLF')}).backgroundColor`; const [x, y] = await a.ev(`(()=>{const r=${note('CRLF')}.getBoundingClientRect();return [r.x+20,r.y+20]})()`); const was = await a.ev(look)
+  await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await sleep(50)
+  check('a card that was touched looks as the others', await a.ev(`${note('CRLF')}.matches(':hover')`) && await a.ev(look) === was)
   // Looks and folders.
   await a.click('#as-list'); await a.until(`!document.querySelector('.cards.two')`); check('as a list', true); await a.click('#as-list'); await a.until(`!!document.querySelector('.cards.two')`)
   await a.click('#by-folder'); await a.until(`document.querySelectorAll('.group').length>1`); check('by folders, closed', await a.ev(`document.querySelectorAll('.note').length===0`))
@@ -78,6 +81,8 @@ try {
   const t = performance.now(); await a.click(note('Проба')); await on('pane'); await a.until(`!!document.querySelector('#reading input')`)
   check('a note opens before its file is read', performance.now() - t < 700, Math.round(performance.now() - t))
   check('its name', await a.ev(`document.querySelector('#title').textContent`) === 'Проба'); await a.shot('p05-reading.png')
+  check('a finger beside a box still hits it', await a.ev(`(()=>{const b=document.querySelector('#reading input'),r=b.getBoundingClientRect();return document.elementFromPoint(r.left-9,r.top+r.height/2)===b})()`))
+  check('every button is as large as a finger', await a.ev(`[...document.querySelectorAll('#note-head button')].every(b=>b.offsetWidth>=48&&b.offsetHeight>=48)`))
   await a.click('#reading input'); await sleep(900); await back()
   check('back at once', await page() === 'home')
   await a.until(`window.played.calls.some(c=>c[0]==='flush')`); await sleep(1800)
@@ -89,6 +94,7 @@ try {
   // Writing.
   await find('Заметка 5'); await open('Заметка 5')
   await a.click('#mode'); await a.until(`!document.querySelector('#writing').hidden`); await a.ev(`document.querySelector('.cm-content').focus()`)
+  check('every button shows its sign', await a.ev(BARE) === '', await a.ev(BARE))
   await a.key('End', 'End', 2); await a.type('с телефона'); await a.shot('p06-writing.png')
   const f5 = files().find((f) => f.endsWith('Заметка 5.md'))
   await back(); await sleep(600); check('typed text saved on leaving', read(f5).endsWith('с телефона'))

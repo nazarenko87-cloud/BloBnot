@@ -10,8 +10,11 @@ import { change, run, screen } from './state'
 const SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5]
 type Pairs = [value: string, label: string][]
 
-const row = (label: string, note: string, ...controls: HTMLElement[]) => el('div', { className: 'row' },
-  el('div', {}, el('strong', {}, tr(label)), ...(note ? [el('small', {}, tr(note))] : [])), ...controls)
+const row = (label: string, note: string, ...controls: HTMLElement[]) => {
+  for (const control of controls) if (control instanceof HTMLSelectElement) control.ariaLabel = tr(label)
+  return el('div', { className: 'row' },
+    el('div', {}, el('strong', {}, tr(label)), ...(note ? [el('small', {}, tr(note))] : [])), ...controls)
+}
 
 /** Something to do with the vault, from its page of the settings. */
 export interface Storage { label: string; note: string; button: string; run: () => Promise<unknown> }

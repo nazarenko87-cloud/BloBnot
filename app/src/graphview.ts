@@ -159,7 +159,7 @@ function listen() {
 export const graph: View = {
   name: 'graph',
   build(host) {
-    search.placeholder = tr('Find in graph')
+    search.placeholder = search.ariaLabel = tr('Find in graph')
     search.value = ''
     search.oninput = paint
     search.onkeydown = (e) => {

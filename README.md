@@ -19,7 +19,7 @@ lives outside the app folder, so it survives updates.
   `##`, `[[ ]]` and backticks stay hidden except on the line you are editing. A formatting
   toolbar, images, and paste-a-screenshot into a note.
 - **Boards** — notes and texts as cards with arrows between them, in the open
-  [JSON Canvas](https://jsoncanvas.org) format.
+  [JSON Canvas](https://jsoncanvas.org) format; saved as a picture or a file from the ⋯ menu.
 - **Picks up where you left off** — the window reopens at the same size and place, with the
   same notes open as tabs.
 - **Folders** — rename, delete and colour.

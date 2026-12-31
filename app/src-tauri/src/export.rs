@@ -57,8 +57,8 @@ fn escaped(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-/// A page that needs no other files: `load` gives the bytes of its pictures.
-pub fn html_page(title: &str, body: &str, load: impl Fn(&str) -> Option<(&'static str, Vec<u8>)>) -> String {
+/// `body` with its pictures inside: `load` gives their bytes.
+pub fn with_pictures(body: &str, load: impl Fn(&str) -> Option<(&'static str, Vec<u8>)>) -> String {
     let mut parts = body.split("<img src=\"");
     let mut whole = parts.next().unwrap_or_default().to_string();
     for part in parts {
@@ -66,6 +66,12 @@ pub fn html_page(title: &str, body: &str, load: impl Fn(&str) -> Option<(&'stati
         let data = load(address).map(|(kind, bytes)| format!("data:{kind};base64,{}", BASE64_STANDARD.encode(bytes)));
         whole += &format!("<img src=\"{}\"{rest}", data.as_deref().unwrap_or(address));
     }
+    whole
+}
+
+/// A page that needs no other files: `load` gives the bytes of its pictures.
+pub fn html_page(title: &str, body: &str, load: impl Fn(&str) -> Option<(&'static str, Vec<u8>)>) -> String {
+    let whole = with_pictures(body, load);
     let title = escaped(title);
     format!(
         "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n<style>{PAGE_STYLE}</style>\n\

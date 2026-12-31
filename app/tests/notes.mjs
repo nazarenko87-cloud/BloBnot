@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { launch, check, sleep, failures } from './cdp.mjs'
+import { BARE, launch, check, sleep, failures } from './cdp.mjs'
 const [exe] = process.argv.slice(2)
 const here = process.cwd(); const home = here + '/home'
 fs.rmSync(home, { recursive: true, force: true }); fs.cpSync('vault', home + '/vault-copy', { recursive: true, preserveTimestamps: true })
@@ -16,6 +16,8 @@ try {
   await a.click(card('Проба')); await a.until(`document.querySelector('#title').value==='Проба'`)
   await a.until(`document.querySelector('#reading input')`); await a.shot('03-reading.png')
   check('fields hidden while reading', !(await a.ev(`document.querySelector('#reading').textContent`)).includes('status:'))
+  check('a reminder shows its time', (await a.ev(`document.querySelector('#reading .reminder').textContent`)).endsWith('2027-01-05 10:00'))
+  check('a box is called by its line', await a.ev(`document.querySelector('#reading input').ariaLabel`) === 'купить краску')
   await a.click('#reading input'); await sleep(1300)
   check('box ticked in the file', read('Дом/Проба.md').includes('- [x] купить краску') && read('Дом/Проба.md').startsWith('---\nstatus: open\n---'))
   await a.click(`(document.querySelectorAll('#reading input')[2])`); await sleep(1300)
@@ -25,6 +27,7 @@ try {
   // writing
   await a.key('e', 'KeyE', 2); await a.until(`!document.querySelector('#writing').hidden`)
   await a.ev(`document.querySelector('.cm-content').focus()`); await a.key('End', 'End', 2)
+  check('every button shows its sign', await a.ev(BARE) === '', await a.ev(BARE))
   await a.type('напечатано'); check('status shows typing', await a.ev(`document.querySelector('#status').textContent`) === '…')
   await a.until(`document.querySelector('#status').textContent==='Сохранено'`)
   const f5 = fs.readdirSync(home + '/vault-copy', { recursive: true }).find((p) => p.endsWith('Заметка 5.md'))

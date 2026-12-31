@@ -3,9 +3,11 @@ import * as api from './api'
 import * as model from './board'
 import { TONES } from './boardcards'
 import type { Point } from './boardlines'
+import { pictureOf } from './boardpicture'
 import * as sheet from './boardsheet'
 import { type Item, ask, openColours, openMenu, openMenuUnder, showError, toast } from './dialogs'
 import { el, iconButton } from './dom'
+import { finish } from './exports'
 import { errorText, tr } from './i18n'
 import * as pane from './pane'
 import { chooseNote } from './search'
@@ -222,21 +224,31 @@ async function deleteBoard() {
   })
 }
 
+/** Writes the open board to the downloads: as a picture, or as it is, for BloBnot and Obsidian. */
+const exportBoard = (kind: 'png' | 'canvas') => finish(() => pane.enqueue(async () => {
+  const drawn = sheet.drawn()
+  if (!open || !drawn) return null
+  const bytes = kind === 'png' ? await pictureOf(drawn.copy, drawn.place) : new TextEncoder().encode(textNow())
+  return api.saveExport(`${open.name}.${kind}`, bytes)
+}))
+
 function header(): HTMLElement {
   const button = (label: string, title: string, onclick: () => void) => el('button', { title, onclick }, label)
-  const more = iconButton('⋯', tr('Board actions'), () => openMenuUnder(more, [
+  const more = iconButton('more', tr('Board actions'), () => openMenuUnder(more, [
+    ...(model.shownItems(now()).length ? [{ label: tr('Export picture (PNG)'), run: () => void exportBoard('png') },
+      { label: tr('Export board file (.canvas)'), run: () => void exportBoard('canvas') }] : []),
     { label: tr('Rename…'), run: () => run(renameBoard) }, { label: tr('Delete'), run: () => run(deleteBoard) }]))
-  Object.assign(parts.undo, { className: 'icon', textContent: '↶', title: `${tr('Undo')} (Ctrl+Z)`, onclick: () => step(model.undo) })
-  Object.assign(parts.redo, { className: 'icon', textContent: '↷', title: `${tr('Redo')} (Ctrl+Y)`, onclick: () => step(model.redo) })
+  Object.assign(parts.undo, { className: 'icon i-undo', title: `${tr('Undo')} (Ctrl+Z)`, onclick: () => step(model.undo) })
+  Object.assign(parts.redo, { className: 'icon i-redo', title: `${tr('Redo')} (Ctrl+Y)`, onclick: () => step(model.redo) })
   Object.assign(parts.zoom, { className: 'icon zoom', title: tr('Show all'), onclick: sheet.fit })
   Object.assign(parts.names, { ariaLabel: tr('Boards'), onchange: () => { const { value } = parts.names; run(() => pane.enqueue(() => openBoard(value))) } })
   parts.tools.replaceChildren(more,
     button(tr('+ Text'), tr('A short text of its own (double click on the board)'), () => addText(sheet.middle())),
     button(tr('+ Note'), tr('A card of a note'), () => run(() => addNote(sheet.middle()))),
-    parts.undo, parts.redo, iconButton('−', tr('Smaller'), () => sheet.zoom(-1)), parts.zoom, iconButton('+', tr('Larger'), () => sheet.zoom(1)))
+    parts.undo, parts.redo, iconButton('minus', tr('Smaller'), () => sheet.zoom(-1)), parts.zoom, iconButton('plus', tr('Larger'), () => sheet.zoom(1)))
   parts.status.textContent = ''
   return el('header', {}, el('h1', {}, tr('Boards')), parts.names,
-    iconButton('+', tr('New board'), () => run(createBoard), 'icon accent'), parts.tools, parts.status)
+    iconButton('plus', tr('New board'), () => run(createBoard), 'accent'), parts.tools, parts.status)
 }
 
 function onKey(e: KeyboardEvent) {

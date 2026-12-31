@@ -124,7 +124,9 @@
   "Enter the password first": "Спершу введіть пароль",
   "Export HTML": "Експорт у HTML",
   "Export PDF": "Експорт у PDF",
+  "Export board file (.canvas)": "Зберегти файл дошки (.canvas)",
   "Export failed: {error}": "Не вдалося експортувати: {error}",
+  "Export picture (PNG)": "Експорт у зображення (PNG)",
   "Field name": "Назва поля",
   "Find": "Знайти",
   "Find in graph": "Знайти у графі",
@@ -263,6 +265,7 @@
   "Search notes…": "Пошук у нотатках…",
   "Search titles and fields": "Шукати в назвах і полях",
   "Search titles and texts…": "Шукати в назвах і текстах…",
+  "Secret note": "Секретна нотатка",
   "Security": "Безпека",
   "Set a reminder…": "Нагадати…",
   "Set glyph…": "Вибрати значок…",
@@ -366,6 +369,5 @@
   "{count} note": "Нотаток: {count}",
   "{count} notes": "Нотаток: {count}",
   "{n} words · {m} min": "Слів: {n} · {m} хв",
-  "↑ ↓ to choose  ·  Enter to open  ·  Esc to close": "↑ ↓ — вибір  ·  Enter — відкрити  ·  Esc — закрити",
-  "🔒 Secret note": "🔒 Секретна нотатка"
+  "↑ ↓ to choose  ·  Enter to open  ·  Esc to close": "↑ ↓ — вибір  ·  Enter — відкрити  ·  Esc — закрити"
 }

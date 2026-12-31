@@ -58,16 +58,16 @@ function addField() {
 }
 
 export function drawToolbar() {
-  const edit = (sign: string, tip: string, job: (view: EditorView) => void) =>
-    iconButton(sign, tr(tip), () => pane.withEditor(job))
-  const line = (sign: string, tip: string, start: string) => edit(sign, tip, (view) => startLines(view, start))
-  const stickers = iconButton('☺', tr('Sticker'), () => openStickers(stickers))
+  const edit = (name: string, tip: string, job: (view: EditorView) => void) =>
+    iconButton(name, tr(tip), () => pane.withEditor(job))
+  const line = (name: string, tip: string, start: string) => edit(name, tip, (view) => startLines(view, start))
+  const stickers = iconButton('smile', tr('Sticker'), () => openStickers(stickers))
   byId('tools').replaceChildren(
-    edit('B', 'Bold', toggleMark('**')), edit('I', 'Italic', toggleMark('*')), line('H', 'Heading', '# '), el('i'),
-    line('•', 'Bullet list', '- '), line('1.', 'Numbered list', '1. '), line('☑', 'Checklist', '- [ ] '), el('i'),
-    iconButton('🔗', tr('Link to note (Ctrl+K)'), () => run(linkNote)),
-    ...(isPhone() ? [] : [iconButton('📎', tr('Attach file'), () => run(attach))]), stickers,
-    iconButton('⏰', tr('Reminder on line (at cursor)'), () => run(remindOfLine)),
-    iconButton('▤', tr('Add a field (shows in Table)'), addField),
+    edit('bold', 'Bold', toggleMark('**')), edit('italic', 'Italic', toggleMark('*')), line('heading', 'Heading', '# '), el('i'),
+    line('list', 'Bullet list', '- '), line('numbers', 'Numbered list', '1. '), line('checklist', 'Checklist', '- [ ] '), el('i'),
+    iconButton('link', tr('Link to note (Ctrl+K)'), () => run(linkNote)),
+    ...(isPhone() ? [] : [iconButton('clip', tr('Attach file'), () => run(attach))]), stickers,
+    iconButton('bell', tr('Reminder on line (at cursor)'), () => run(remindOfLine)),
+    iconButton('field', tr('Add a field (shows in Table)'), addField),
   )
 }

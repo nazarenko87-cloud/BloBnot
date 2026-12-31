@@ -15,7 +15,8 @@ const FOREIGN = { nodes: [{ id: 'g', type: 'group', label: 'Рамка', x: -20,
   { id: 'h', type: 'text', text: '<img src=x onerror="window.hacked=1">**жир**', x: 300, y: 200, width: 240, height: 100, color: '"red;' }, { id: 'odd' }],
   edges: [{ id: 'e', fromNode: 's', toNode: 'l', fromEnd: 'arrow' }], more: { a: 1 } }
 fs.writeFileSync(at('Чужая.canvas'), J(FOREIGN)); fs.writeFileSync(at('Сломанная.canvas'), '{ нет')
-const a = await launch(process.argv[2], home, 9337)
+const down = here + '/down6'; fs.rmSync(down, { recursive: true, force: true }); fs.mkdirSync(down)
+const a = await launch(process.argv[2], home, 9337, { BLOBNOT_DOWNLOADS: down })
 const byText = (sel, t) => `([...document.querySelectorAll(${J(sel)})].find(b=>b.textContent.startsWith(${J(t)})))`
 const text = (sel) => a.ev(`document.querySelector(${J(sel)})?.textContent ?? ''`)
 const press = (t) => a.click(byText('dialog button', t))
@@ -58,10 +59,18 @@ await step('change', async () => {
   check('a card is resized', await onDisk(() => { const n = node(isNote('Дом/Проба.md')); return n.width === 300 && n.height === 180 }), J(node(isNote('Дом/Проба.md'))))
   await menu(card('Купить'), 'Цвет'); await a.click('.colours button:nth-child(4)'); check('a card is coloured', await onDisk(() => node((n) => n.type === 'text').color === '4')); await a.shot('b1-board.png')
 })
+await step('export', async () => {
+  const more = async (item) => { await a.click('.board-tools .i-more'); await a.until(`document.querySelector('.menu')`); await a.click(byText('.menu button', item)); await toast('Сохранено') }
+  await more('Экспорт в картинку'); const png = fs.readFileSync(down + '/Планы.png')
+  // A plain sheet of this size would take some kilobytes.
+  check('the board as a picture', png.toString('latin1', 1, 4) === 'PNG' && png.readUInt32BE(16) > 1000 && png.length > 20000, [png.readUInt32BE(16), png.readUInt32BE(20), png.length])
+  await more('Сохранить файл доски'); check('the board as a file', await onDisk(() => J(JSON.parse(fs.readFileSync(down + '/Планы.canvas', 'utf8'))) === J(board())))
+  await more('Экспорт в картинку'); check('never over another file', await onDisk(() => fs.existsSync(down + '/Планы (1).png')))
+  // The messages lie over the cards.
+  await a.until(`!document.querySelector('.toast')`)
+})
 await step('undo', async () => {
-  const full = J(board()); await a.click(card('Проба')); await a.key('Delete', 'Delete'); await sleep(50)
-  // The key helper knows no Delete code: the menu does the same.
-  if (await a.ev(`!!${card('Проба')}`)) await menu(card('Проба'), 'Убрать')
+  const full = J(board()); await a.click(card('Проба')); await a.key('Delete', 'Delete'); await a.until(`!${card('Проба')}`)
   check('its arrow goes too', await onDisk(() => board().nodes.length === 1 && board().edges.length === 0)); check('the note stays', read('Дом/Проба.md') === before[Object.keys(before).find((f) => f.endsWith('Проба.md'))])
   await a.key('z', 'KeyZ', 2); check('Ctrl+Z brings both back', await onDisk(() => J(board()) === full)); await a.key('y', 'KeyY', 2); check('Ctrl+Y does it again', await onDisk(() => board().nodes.length === 1)); await sleep(50); await a.key('я', 'KeyZ', 2); check('undo on a Russian keyboard', await onDisk(() => J(board()) === full))
   await a.click(byText('#folders button', 'Таблица')); await a.until(`document.querySelector('#view input')`); await a.click('#view input'); await a.key('z', 'KeyZ', 2); await sleep(1200); check('elsewhere Ctrl+Z is not for the board', J(board()) === full); await view(); await a.until(card('Купить'))
@@ -93,7 +102,7 @@ await step('others', async () => {
   check('two changes at once are both kept', !!copy && read(copy).includes('их правка') && !read('Планы.canvas').includes('Obsidian'), copy)
 })
 await step('board', async () => {
-  const more = async (item) => { await a.click(`(${byText('.board-tools button', '⋯')})`); await a.until(`document.querySelector('.menu')`); await a.click(byText('.menu button', item)) }
+  const more = async (item) => { await a.click('.board-tools .i-more'); await a.until(`document.querySelector('.menu')`); await a.click(byText('.menu button', item)) }
   const was = read('Планы.canvas'); await more('Переименовать'); await a.until(`document.querySelector('dialog.ask')`); await a.ev(`document.querySelector('dialog.ask input').value='Дача'`); await press('Переименовать'); await a.until(`document.querySelector('#view select').value==='Дача'`); check('a board is renamed', read('Дача.canvas') === was && !fs.existsSync(at('Планы.canvas')))
   await more('Удалить'); await toast('.trash'); check('a deleted board is in the trash', read('.trash/Дача.canvas') === was && !fs.existsSync(at('Дача.canvas'))); await a.click(byText('.toast button', 'Вернуть')); await a.until(`document.querySelector('#view select').value==='Дача'`); check('and comes back', read('Дача.canvas') === was); await a.until(card('Проба два'))
 })

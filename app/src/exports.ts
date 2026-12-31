@@ -12,11 +12,13 @@ function sheet(card: api.Card): string {
   const body = html(pane.text())
   const hasTitle = new RegExp(`^<h1>${RegExp.escape(el('p', {}, card.title).innerHTML)}</h1>`).test(body)
   const top = el('div', {}, ...(hasTitle ? [] : [el('h1', {}, card.title)]), ...(fields.length ? [el('dl', {}, ...fields)] : []))
-  return top.innerHTML + body.replaceAll('<input type="checkbox"', '<input type="checkbox" disabled')
+  // A page of its own has no signs of the program.
+  const plain = body.replaceAll('<i class="i-bell"></i>', '⏰').replaceAll('<i class="i-picture"></i>', '🖼')
+  return top.innerHTML + plain.replaceAll('<input type="checkbox"', '<input type="checkbox" disabled')
 }
 
 /** `job` gives where the file is, or null when there is nothing to tell. */
-async function finish(job: () => Promise<string | null>) {
+export async function finish(job: () => Promise<string | null>) {
   try {
     const path = await job()
     if (path !== null) toast(tr('Saved: {path}', { path }))

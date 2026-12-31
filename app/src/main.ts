@@ -96,9 +96,9 @@ const actions: list.Actions = {
     { label: 'Table', view: table }, { label: 'Graph', view: graph }, { label: 'Boards', view: boardview.boards },
   ],
   tools: [
-    { label: 'Calculator', run: openCalculator }, { label: 'Archive', run: () => run(() => openShelf('archive')) },
-    { label: 'Trash', run: () => run(() => openShelf('trash')) }, { label: 'Settings', run: () => openSettings(storage) },
-    { label: 'Fullscreen', run: () => run(toggleFullscreen) },
+    { label: 'Calculator', sign: 'calculator', run: openCalculator }, { label: 'Archive', sign: 'archive', run: () => run(() => openShelf('archive')) },
+    { label: 'Trash', sign: 'trash', run: () => run(() => openShelf('trash')) }, { label: 'Settings', sign: 'settings', run: () => openSettings(storage) },
+    { label: 'Fullscreen', sign: 'fullscreen', run: () => run(toggleFullscreen) },
   ],
 }
 

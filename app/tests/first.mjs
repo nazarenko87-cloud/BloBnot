@@ -39,7 +39,7 @@ await a.ev('location.reload()'); await sleep(300); await a.until(`document.query
 check('the next start asks nothing', J(known().openedBy3) === J([vault]) && known().own === 'of 2.x')
 // The system's dialog is played: it gives the other folder.
 await a.ev(`(()=>{const real=window.fetch.bind(window);window.fetch=(url,o)=>decodeURIComponent(String(url)).endsWith('plugin:dialog|open')?Promise.resolve(new Response(${J(J(other))},{headers:{'Tauri-Response':'ok','Content-Type':'application/json'}})):real(url,o)})()`)
-await a.click(button('Настройки', '.tools')); await a.click(button('Хранение', '.settings-window nav')); await a.until(`document.querySelector('.tab-body').textContent.includes(${J(vault)})`); await a.shot('13-storage.png')
+await a.click('.tools .i-settings'); await a.click(button('Хранение', '.settings-window nav')); await a.until(`document.querySelector('.tab-body').textContent.includes(${J(vault)})`); await a.shot('13-storage.png')
 await a.click(button('Выбрать другую', '.tab-body')); await a.until(`document.querySelector('#gate .path')?.textContent===${J(other)}`)
 check('another folder is backed up too', known().vault === other)
 fs.renameSync(other, other + '-нет'); await a.ev('location.reload()'); await a.until(`${button('Повторить')}||${button('Ещё раз')}||${button('Попробовать')}`)

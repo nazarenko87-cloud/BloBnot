@@ -35,7 +35,7 @@ async function openDay(date: Date) {
       const { path, id } = mark
       return el('li', {}, el('small', {}, clock(mark.when)),
         path ? el('button', { className: 'link', onclick: () => { dialog.close(); select(path) } }, mark.title) : el('span', {}, mark.title),
-        ...(id === null ? [] : [iconButton('×', tr('Delete'), () => {
+        ...(id === null ? [] : [iconButton('close', tr('Delete'), () => {
           change(() => api.deleteEvent(id)).then(fill, showError)
         })]))
     }))
@@ -72,8 +72,8 @@ function calendar(): HTMLElement {
   })
   const turn = (step: number) => { month = new Date(year, index + step, 1); overview.draw() }
   return el('section', { className: 'calendar' },
-    el('header', {}, el('h2', {}, tr('Calendar')), iconButton('‹', tr('Previous month'), () => turn(-1)),
-      el('strong', {}, monthTitle(month)), iconButton('›', tr('Next month'), () => turn(1))),
+    el('header', {}, el('h2', {}, tr('Calendar')), iconButton('left', tr('Previous month'), () => turn(-1)),
+      el('strong', {}, monthTitle(month)), iconButton('right', tr('Next month'), () => turn(1))),
     el('div', { className: 'week' }, ...weekdays().map((name) => el('small', {}, name))),
     el('div', { className: 'days' }, ...cells))
 }

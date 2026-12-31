@@ -9,7 +9,7 @@ export async function launch(exe, home, port = 9333, env = {}) {
   // It goes on with a vault it knows. The first start has a check of its own.
   const known = home + '/settings.json'; const vault = home + '/vault-copy'
   if (fs.existsSync(vault) && !fs.existsSync(known)) fs.writeFileSync(known, JSON.stringify({ vault, openedBy3: [vault] }))
-  const child = spawn(exe, [], { env: { ...process.env, USERPROFILE: user, ...env, BLOBNOT_HOME: home, WEBVIEW2_USER_DATA_FOLDER: home + '-webview', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --lang=ru` }, stdio: 'ignore' })
+  const child = spawn(exe, [], { env: { ...process.env, USERPROFILE: user, ...env, BLOBNOT_HOME: home, WEBVIEW2_USER_DATA_FOLDER: home + '-webview', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --lang=ru --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows` }, stdio: 'ignore' })
   process.on('exit', () => child.kill()); child.on('exit', (code, signal) => console.log('     window ended', code, signal, Math.round(performance.now() - t0), 'ms'))
   let target
   for (let i = 0; i < 100 && !target; i++) {
@@ -41,4 +41,6 @@ export async function launch(exe, home, port = 9333, env = {}) {
 }
 let bad = 0
 export const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', name, extra) }
+/** The buttons with a sign that show none. */
+export const BARE = `[...document.querySelectorAll('.icon')].filter(b=>{const s=getComputedStyle(b,'::before');return b.checkVisibility()&&(s.maskImage==='none'||!(parseFloat(s.width)>=14))}).map(b=>b.id||b.className).join()`
 export const failures = () => bad

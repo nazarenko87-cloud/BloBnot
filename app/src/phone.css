@@ -1,7 +1,7 @@
 /* The pages of the phone, over the styles of the window. */
 .phone { font-size: 16px; -webkit-tap-highlight-color: transparent; }
-.phone button { min-height: 40px; }
-.phone button:hover { background: none; }
+.phone button, .phone :is(input:not([type=checkbox]), select) { min-height: 48px; }
+.phone input[type=checkbox] { width: 24px; height: 24px; }
 .phone button:active { background: var(--active); }
 .phone .accent, .phone .accent:is(:hover, :active) { background: var(--accent, #1665cb); }
 .phone small { font-size: 13px; }
@@ -9,22 +9,15 @@
 .phone #shell { display: flex; flex-direction: column; position: relative; }
 #shell > section { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--page); }
 
-/* Signs drawn in the colour of the text. */
-.i-menu { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16M4 12h16M4 17h16'/%3E%3C/svg%3E"); }
-.i-close { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E"); }
-.i-back { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12H5M11 5l-7 7 7 7'/%3E%3C/svg%3E"); }
-.i-plus { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
-.i-check { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l5 5L20 7'/%3E%3C/svg%3E"); }
-.i-more { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v.01M12 12v.01M12 19v.01'/%3E%3C/svg%3E"); }
-.i-folder { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 18V6h6l2 2.5h10V18z'/%3E%3C/svg%3E"); }
-.i-rows { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v5H4zM4 14h16v5H4z'/%3E%3C/svg%3E"); }
-.i-refresh { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6'/%3E%3C/svg%3E"); }
-.i-grid { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h6.5v16H4zM13.5 4H20v9h-6.5zM13.5 16H20v4h-6.5z'/%3E%3C/svg%3E"); }
-.phone #mode { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13'/%3E%3C/svg%3E"); }
-.phone #mode.to-write { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20l1-4.5L16.5 4 20 7.5 8.5 19z'/%3E%3C/svg%3E"); }
-.i-down { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
-[class*='i-']::before, .phone #mode::before { content: ''; display: inline-block; width: 24px; height: 24px; vertical-align: middle; background: currentColor; mask: var(--sign) center / contain no-repeat; }
-.phone .icon { width: 44px; height: 44px; border-radius: 50%; }
+.phone #mode { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v16m8.001-2A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2a5 5 0 0 1 4-2z'/%3E%3C/svg%3E"); }
+.phone #mode.to-write { --sign: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4'/%3E%3C/svg%3E"); }
+.phone .icon::before, .phone #mode::before, #new-note::before, .group .i-down::before { width: 24px; height: 24px; }
+.phone .icon { width: 48px; height: 48px; border-radius: 50%; }
+/* What is drawn smaller than a finger takes the touch around it too. */
+.phone :is(button.dot, input[type=checkbox]) { position: relative; }
+.phone :is(.block > .icon, button.dot, input[type=checkbox])::after { content: ''; position: absolute; inset: -7px; }
+.phone .rows input[type=checkbox]::after { inset: -13px; }
+.phone .prose .task input::after { inset: -8px -13px; }
 .phone #mode { font-size: 0; border: none; }
 
 #busy { position: absolute; inset: 0 0 auto; height: 2px; z-index: 2; background: linear-gradient(90deg, transparent, var(--accent), transparent) 0 0 / 50% 100% no-repeat; opacity: 0; animation: busy 1.2s 0.3s linear infinite; }
@@ -35,7 +28,7 @@
 #query { flex: 1; min-width: 0; border: none; background: none; padding: 8px 4px; outline: none; }
 #query::-webkit-search-cancel-button { display: none; }
 #home > header [aria-pressed=true] { outline: none; color: var(--accent); }
-#filter { align-self: start; margin: 0 16px 8px; min-height: 36px; border-color: var(--accent); border-radius: 18px; padding: 2px 14px; color: var(--accent); max-width: calc(100% - 32px); overflow-wrap: anywhere; }
+#filter { align-self: start; margin: 0 16px 8px; border-color: var(--accent); border-radius: 22px; padding: 2px 14px; color: var(--accent); max-width: calc(100% - 32px); overflow-wrap: anywhere; }
 #stale { margin: 0 12px 8px; padding: 6px 12px; border-radius: 10px; background: light-dark(#fde7e5, #5a2520); color: light-dark(#7d1a13, #ffd9d5); display: flex; align-items: center; gap: 8px; justify-content: space-between; overflow-wrap: anywhere; }
 #stale button { font-weight: 600; flex: none; }
 #notes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 96px; user-select: none; }
@@ -64,14 +57,16 @@
 .phone #place { background: var(--surface); }
 #place > [data-back] { position: absolute; top: 6px; left: 4px; z-index: 1; }
 .phone #view { flex: 1; }
-.phone #view > header { padding: 10px 14px 10px 52px; min-height: 56px; }
-.phone #view > header form { flex-basis: 100%; margin-left: -38px; }
+.phone #view > header { padding: 6px 14px 10px; }
+.phone #view > header h1 { flex: 1 0 100%; padding-left: 42px; line-height: 48px; }
+.phone #view > header form { flex-basis: 100%; }
 .phone .columns { display: block; overflow-y: auto; padding: 4px 14px 24px; }
 .phone .columns section { overflow: visible; margin-bottom: 20px; }
 .phone .overview { padding: 4px 14px 24px; grid-template-columns: minmax(0, 1fr); }
 .phone .calendar header strong { min-width: 0; }
-.phone .days button { min-height: 46px; padding: 4px; align-items: center; }
+.phone .days button { min-height: 48px; padding: 4px; align-items: center; }
 .phone .days small { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); overflow: hidden; color: transparent; flex: none; }
+.phone .activity > div { grid-auto-columns: minmax(0, 1fr); }
 .phone .chips { padding: 0 14px 10px; }
 .phone .table { margin: 0 14px 14px; }
 .phone .table :is(th, td) { max-width: 200px; }
@@ -83,15 +78,17 @@
 .phone #writing, .phone #reading { font-size: calc(16px * var(--scale, 1)); }
 .phone .cm-editor .cm-content { padding: 8px 16px 30vh; }
 .phone #reading { padding: 4px 16px 30vh; }
+.phone .prose .task { padding: 4px 0; margin-left: -1.6em; }
+.phone .prose .task .task { margin-left: -0.2em; }
+.phone .prose .task input { width: 24px; height: 24px; vertical-align: -6px; }
 .phone .block > .icon { opacity: 0.8; width: 36px; height: 36px; min-height: 0; }
 .phone #tools { padding: 2px 8px; border-top: 1px solid var(--border); }
-.phone #tools .icon { font-size: 18px; }
 .phone #tools:not([hidden]) ~ #foot { display: none; }
 .phone .menu.stickers { inset: auto 8px 60px !important; }
 
 #quick > header { display: flex; align-items: center; padding: 6px 4px; }
 #quick .icon.i-check { color: var(--accent); }
-.chip { align-self: start; margin: 4px 16px; border-color: var(--border); border-radius: 18px; padding: 2px 14px; min-height: 36px; max-width: calc(100% - 32px); overflow-wrap: anywhere; }
+.chip { align-self: start; margin: 4px 16px; border-color: var(--border); border-radius: 22px; padding: 2px 14px; max-width: calc(100% - 32px); overflow-wrap: anywhere; }
 .phone #quick { background: var(--surface); }
 #quick > :is(input, textarea) { border: none; outline: none; background: none; padding: 8px 16px; color: inherit; }
 #quick > input { font-size: 20px; font-weight: 600; }
@@ -109,10 +106,10 @@
 .drawer h1 { padding: 4px 14px 12px; }
 .drawer h2 { font-size: 13px; color: var(--muted); padding: 14px 14px 4px; }
 .drawer hr { width: 100%; border: none; border-top: 1px solid var(--border); margin: 8px 0; }
-.drawer > button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 6px 14px; min-height: 46px; flex: none; }
+.drawer > button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 6px 14px; min-height: 48px; flex: none; }
 .drawer span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .glyphs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px; }
-.glyphs button { min-width: 44px; min-height: 44px; font-size: 20px; padding: 0; }
+.glyphs button { min-width: 48px; min-height: 48px; font-size: 20px; padding: 0; }
 
 .phone .settings-window { width: 100%; height: 100%; margin: 0; border: none; border-radius: 0; }
 .phone .settings-window[open] { display: flex; flex-direction: column; }

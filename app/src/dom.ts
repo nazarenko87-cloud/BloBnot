@@ -14,6 +14,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return element
 }
 
-/** A button with a sign on it instead of words. */
-export const iconButton = (sign: string, title: string, onclick: (e: MouseEvent) => void, className = 'icon') =>
-  el('button', { type: 'button', className, textContent: sign, title, ariaLabel: title, onclick })
+/** A button with a sign of `icons.css` on it instead of words. */
+export const iconButton = (sign: string, title: string, onclick: (e: MouseEvent) => void, className = '') =>
+  el('button', { type: 'button', className: `icon i-${sign} ${className}`, title, ariaLabel: title, onclick })
+
+/** A sign among words; `label` tells what it means where they do not. */
+export const sign = (name: string, label = '') =>
+  el('i', { className: `i-${name}`, title: label, ...(label ? { role: 'img', ariaLabel: label } : { ariaHidden: 'true' }) })

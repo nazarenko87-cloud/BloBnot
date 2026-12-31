@@ -76,7 +76,7 @@ function converter(category: Category): Mode {
   input.oninput = draw
   draw()
   return {
-    content: el('div', { className: 'converter' }, input, from, iconButton('⇅', tr('Swap'), swap), output, to,
+    content: el('div', { className: 'converter' }, input, from, iconButton('sort', tr('Swap'), swap), output, to,
       el('small', {}, category.note ? tr(category.note) : tr('Converted offline, no internet needed'))),
     result: () => { const shown = result(); return shown === null ? null : `${shown} ${tr(to.value)}` },
     onKey: () => {},

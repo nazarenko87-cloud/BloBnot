@@ -1,7 +1,7 @@
 // The line under the open note: its files, reminder, links to it and length.
 import { drawFiles } from './attach'
 import { openMenuUnder } from './dialogs'
-import { byId, el, isPhone } from './dom'
+import { byId, el, isPhone, sign } from './dom'
 import { dayAndTime, tr } from './i18n'
 import * as pane from './pane'
 import { removeReminder, setReminder } from './reminders'
@@ -24,7 +24,7 @@ export function drawFoot() {
     const button = el('button', { onclick: () => openMenuUnder(button, [
       { label: tr('Change the reminder'), run: () => run(() => setReminder(card.title, when)) },
       { label: tr('Remove the reminder'), run: () => removeReminder(card.title) },
-    ]) }, `⏰ ${dayAndTime(new Date(when))}`)
+    ]) }, sign('bell'), dayAndTime(new Date(when)))
     host.append(button)
   }
   const title = card.title.toLowerCase()

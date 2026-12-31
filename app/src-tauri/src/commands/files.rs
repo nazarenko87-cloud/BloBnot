@@ -6,8 +6,9 @@ use std::{
 };
 
 use blobnot_core::{
-    attachments::is_named_in,
+    attachments::{decode_name, is_named_in},
     error::Error,
+    text::clean_title,
     vault::{Shelf, Vault},
 };
 use serde::Serialize;
@@ -151,6 +152,24 @@ pub async fn export_html(app: AppHandle, path: String, body: String) -> Answer<P
         export::write(&to, &format!("{title}.html"), page.as_bytes())
     };
     Ok(spawn_blocking(work).await.map_err(Problem::other)??)
+}
+
+/// Puts the pictures of `body`, drawn by the page, into it.
+#[tauri::command]
+pub async fn with_pictures(app: AppHandle, body: String) -> Answer<String> {
+    let work = move || export::with_pictures(&body, |address| picture(&app, address));
+    spawn_blocking(work).await.map_err(Problem::other)
+}
+
+/// Writes what the page has made to the downloads; the request is its bytes.
+#[tauri::command]
+pub async fn save_export(app: AppHandle, request: Request<'_>) -> Answer<PathBuf> {
+    let (InvokeBody::Raw(bytes), Some(name)) = (request.body(), request.headers().get("x-name")) else {
+        return Err(Problem::other("no file"));
+    };
+    let (bytes, name) = (bytes.clone(), clean_title(&decode_name(name.to_str().unwrap_or_default())));
+    let to = downloads(&app)?;
+    with_vault(app, move |_| export::write(&to, &name, &bytes)).await
 }
 
 /// The bytes behind the address of a picture in a note.

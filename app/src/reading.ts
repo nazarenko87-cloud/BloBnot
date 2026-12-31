@@ -25,18 +25,18 @@ md.inline.ruler.before('link', 'note', (state, silent) => {
   if (!silent) {
     const token = state.push(link ? 'note_link' : 'reminder', '', 0)
     token.meta = { title: found[1].trim() }
-    token.content = link ? found[2] ?? found[1] : found[1].replace('T', ' ').replace(/:00(\.0+)?$/, '')
+    token.content = link ? found[2] ?? found[1] : found[1].replace(/[T ](\d\d:\d\d).*$/, ' $1')
   }
   state.pos += found[0].length
   return true
 })
 md.renderer.rules.note_link = (tokens, i) =>
   `<a href="#" data-note="${escape(tokens[i].meta?.title as string)}">${escape(tokens[i].content)}</a>`
-md.renderer.rules.reminder = (tokens, i) => `<span class="reminder">⏰ ${escape(tokens[i].content)}</span>`
+md.renderer.rules.reminder = (tokens, i) => `<span class="reminder"><i class="i-bell"></i> ${escape(tokens[i].content)}</span>`
 md.renderer.rules.image = (tokens, i) => {
   const target = String(tokens[i].attrGet('src'))
   const source = pictureSource(target)
-  if (!source) return `<span class="picture">🖼 ${escape(tokens[i].content || target)}</span>`
+  if (!source) return `<span class="picture"><i class="i-picture"></i> ${escape(tokens[i].content || target)}</span>`
   // The address stands first: the export looks for it there.
   return `<img src="${escape(source)}" alt="${escape(tokens[i].content)}"${isSticker(target) ? ' class="sticker"' : ''}>`
 }
@@ -67,13 +67,13 @@ md.core.ruler.after('inline', 'boxes', (state) => {
     if (!box || !first || first.type !== 'text') return
     first.content = first.content.slice(box[0].length)
     const input = new state.Token('box', '', 0)
-    input.meta = { line: token.map![0], isOn: box[1] !== ' ' }
+    input.meta = { line: token.map![0], isOn: box[1] !== ' ', text: token.content.slice(box[0].length) }
     token.children!.unshift(input)
     state.tokens[i - 2].attrJoin('class', 'task')
   })
 })
 md.renderer.rules.box = (tokens, i) =>
-  `<input type="checkbox" data-line="${tokens[i].meta?.line}"${tokens[i].meta?.isOn ? ' checked' : ''}> `
+  `<input type="checkbox" aria-label="${escape(tokens[i].meta?.text as string)}" data-line="${tokens[i].meta?.line}"${tokens[i].meta?.isOn ? ' checked' : ''}> `
 
 export interface Actions {
   openNote: (title: string) => void
@@ -124,10 +124,10 @@ function addCopyButtons(host: HTMLElement, lines: string[]) {
     box.append(block, button)
   }
   for (const block of host.querySelectorAll('pre')) {
-    wrap(block, iconButton('⧉', tr('Copy code'), () => copy(block.textContent.replace(/\n$/, ''), tr('Code copied'))))
+    wrap(block, iconButton('copy', tr('Copy code'), () => copy(block.textContent.replace(/\n$/, ''), tr('Code copied'))))
   }
   for (const table of host.querySelectorAll('table')) {
-    const button = iconButton('⧉', tr('Copy table'), () => openMenuUnder(button, [
+    const button = iconButton('copy', tr('Copy table'), () => openMenuUnder(button, [
       { label: tr('Copy for Excel'), run: () => copy(
         tsv([...table.rows].map((row) => [...row.cells].map((cell) => cell.textContent))), tr('Table copied for Excel')) },
       { label: tr('Copy as Markdown'), run: () => copy(

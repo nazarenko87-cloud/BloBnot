@@ -1,9 +1,10 @@
 // The first page of the phone: the notes as cards, the search and the folders.
 import * as api from './api'
 import { openSheet, showError } from './dialogs'
-import { byId, el } from './dom'
+import { byId, el, sign } from './dom'
 import { tasksView } from './hot'
 import { stamp, tr } from './i18n'
+import { secretText } from './signs'
 import { noteItems } from './notemenu'
 import { screen, select } from './state'
 import { folderColour } from './theme'
@@ -83,11 +84,12 @@ function cardButton(card: api.Card): HTMLElement {
   const colour = folderColour(screen.folders.find((f) => f.name === card.folder)?.colour ?? null)
   const dot = el('i', { className: 'dot' })
   if (colour) dot.style.background = colour
-  const signs = [card.checklist ? `☑ ${card.checklist.join('/')}` : '', hasReminder(card) ? '⏰' : ''].filter(Boolean).join('  ')
+  const signs = [...(card.checklist ? [sign('checklist'), `${card.checklist.join('/')} `] : []),
+    ...(hasReminder(card) ? [sign('bell', tr('Reminders'))] : [])]
   const button = el('button', { className: 'note', onclick: () => select(card.path) },
     el('strong', {}, card.glyph ? `${card.glyph} ${card.title}` : card.title),
-    ...(signs ? [el('small', {}, signs)] : []),
-    el('p', {}, card.isSecret ? tr('🔒 Secret note') : card.text),
+    ...(signs.length ? [el('small', {}, ...signs)] : []),
+    el('p', {}, ...(card.isSecret ? secretText() : [card.text])),
     el('footer', {}, ...(card.folder ? [dot, el('span', {}, card.folder)] : []), el('time', {}, stamp(card.modified))))
   // A long press asks for it.
   button.oncontextmenu = (e) => { e.preventDefault(); void openSheet(noteItems(card, 0, 0), card.title) }
@@ -137,7 +139,7 @@ function hotStrip(): HTMLElement[] {
 function drawBar() {
   const label = filter.folder ?? (filter.glyph && tr('Glyph {glyph}', { glyph: filter.glyph }))
   byId('filter').hidden = !label
-  byId('filter').textContent = `${label} ×`
+  byId('filter').replaceChildren(`${label} `, sign('close'))
   const name = (button: HTMLElement, text: string) => { button.title = button.ariaLabel = tr(text) }
   query().placeholder = query().ariaLabel = tr('Search notes')
   byId('by-folder').hidden = filter.folder !== undefined

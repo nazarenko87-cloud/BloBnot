@@ -57,8 +57,8 @@ export function open(draft: Draft) {
   name()
   const leave = () => run(finish)
   byId('quick').replaceChildren(
-    el('header', {}, iconButton('', tr('Back'), leave, 'icon i-back'), el('h1', {}, tr('New note')),
-      iconButton('', tr('Save'), leave, 'icon i-check')), place, title, text)
+    el('header', {}, iconButton('back', tr('Back'), leave), el('h1', {}, tr('New note')),
+      iconButton('check', tr('Save'), leave)), place, title, text)
   now = () => ({ title: title.value, text: text.value, folder })
   onChange()
   text.focus()

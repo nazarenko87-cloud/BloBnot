@@ -1,5 +1,5 @@
 // The surface of a board, and what the mouse and the keys do on it.
-import { type Board, EMPTY, changeItem, connect, isNote, itemOf, move, remove, resize, shownItems } from './board'
+import { type Board, EMPTY, type Place, changeItem, connect, isNote, itemOf, move, remove, resize, shownItems } from './board'
 import { arrowElement, arrowhead, cardElement, place, svg } from './boardcards'
 import { type Camera, type Point, type Side, anchor, fitTo, nearestSide, toBoard, zoomAt } from './boardlines'
 import { el } from './dom'
@@ -107,6 +107,21 @@ function look(next: Camera) {
 export const fit = () => look(fitTo(shownItems(board), surface.clientWidth, surface.clientHeight))
 export const zoom = (steps: number) =>
   look(zoomAt(camera, { x: surface.clientWidth / 2, y: surface.clientHeight / 2 }, ZOOM_STEP ** steps))
+
+/** A copy of all that is drawn, and the place it takes; null for an empty board. */
+export function drawn(): { copy: HTMLElement; place: Place } | null {
+  finish()
+  const items: Place[] = shownItems(board)
+  if (!items.length) return null
+  const all = arrows.querySelector('[data-arrow]') ? [...items, arrows.getBBox()] : items
+  const [x, y] = [Math.min(...all.map((p) => p.x)), Math.min(...all.map((p) => p.y))]
+  const width = Math.max(...all.map((p) => p.x + p.width)) - x
+  const height = Math.max(...all.map((p) => p.y + p.height)) - y
+  const copy = layer.cloneNode(true) as HTMLElement
+  for (const handle of copy.querySelectorAll('.port, .corner, .hit')) handle.remove()
+  for (const thing of copy.querySelectorAll('.chosen')) thing.classList.remove('chosen')
+  return { copy, place: { x, y, width, height } }
+}
 
 /** Lets the text of a card be typed; the change is told when it is done. */
 export function edit(id: string) {

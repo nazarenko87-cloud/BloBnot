@@ -1,7 +1,8 @@
 // The folders and the notes in them.
 import type { Card, Screen } from './api'
-import { byId, el, iconButton } from './dom'
+import { byId, el, iconButton, sign } from './dom'
 import { stamp, tr } from './i18n'
+import { secretText } from './signs'
 import { folderColour } from './theme'
 import * as views from './views'
 
@@ -21,7 +22,7 @@ export interface Actions {
   newFolder: () => void
   /** The places above the folders, and the tools below them. */
   views: { label: string; view: views.View }[]
-  tools: { label: string; run: () => void }[]
+  tools: { label: string; sign: string; run: () => void }[]
 }
 
 const savedSort = localStorage.getItem(SORT_KEY)
@@ -98,7 +99,7 @@ export function drawFolders(screen: Screen, scope: Scope, actions: Actions) {
     el('small', {}, hasAllTags ? tr('Show fewer') : tr('Show all {count}', { count: tags.length })))
   const places = el('div', { className: 'scroll' }, ...actions.views.map(viewButton), el('hr'),
     ...(['all', 'pinned', 'unfiled'] as const).map((kind) => row({ kind }, null)),
-    el('h2', {}, tr('Folders'), iconButton('+', tr('New folder'), actions.newFolder)),
+    el('h2', {}, tr('Folders'), iconButton('plus', tr('New folder'), actions.newFolder)),
     ...screen.folders.map((f) => row({ kind: 'folder', name: f.name }, folderColour(f.colour))),
     ...(tags.length ? [el('h2', {}, tr('Tags'))] : []),
     ...(hasAllTags ? tags : tags.slice(0, FEW_TAGS)).map((name) => row({ kind: 'tag', name }, null)),
@@ -106,16 +107,17 @@ export function drawFolders(screen: Screen, scope: Scope, actions: Actions) {
   const old = document.querySelector('#folders .scroll')
   const top = old?.scrollTop ?? 0
   byId('folders').replaceChildren(places,
-    el('div', { className: 'tools' }, ...actions.tools.map((tool) => el('button', { onclick: tool.run }, tr(tool.label)))))
+    el('div', { className: 'tools' }, ...actions.tools.map((tool) => iconButton(tool.sign, tr(tool.label), tool.run))))
   places.scrollTop = top
 }
 
 function cardItem(card: Card, reminded: Set<string>, actions: Actions): HTMLElement {
   const hasReminder = card.lineReminders.length || reminded.has(card.title)
-  const place = [hasReminder ? '⏰' : '', card.isPinned ? '📌' : '', stamp(card.modified), card.folder].filter(Boolean).join(' · ')
+  const signs = [...(hasReminder ? [sign('bell', tr('Reminders'))] : []), ...(card.isPinned ? [sign('pin', tr('Pinned'))] : [])]
+  const place = [stamp(card.modified), card.folder].filter(Boolean).join(' · ')
   const button = el('button', { onclick: () => actions.select(card.path) },
     el('strong', {}, card.glyph ? `${card.glyph} ${card.title}` : card.title),
-    el('p', {}, card.isSecret ? tr('🔒 Secret note') : card.text), el('small', {}, place))
+    el('p', {}, ...(card.isSecret ? secretText() : [card.text])), el('small', {}, ...signs, place))
   button.dataset.path = card.path
   onMenu(button, (x, y) => actions.noteMenu(card, x, y))
   return el('li', {}, button)
@@ -154,7 +156,7 @@ export function drawTabs(screen: Screen, select: (path: string) => void, close: 
     const title = titles.get(path) ?? path
     const tab = el('button', { role: 'tab', textContent: title, title, onclick: () => select(path) })
     tab.setAttribute('aria-selected', String(path === current))
-    const cross = iconButton('×', `${tr('Close tab')} (Ctrl+W)`, () => close(path))
+    const cross = iconButton('close', `${tr('Close tab')} (Ctrl+W)`, () => close(path))
     cross.tabIndex = -1
     const box = el('span', { className: 'tab', onauxclick: (e) => { if (e.button === 1) close(path) } }, tab, cross)
     // Else the middle button starts scrolling the page.

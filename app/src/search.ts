@@ -2,6 +2,7 @@ import * as api from './api'
 import { openDialog, showError } from './dialogs'
 import { el } from './dom'
 import { stamp, tr } from './i18n'
+import { secretText } from './signs'
 
 export interface Choice { path: string; title: string; text: string | null }
 
@@ -34,7 +35,7 @@ export async function chooseNote(): Promise<Choice | null> {
     input.setAttribute('aria-activedescendant', row?.id ?? '')
   }
   const row = (note: api.Found, i: number) => {
-    const text = note.isSecret ? [tr('🔒 Secret note')] : note.excerpt
+    const text = note.isSecret ? secretText() : note.excerpt
       ? [note.excerpt[0], el('mark', {}, note.excerpt[1]), note.excerpt[2]] : []
     const place = [note.folder, stamp(note.modified)].filter(Boolean).join(' · ')
     return el('li', { id: `found-${i}`, role: 'option', onclick: () => open(note) },

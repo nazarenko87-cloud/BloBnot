@@ -25,7 +25,7 @@ function used(): Set<string> {
     [...text.matchAll(/(?:Problem|Self)::new\("((?:[^"\\]|\\.)*)"\)/g)].map(([, text]) => literal(text)))
   const names = CATEGORIES.flatMap((c) => [c.name, c.note ?? c.name])
   // Of the arguments only English texts count, not signs, keys and class names.
-  return new Set([...found.filter((text) => /^["{🔒↑]|^[A-Z][a-z]|^[a-z]+ [a-z]/u.test(text)), ...labels, ...page, ...problems, ...names])
+  return new Set([...found.filter((text) => /^["{↑]|^[A-Z][a-z]|^[a-z]+ [a-z]/u.test(text)), ...labels, ...page, ...problems, ...names])
 }
 
 const places = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort().join()

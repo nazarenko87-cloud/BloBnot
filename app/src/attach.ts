@@ -3,7 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import * as api from './api'
 import { confirmed, openMenuUnder, showError, toast } from './dialogs'
-import { byId, el } from './dom'
+import { byId, el, sign } from './dom'
 import { errorText, tr } from './i18n'
 import { attachmentLink, attachmentsIn, withoutAttachment } from './marks'
 import * as pane from './pane'
@@ -87,7 +87,7 @@ export function drawFiles(host: HTMLElement) {
       { label: tr('Open'), run: () => openAttachment(name) },
       { label: tr('Download'), run: () => run(() => saveAs(name)) },
       { label: tr('Delete'), run: () => run(() => remove(name)) },
-    ]) }, el('span', {}, `📎 ${name}`), size)
+    ]) }, sign('clip'), el('span', {}, name), size)
     return { button, size }
   })
   host.append(...buttons.map(({ button }) => button))

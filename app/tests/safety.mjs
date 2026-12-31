@@ -31,7 +31,7 @@ await step('rename', async () => {
   check('renamed with links', has(f.replace('Заметка 5', 'Пятая')) && read('Дом/Проба.md').includes('[[Пятая]]'))
 })
 await step('pin and move', async () => {
-  await menu(card('Заметка 9'), 'Закрепить'); await a.until(`document.querySelector('#cards').textContent.includes('📌')`); await sleep(200)
+  await menu(card('Заметка 9'), 'Закрепить'); await a.until(`document.querySelector('#cards .i-pin')`); await sleep(200)
   check('pinned', JSON.parse(read('pinned.json')).includes('Заметка 9'))
   await menu(card('Смешанная'), 'Переместить'); await sleep(200); await a.click(byText('.menu button', 'Рецепты')); await sleep(400)
   check('moved, letter for letter', !has('Смешанная.md') && read('Рецепты/Смешанная.md') === '# Смешанная\r\n\r\nодна\nдве\r\nтри\n')
@@ -104,7 +104,7 @@ await step('keys', async () => {
   await write(); await a.key('f', 'KeyF', 2); await sleep(200); check('find panel', await a.ev(`!!document.querySelector('.cm-search') && document.activeElement.name==='search'`)); await a.shot('09-find.png'); await a.key('Escape', 'Escape')
 })
 await step('password', async () => {
-  await a.click(byText('.tools button', 'Настройки')); await a.click(byText('.settings-window nav button', 'Безопасность')); await a.click(byText('dialog button', 'Пароль')); await a.until(`document.querySelectorAll('dialog input').length===2`)
+  await a.click('.tools .i-settings'); await a.click(byText('.settings-window nav button', 'Безопасность')); await a.click(byText('dialog button', 'Пароль')); await a.until(`document.querySelectorAll('dialog input').length===2`)
   await a.ev(`document.querySelectorAll('dialog input')[0].focus()`); await a.type('тест-1'); await a.ev(`document.querySelectorAll('dialog input')[1].focus()`); await a.type('тест-1'); await a.click(byText('dialog button', 'Сохранить')); await sleep(300)
   check('password set', (await toasts()).includes('Пароль задан')); await a.key('Escape', 'Escape')
 })

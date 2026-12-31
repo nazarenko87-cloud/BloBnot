@@ -7,16 +7,18 @@
 #view button:not(.icon, .link, .cell, .accent, .dot) { border-color: var(--border); }
 h1 { font-size: 20px; margin: 0; }
 h2 { font-size: 15px; }
-select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
-input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; margin: 0; }
+select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; }
+input[type=checkbox] { appearance: none; display: inline-grid; place-items: center; width: 17px; height: 17px; flex: none; margin: 0; padding: 0; border: 1.5px solid var(--muted); border-radius: 4px; cursor: pointer; }
+input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+input[type=checkbox]:checked::before { content: ''; width: 90%; height: 90%; background: var(--on-accent); clip-path: polygon(14% 50%, 26% 38%, 42% 54%, 75% 20%, 87% 32%, 42% 78%); }
 .link { color: var(--accent); text-align: left; padding: 2px 4px; }
 
 .rows li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--border); }
 .rows li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rows li > .link { flex: 1; }
 #view .hot-title { color: var(--hot-ink); }
-#view .hot-line { border-color: #e07a3f; }
-#view .hot-line:focus-visible { outline-color: #e07a3f; }
+#view .hot-line { border-color: #d97238; }
+#view .hot-line:focus-visible { outline-color: #d97238; }
 .rows .last { background: var(--active); }
 .columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: 4px 20px 20px; }
 .columns section { overflow-y: auto; }
@@ -58,7 +60,7 @@ input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); f
 .board-tools { display: flex; align-items: center; gap: 6px; }
 #view .zoom { min-width: 54px; font-size: 14px; font-variant-numeric: tabular-nums; }
 #view .icon:disabled { opacity: 0.35; }
-.no-board { margin: auto; text-align: center; max-width: 360px; color: var(--muted); }
+.no-board { margin: auto; display: grid; gap: 14px; justify-items: center; text-align: center; max-width: 360px; color: var(--muted); }
 .board { flex: 1; min-height: 0; position: relative; overflow: hidden; outline: none; touch-action: none; user-select: none; background: var(--page) radial-gradient(circle, var(--border) 1px, transparent 1.5px); }
 .board.panned { cursor: grabbing; }
 .layer { position: absolute; transform-origin: 0 0; }

@@ -31,8 +31,8 @@ function row(task: api.Task): HTMLElement {
   box.onchange = () => run(() => changeHot(() => (isDone ? api.reopenTask(task.id) : api.completeTask(task.id))))
   const when = isDone ? day(new Date(task.done!)) : task.created ? tr('added {date}', { date: day(new Date(task.created)) }) : ''
   return el('li', { className: task.id === screen.hot.lastDone ? 'last' : '' }, box, el('span', {}, task.text), el('small', {}, when),
-    ...(isDone ? [] : [iconButton('✎', tr('Edit task'), () => run(() => edit(task)))]),
-    iconButton('×', tr('Delete task'), () => run(() => changeHot(() => api.deleteTask(task.id)))))
+    ...(isDone ? [] : [iconButton('edit', tr('Edit task'), () => run(() => edit(task)))]),
+    iconButton('close', tr('Delete task'), () => run(() => changeHot(() => api.deleteTask(task.id)))))
 }
 
 function fill(host: HTMLElement, title: string, empty: string, tasks: api.Task[]) {

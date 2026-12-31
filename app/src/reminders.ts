@@ -2,7 +2,7 @@
 import { getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window'
 import * as api from './api'
 import { ask, openDialog, showError } from './dialogs'
-import { el } from './dom'
+import { el, sign } from './dom'
 import { tr } from './i18n'
 import { localIso } from './marks'
 import * as pane from './pane'
@@ -40,7 +40,7 @@ async function tell(due: api.Due) {
     if (due.kind === 'note') await openByTitle(due.title)
   }
   const { dialog, closed } = openDialog('ask due', tr('Reminder is due.'),
-    el('h2', {}, `⏰ ${due.title}`), el('p', {}, tr('Remind me again in:')),
+    el('h2', {}, sign('bell'), ` ${due.title}`), el('p', {}, tr('Remind me again in:')),
     el('div', { className: 'buttons' },
       later(tr('10 minutes'), () => new Date(Date.now() + 10 * MINUTE)),
       later(tr('1 hour'), () => new Date(Date.now() + 60 * MINUTE)),

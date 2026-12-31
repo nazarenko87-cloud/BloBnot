@@ -142,6 +142,11 @@ export const attachFiles = (paths: string[]) =>
   invoke<{ names: string[]; error: Problem | null }>('attach_files', { paths })
 export const attachPicture = (bytes: Uint8Array, kind: string) =>
   invoke<string>('attach_picture', bytes, { headers: { 'x-kind': kind } })
+/** Writes a new file called `name` to the downloads; gives where it is. */
+export const saveExport = (name: string, bytes: Uint8Array) =>
+  invoke<string>('save_export', bytes, { headers: { 'x-name': encodeURIComponent(name) } })
+/** The HTML `body` with its pictures inside. */
+export const withPictures = (body: string) => invoke<string>('with_pictures', { body })
 export const attachmentSizes = (names: string[]) => invoke<(number | null)[]>('attachment_sizes', { names })
 export const openAttachment = (name: string) => invoke<void>('open_attachment', { name })
 export const saveAttachment = (name: string, to: string) => invoke<void>('save_attachment', { name, to })

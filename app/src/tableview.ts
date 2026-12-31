@@ -1,7 +1,7 @@
 // The table: notes by their fields.
 import * as api from './api'
 import { ask, openMenu, showError } from './dialogs'
-import { el } from './dom'
+import { el, sign } from './dom'
 import { countNotes, stamp, tr } from './i18n'
 import { change, run, screen, select } from './state'
 import { type Column, type Query, fieldNames, fieldOf, rowsOf } from './tablequery'
@@ -26,7 +26,7 @@ function headCell(label: string, column: Column): HTMLElement {
     query.isAscending = isOn ? !query.isAscending : column.kind !== 'modified'
     query.sort = column
     table.draw()
-  } }, label + (isOn ? (query.isAscending ? ' ▲' : ' ▼') : ''))
+  } }, `${label} `, ...(isOn ? [sign(query.isAscending ? 'up' : 'down')] : []))
   const cell = el('th', { scope: 'col' }, button)
   if (isOn) cell.ariaSort = query.isAscending ? 'ascending' : 'descending'
   return cell
@@ -65,7 +65,7 @@ function filterBy(key: string, value: string) {
 }
 
 function fieldCell(card: api.Card, key: string): HTMLElement {
-  if (card.isSecret) return el('td', { title: tr('🔒 Secret note') }, '🔒')
+  if (card.isSecret) return el('td', {}, sign('lock', tr('Secret note')))
   const value = fieldOf(card, key)
   const button = el('button', { className: 'cell', title: tr('Edit value') }, value || '—')
   const cell = el('td', {}, button)
@@ -91,7 +91,7 @@ function drawChips() {
   chips.replaceChildren(...[...query.filters].map(([key, value]) => el('button', { title: tr('Clear filter'), onclick: () => {
     query.filters = new Map([...query.filters].filter(([other]) => other !== key))
     table.draw()
-  } }, `${key} = ${value} ×`)))
+  } }, `${key} = ${value} `, sign('close'))))
   chips.hidden = !query.filters.size
 }
 
@@ -116,7 +116,7 @@ async function addColumn() {
 export const table: View = {
   name: 'table',
   build(where) {
-    const text = el('input', { type: 'search', value: query.text, placeholder: tr('Search titles and fields') })
+    const text = el('input', { type: 'search', value: query.text, placeholder: tr('Search titles and fields'), ariaLabel: tr('Search titles and fields') })
     text.oninput = () => { query.text = text.value; table.draw() }
     folders.ariaLabel = tr('Folder')
     folders.onchange = () => { query.folder = folders.value === '/' ? null : folders.value; table.draw() }

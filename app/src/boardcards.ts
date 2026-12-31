@@ -5,6 +5,7 @@ import { type Side, SIDES, anchor, curve, facing } from './boardlines'
 import { el } from './dom'
 import { tr } from './i18n'
 import { html } from './reading'
+import { secretText } from './signs'
 
 /** The colours a `.canvas` file calls "1" to "6". */
 export const TONES = ['#e5484d', '#e9973f', '#d9b91c', '#3fae62', '#2fb3b8', '#9b72ee']
@@ -40,7 +41,7 @@ function fill(item: Item, note: Card | undefined): [name: string, ...content: No
   // Lines of nothing but tags would say the same twice.
   const text = note.text.replace(/^(\s*#[^\s#]+)+\s*$\n?/gm, '')
   return [note.title, el('strong', {}, note.glyph ? `${note.glyph} ${note.title}` : note.title),
-    el('p', {}, note.isSecret ? tr('🔒 Secret note') : text),
+    el('p', {}, ...(note.isSecret ? secretText() : [text])),
     ...(tags.length ? [el('footer', {}, ...tags.map((tag) => el('span', {}, `#${tag}`)))] : [])]
 }
 
