@@ -42,7 +42,10 @@ await step('make', async () => {
   const [x, y] = await middle(card('Проба')); await twice([x + 330, y - 150]); await a.until(`document.activeElement.matches('.board textarea')`); await a.type('Купить краску\n\nбелую')
   check('what is typed is saved while typing', await onDisk(() => node(isText('Купить краску\n\nбелую'))) && await a.ev(`document.activeElement.matches('.board textarea')`))
   await a.key('Escape', 'Escape'); await a.until(`!document.querySelector('.board textarea')`)
-  await twice([x + 330, y + 170]); await a.until(`document.querySelector('.board textarea')`); await a.key('Escape', 'Escape'); await sleep(100); check('an empty text goes away', await a.ev(`document.querySelectorAll('.board .card').length`) === 2)
+  await twice([x + 330, y + 170]); await a.until(`document.querySelector('.board textarea')`)
+  let i = 0; for (; i < 30 && !read('Планы.canvas').includes('<0>'); i++) { await a.type(`<${i}>`); await sleep(250) }
+  check('typing without a pause is saved too', i < 30, i); await a.key('a', 'KeyA', 2); await a.key('Backspace', 'Backspace')
+  await a.key('Escape', 'Escape'); await sleep(100); check('an empty text goes away', await a.ev(`document.querySelectorAll('.board .card').length`) === 2)
 })
 await step('change', async () => {
   const start = node(isNote('Дом/Проба.md')); const from = await middle(card('Проба')); await drag(from, [from[0] - 100, from[1] + 50])

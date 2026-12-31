@@ -2,10 +2,12 @@
 //! `PhonePlugin.kt`, and the few things only Android can do.
 use std::{collections::HashMap, path::PathBuf};
 
+use base64::prelude::*;
 use blobnot_core::{
     error::{Error, Result},
     home::Home,
     saf::{Saf, SafEntry, SafFiles},
+    safe_file::decode,
     vault::Vault,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -72,6 +74,14 @@ impl Place for Picked {
     }
 }
 
+/// What is in a file: its text, or its bytes when they are not UTF-8.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Content {
+    Text(String),
+    Bytes { base64: String },
+}
+
 struct PickedFolder {
     android: Android,
     tree: String,
@@ -104,7 +114,17 @@ impl SafFiles for PickedFolder {
     }
 
     fn read(&self, path: &str, uri: Option<&str>) -> Result<String> {
-        self.ask("readFile", path, json!({ "uri": uri }))
+        match self.ask("readFile", path, json!({ "uri": uri }))? {
+            Content::Text(text) => Ok(text),
+            Content::Bytes { base64 } => {
+                let bytes = BASE64_STANDARD.decode(base64);
+                bytes.map(|b| decode(&b)).map_err(|e| Error::Io { path: path.to_string(), cause: e.to_string() })
+            }
+        }
+    }
+
+    fn has_text(&self, path: &str) -> Result<bool> {
+        self.ask("hasText", path, json!({}))
     }
 
     fn last_modified(&self, path: &str) -> Result<i64> {

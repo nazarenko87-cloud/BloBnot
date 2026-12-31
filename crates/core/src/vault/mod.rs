@@ -212,6 +212,11 @@ impl Vault {
         self.state().save_error.clone()
     }
 
+    /// Whether there is something for [`Self::take_conflicts`].
+    pub fn has_conflicts(&self) -> bool {
+        !self.state().conflicts.is_empty()
+    }
+
     /// Notes that also changed elsewhere since this was last asked.
     pub fn take_conflicts(&self) -> Vec<Conflict> {
         std::mem::take(&mut self.state().conflicts)

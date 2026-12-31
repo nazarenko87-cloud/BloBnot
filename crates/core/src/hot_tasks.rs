@@ -17,6 +17,8 @@ use crate::{
 
 pub const TASKS_PATH: &str = "_hot/tasks.md";
 pub const ARCHIVE_PATH: &str = "_hot/archive.md";
+/// The first lines of the two files.
+const TITLES: [&str; 2] = ["# Hot tasks", "# Hot tasks — archive"];
 /// Done tasks older than this move to the archive.
 const ARCHIVE_AFTER: TimeDelta = TimeDelta::days(30);
 
@@ -88,16 +90,27 @@ pub fn done_newest_first(tasks: &[HotTask]) -> Vec<HotTask> {
     done
 }
 
-fn write_under(title: &str, tasks: &[HotTask]) -> String {
+/// What someone wrote into the file beside the tasks and the program's title.
+fn own_lines(source: &str) -> String {
+    let is_own = |line: &&str| !TASK_LINE.is_match(trim_end(line)) && !TITLES.contains(&trim_end(line));
+    let lines: Vec<&str> = source.lines().filter(is_own).collect();
+    lines.join("\n").trim_matches('\n').to_string()
+}
+
+/// The tasks, then the lines of the file `source` that are not the program's.
+fn write_under(title: &str, tasks: &[HotTask], source: &str) -> String {
     let open = tasks.iter().filter(|t| t.done.is_none()).map(HotTask::line);
     let done = done_newest_first(tasks);
     let lines = open.chain(done.iter().map(HotTask::line)).map(|l| l + "\n");
-    format!("# {title}\n\n{}", lines.collect::<String>())
+    let own = Some(own_lines(source)).filter(|own| !own.is_empty());
+    let own = own.map_or(String::new(), |own| format!("\n{own}\n"));
+    format!("{title}\n\n{}{own}", lines.collect::<String>())
 }
 
-/// Open tasks in their order, then the done ones, newest first.
-pub fn serialize(tasks: &[HotTask]) -> String {
-    write_under("Hot tasks", tasks)
+/// The text to put in place of `source`: open tasks in their order, then the
+/// done ones, newest first.
+pub fn serialize(tasks: &[HotTask], source: &str) -> String {
+    write_under(TITLES[0], tasks, source)
 }
 
 pub fn lines(tasks: &[HotTask]) -> HashSet<String> {
@@ -147,7 +160,7 @@ pub fn append_to_archive(existing: &str, archived: &[HotTask], now: NaiveDateTim
     let mut all = parse(existing, now, || 0);
     let seen = lines(&all);
     all.extend(archived.iter().filter(|t| !seen.contains(&t.line())).cloned());
-    write_under("Hot tasks — archive", &all)
+    write_under(TITLES[1], &all, existing)
 }
 
 #[cfg(test)]
@@ -203,14 +216,13 @@ mod tests {
 
     #[test]
     fn writes_open_first_then_done_newest_first() {
-        let text = serialize(&read(
-            "- [ ] first\n- [x] older ✓ 2026-09-20 10:00\n- [ ] second\n- [x] newer ✓ 2026-09-21 09:00",
-        ));
+        let source = "- [ ] first\n- [x] older ✓ 2026-09-20 10:00\n- [ ] second\n- [x] newer ✓ 2026-09-21 09:00";
+        let text = serialize(&read(source), source);
         assert_eq!(
             text,
             "# Hot tasks\n\n- [ ] first\n- [ ] second\n- [x] newer ✓ 2026-09-21 09:00\n- [x] older ✓ 2026-09-20 10:00\n"
         );
-        assert_eq!(serialize(&read(&text)), text);
+        assert_eq!(serialize(&read(&text), &text), text);
     }
 
     #[test]

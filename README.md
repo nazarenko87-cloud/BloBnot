@@ -59,6 +59,8 @@ lives outside the app folder, so it survives updates.
 | `Ctrl+N` | New note |
 | `Ctrl+E` | Read / write |
 | `Ctrl+F` | Find and replace in the note |
+| `Ctrl+K` | Link to another note |
+| `F11` | Full screen |
 | `Ctrl+W`, `Ctrl+Tab` | Close the note, next open note |
 | `Ctrl+R` | Read the notes from disk again |
 

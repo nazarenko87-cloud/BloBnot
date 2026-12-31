@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use regex::{Captures, Regex, escape};
 
-use super::Vault;
+use super::{State, Vault};
 use crate::{
     backend::RESERVED_FOLDERS,
     error::{Error, Result},
@@ -55,6 +55,23 @@ impl Vault {
         Ok(note)
     }
 
+    /// Makes a note of a template; its heading becomes the title of the note.
+    pub fn create_from(&self, template: &Note, title: &str, folder: &str) -> Result<Arc<Note>> {
+        // Settled first, so that the heading is the name of the file.
+        let title = self.state().free_title(title, folder);
+        let heading = format!("# {}", template.title);
+        let mut is_named = false;
+        let named = |line: &str| {
+            if is_named || trim(line) != heading {
+                return line.to_string();
+            }
+            is_named = true;
+            line.replacen(&heading, &format!("# {title}"), 1)
+        };
+        let body: String = template.body.split_inclusive('\n').map(named).collect();
+        self.create_note(&title, folder, Some(&body))
+    }
+
     /// Renames a note's file, its `# Title` line and the `[[links]]` to it.
     /// `None` when `wanted` is empty or already its title.
     pub fn rename_note(&self, path: &str, wanted: &str) -> Result<Option<Arc<Note>>> {
@@ -74,7 +91,8 @@ impl Vault {
             // From here on the old path must not be written to, whatever fails.
             let to = (renamed.path.clone(), renamed.title.clone());
             self.state().move_note(path, renamed);
-            self.files.rename_note(&note.title, &to.1);
+            self.files.copy_note(&note.title, &to.1);
+            self.forget_title(&note.title);
             (note.title.clone(), to)
         };
         let (path, title) = to;
@@ -84,6 +102,15 @@ impl Vault {
         let _ = self.flush();
         self.save_records(true);
         Ok(self.note(&path))
+    }
+
+    /// Drops the records of a title once no note has it: they are kept by title,
+    /// and one in another folder may still need them.
+    pub(super) fn forget_title(&self, title: &str) {
+        let is_used = self.state().notes.iter().any(|n| n.title == title);
+        if !is_used {
+            self.files.forget_note(title);
+        }
     }
 
     fn rename_heading(&self, path: &str, from: &str, to: &str) {
@@ -125,8 +152,9 @@ impl Vault {
         }
         let moved = self.backend.move_note(&note, folder)?;
         let to = moved.path.clone();
-        self.files.rename_note(&note.title, &moved.title);
+        self.files.copy_note(&note.title, &moved.title);
         self.state().move_note(path, moved);
+        self.forget_title(&note.title);
         drop(writes);
         self.save_records(true);
         self.note(&to).ok_or(Error::NoNote(to))
@@ -161,15 +189,18 @@ impl Vault {
                 let path = format!("{new_name}{}", &note.path[name.len()..]);
                 state.move_note(&note.path, note.at_path(path));
             }
-            for folder in state.order.iter_mut().filter(|f| *f == name) {
+            let State { order, folders, .. } = &mut *state;
+            for folder in order.iter_mut().chain(folders).filter(|f| *f == name) {
                 folder.clone_from(&new_name);
             }
         }
         self.files.folder_colours.rename(name, &new_name);
         drop(writes);
-        self.save_order()?;
-        self.files.folder_colours.sync()?;
-        self.reload_now()?;
+        // The folder has its new name whatever becomes of these: the next
+        // change or refresh saves and reads them again.
+        let _ = self.save_order();
+        let _ = self.files.folder_colours.sync();
+        let _ = self.reload_now();
         Ok(true)
     }
 

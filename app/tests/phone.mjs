@@ -27,6 +27,7 @@ const fake = `(() => {
     const name = decodeURIComponent(String(url).split('/').at(-1))
     const args = typeof options?.body === 'string' ? JSON.parse(options.body) : {}
     played.calls.push([name, args])
+    if (name === 'open_vault' && sessionStorage.away) return answer('error', 'the folder is away')
     if (name === 'flush' && played.failFlush) return answer('error', 'cloud is away')
     if (['catch_up', 'refresh', 'flush'].includes(name) && played.slow) await new Promise((r) => setTimeout(r, played.slow))
     return name in answers ? answer('ok', answers[name](args)) : real(url, options)
@@ -107,6 +108,12 @@ try {
   check('a file that is locked is told too', await a.ev(`!document.querySelector('#unsaved').hidden`) && !read(f5).endsWith('и ещё'))
   fs.chmodSync(copy(f5), 0o666); await a.until(`document.querySelector('#unsaved').hidden`, 9000)
   check('and written once it can be', read(f5).endsWith('с телефона ещё и ещё'))
+  // Another text that came to the file meanwhile.
+  await open('Заметка 5'); if (await a.ev(`document.querySelector('#writing').hidden`)) await a.click('#mode')
+  await a.ev(`document.querySelector('.cm-content').focus()`); await a.key('End', 'End', 2); fs.writeFileSync(copy(f5), 'с ПК'); await a.type(' своё')
+  await a.until(`document.querySelector('#toasts').textContent.includes('изменили и в другом месте')`)
+  check('a text from elsewhere is told at once', files().some((f) => f.includes('Заметка 5 (conflict') && read(f) === 'с ПК') && read(f5).endsWith('своё') && await page() === 'pane')
+  await back()
   await a.ev(`document.querySelector('#clear-query').click()`)
   // A new note.
   await a.click('#new-note'); await on('quick'); await back(); check('an empty page makes nothing', await page() === 'home' && await called('quick_note') === 0)
@@ -160,6 +167,15 @@ try {
   await pull('touchStart', 200); for (const y of [240, 280, 320, 360]) await pull('touchMove', y); await pull('touchEnd')
   await a.until(`!!${note('С ПК')}`); check('pulling down reads the folder again', true)
   await a.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await sleep(100); await a.shot('p17-dark.png')
+  // The folder went away: another one can be chosen.
+  await a.ev(`sessionStorage.away='1'; location.reload()`); await a.until(`document.querySelector('#gate')?.innerText.includes('Выбрать другую папку')`); await a.shot('p18-away.png')
+  const picked = await a.ev(`sessionStorage.removeItem('away'); 0`) + await called('use_folder')
+  await a.click(button('Выбрать другую папку', '#gate')); await a.until(`!!document.querySelector('dialog.ask')`); await a.click(button('Да, это копия')); await a.until(`document.querySelectorAll('.note').length>300`)
+  check('another folder instead of one that went away', picked === 0 && await page() === 'home')
+  // The list goes on as it was in 2.x.
+  fs.writeFileSync(home + '/phone_home.json', '{"byFolder":true,"open":["Дом"]}')
+  await a.ev(`localStorage.removeItem('phone_home'); location.reload()`); await sleep(400); await on('home')
+  check('the look of 2.x is taken over', await a.ev(`!!${note('Проба')} && document.querySelectorAll('.group').length>1`))
   check('no errors in the page', a.logs.length === 0, a.logs.join(' | ').slice(0, 400))
 } catch (e) { check('ran to the end', false, e.stack + a.logs.join(' | ').slice(0, 600) + await a.ev('document.body.innerText.slice(0,400)').catch(() => '')); await a.shot('p99-failed.png') }
 a.child.kill()

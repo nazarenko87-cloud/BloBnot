@@ -103,6 +103,55 @@ fn old_done_tasks_go_to_the_archive() {
 }
 
 #[test]
+fn done_tasks_stay_in_the_file_while_the_archive_cannot_take_them() {
+    let pc = Pc::with(&[(FILE, &format!("- [ ] keep\n- [x] ancient ✓ {}\n", long_ago()))]);
+    // A folder in the file's place cannot be read, much like a locked file.
+    std::fs::create_dir(pc.at("_hot/archive.md")).unwrap();
+    let vault = pc.open();
+    assert!(vault.hot_error().is_some());
+    vault.add_hot("new").unwrap();
+    assert!(pc.read(FILE).contains("ancient"));
+}
+
+#[test]
+fn lines_of_ones_own_stay_in_the_file() {
+    let own = "Call before noon:\n\n  - the bank\n## Later";
+    let pc = Pc::with(&[
+        (FILE, &format!("# Hot tasks\r\n\r\n- [ ] one\n{own}\n- [x] ancient ✓ {}\n", long_ago())),
+        ("_hot/archive.md", "# Hot tasks — archive\n\n- [x] real ✓ 2026-07-01 09:00\nkept by hand\n"),
+    ]);
+    let vault = pc.open();
+    vault.add_hot("two").unwrap();
+    vault.add_hot("three").unwrap();
+    let text = pc.read(FILE);
+    assert!(
+        text.starts_with("# Hot tasks\n\n- [ ] three") && text.ends_with(&format!("- [ ] one\n\n{own}\n")),
+        "{text}"
+    );
+    let archive = pc.read("_hot/archive.md");
+    assert!(archive.contains("ancient") && archive.ends_with("\n\nkept by hand\n"), "{archive}");
+}
+
+#[test]
+fn a_change_that_was_not_saved_can_be_made_again() {
+    let pc = Pc::with(&[(FILE, "- [ ] old\n")]);
+    let vault = pc.open();
+    let (old, before) = (id_of(&vault, "old"), vault.hot_open());
+    // A folder in the file's place cannot be read, much like a locked file.
+    std::fs::rename(pc.at(FILE), pc.at("aside.txt")).unwrap();
+    std::fs::create_dir(pc.at(FILE)).unwrap();
+    assert!(vault.add_hot("new").is_err() && vault.complete_hot(old).is_err() && vault.delete_hot(old).is_err());
+    assert_eq!((vault.hot_open(), vault.hot_done(), vault.hot_last_done()), (before, vec![], None));
+
+    std::fs::remove_dir(pc.at(FILE)).unwrap();
+    std::fs::rename(pc.at("aside.txt"), pc.at(FILE)).unwrap();
+    vault.add_hot("new").unwrap();
+    vault.complete_hot(old).unwrap();
+    assert_eq!((texts(&vault.hot_open()), texts(&vault.hot_done())), (vec!["new"], vec!["old"]));
+    assert_eq!(pc.read(FILE).matches("new").count(), 1);
+}
+
+#[test]
 fn a_task_ticked_during_a_refresh_is_not_lost() {
     for _ in 0..20 {
         let pc = Pc::with(&[(FILE, "- [ ] open\n")]);

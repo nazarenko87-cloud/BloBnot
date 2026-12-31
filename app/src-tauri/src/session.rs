@@ -80,6 +80,11 @@ impl Session {
         self.home.vault()
     }
 
+    /// How 2.x on a phone showed the list of notes.
+    pub fn looks_of_2x(&self) -> Option<serde_json::Value> {
+        self.home.looks_of_2x()
+    }
+
     /// Whether there is anything in the vault and version 3 did not open it
     /// yet: a backup comes first then. An error when that cannot be seen, or a
     /// drive that comes back a moment later would be opened without one.

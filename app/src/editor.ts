@@ -3,7 +3,7 @@ import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-mar
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { SearchCursor, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state'
-import { EditorView, drawSelection, keymap, lineNumbers } from '@codemirror/view'
+import { EditorView, type ViewUpdate, drawSelection, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import type { Settings } from './api'
 import { tr } from './i18n'
@@ -70,8 +70,15 @@ export function startLines(view: EditorView, sign: string) {
 /** Line ends of `text`. A mixed text keeps each stray `\r` as a character. */
 const lineEnds = (text: string) => (text.includes('\r\n') && !/(^|[^\r])\n/.test(text) ? '\r\n' : '\n')
 
+/** Whether the last letter typed made an `[[` that nothing closes yet. */
+function hasOpenedLink({ state, transactions }: ViewUpdate) {
+  const { head, empty } = state.selection.main
+  return empty && transactions.some((t) => t.isUserEvent('input.type'))
+    && state.sliceDoc(Math.max(0, head - 2), head) === '[[' && state.sliceDoc(head, head + 2) !== ']]'
+}
+
 /** The state for a text, which `sliceDoc()` gives back letter for letter. */
-export function stateFor(text: string, settings: Settings, onChange: () => void): EditorState {
+export function stateFor(text: string, settings: Settings, onChange: () => void, onOpenLink: () => void): EditorState {
   const ends = lineEnds(text)
   return EditorState.create({
     doc: text,
@@ -86,7 +93,12 @@ export function stateFor(text: string, settings: Settings, onChange: () => void)
       ]),
       markdown({ base: markdownLanguage }), syntaxHighlighting(colours), EditorView.lineWrapping,
       EditorView.contentAttributes.of({ spellcheck: 'true' }),
-      EditorView.updateListener.of((update) => { if (update.docChanged) onChange() }),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged) return
+        onChange()
+        // Not at once: the editor is still busy with this very letter.
+        if (hasOpenedLink(update)) queueMicrotask(onOpenLink)
+      }),
     ],
   })
 }

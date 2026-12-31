@@ -32,10 +32,35 @@ pub fn read_text(path: &Path) -> Result<Option<String>> {
     }
 }
 
-/// UTF-8 without its mark; a stray invalid byte does not refuse the file.
-fn decode(bytes: &[u8]) -> String {
+/// The upper half of the Windows-1251 encoding.
+const CP1251: &str = "ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u{98}™љ›њќћџ\u{a0}ЎўЈ¤Ґ¦§Ё©Є«¬\u{ad}®Ї°±Ііґµ¶·ё№є»јЅѕї\
+АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя";
+
+/// The text of a file: UTF-8, UTF-16 with its mark, or else Windows-1251, which
+/// older programs write. The text is saved over the file, so none of its
+/// letters may get lost here.
+pub fn decode(bytes: &[u8]) -> String {
+    let utf16 = |bytes: &[u8], unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = bytes.as_chunks().0.iter().map(|pair| unit(*pair)).collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes {
+        [0xff, 0xfe, rest @ ..] => return utf16(rest, u16::from_le_bytes),
+        [0xfe, 0xff, rest @ ..] => return utf16(rest, u16::from_be_bytes),
+        _ => {}
+    }
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    String::from_utf8_lossy(bytes).into_owned()
+    let (mut letters, mut strays) = (0, 0);
+    for chunk in bytes.utf8_chunks() {
+        letters += chunk.valid().chars().filter(|c| !c.is_ascii()).count();
+        strays += chunk.invalid().len();
+    }
+    // A few bad bytes among the letters of UTF-8 are damage, not an encoding.
+    if strays == 0 || strays < letters {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    let upper: Vec<char> = CP1251.chars().collect();
+    bytes.iter().map(|&b| if b.is_ascii() { char::from(b) } else { upper[usize::from(b) - 128] }).collect()
 }
 
 /// JSON in `path`; `None` when the file is missing, empty or damaged. A
@@ -85,10 +110,11 @@ pub fn replace_file(path: &Path, text: &str) -> Result<()> {
     if fs::rename(&tmp, path).is_ok() {
         return Ok(());
     }
-    // Some folders refuse to replace a file by renaming: write in place.
-    let written = write_through(path, text).at(path);
+    // Some folders refuse to replace a file by renaming: write in place. When
+    // that fails half-way, the temporary file is the only whole copy.
+    write_through(path, text).at(path)?;
     let _ = fs::remove_file(&tmp);
-    written
+    Ok(())
 }
 
 /// `name`, then `name (1)` and so on, the number before the extension.
@@ -173,6 +199,24 @@ mod tests {
     #[test]
     fn a_byte_order_mark_and_bad_bytes_do_not_get_in_the_way() {
         assert_eq!(decode("\u{feff}Привет".as_bytes()), "Привет");
-        assert_eq!(decode(b"a\xffb"), "a\u{fffd}b");
+        assert_eq!(decode(&["Привет".as_bytes(), b"\xff"].concat()), "Привет\u{fffd}");
+    }
+
+    #[test]
+    fn a_text_of_an_older_program_is_read_in_its_own_encoding() {
+        assert_eq!(decode(b"\xcf\xf0\xe8\xe2\xe5\xf2, 5 \xb9\r\n"), "Привет, 5 №\r\n");
+        // Two of these letters side by side are a sign of UTF-8 by chance.
+        assert_eq!(decode(b"\xd1\xb3\xeb\xfc \xb3 \xb4\xe0\xed\xee\xea"), "Сіль і ґанок");
+        assert_eq!(decode(b"\xff\xfe\x1f\x04a\0"), "Пa");
+        assert_eq!(decode(b"\xfe\xff\x04\x1f\0a"), "Пa");
+    }
+
+    #[test]
+    fn a_text_that_did_not_get_to_its_place_stays_beside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder in the file's place can be neither replaced nor written.
+        fs::create_dir(dir.path().join("note.md")).unwrap();
+        assert!(replace_file(&dir.path().join("note.md"), "typed").is_err());
+        assert_eq!(fs::read_to_string(dir.path().join(".note.md.tmp")).unwrap(), "typed");
     }
 }

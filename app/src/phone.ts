@@ -2,7 +2,7 @@
 // of them, a new one, or one of the views.
 import { onBackButtonPress } from '@tauri-apps/api/app'
 import * as api from './api'
-import { openSheet, toast } from './dialogs'
+import { openSheet, showError, toast } from './dialogs'
 import { byId } from './dom'
 import { drawFoot } from './foot'
 import { askPassword, showFailure, showWaiting } from './gate'
@@ -160,8 +160,7 @@ const storage = [{
   label: 'Folder of the notes', note: 'The notes stay in the folder they are in.', button: 'Choose another folder',
   run: async () => {
     await pane.enqueue(pane.save)
-    // Everything starts anew with the notes of that folder.
-    if (await chooseFolder()) location.reload()
+    await chooseOther()
   },
 }]
 
@@ -195,8 +194,15 @@ function listen() {
   })
 }
 
+/** Everything starts anew with the notes of another folder. */
+async function chooseOther() {
+  if (await chooseFolder()) location.reload()
+}
+
 async function start() {
-  try { await enter() } catch (error) { showFailure(error, () => { void start() }) }
+  try { await enter() } catch (error) {
+    showFailure(error, () => { void start() }, () => { chooseOther().catch(showError) })
+  }
 }
 
 async function enter() {
@@ -205,6 +211,7 @@ async function enter() {
   if (!now.hasVault) await askForFolder(await api.isTrial())
   showWaiting()
   await state.reopen()
+  await home.takeOldLooks()
   byId('gate').hidden = true
   byId('shell').hidden = false
   layout()

@@ -6,8 +6,8 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.IOException
 
-/** A file or folder as its parent's listing describes it. */
-class Entry(val uri: Uri, val name: String, val isDir: Boolean, val modified: Long)
+/** A file or folder as its parent's listing describes it; [size] is null when that is not told. */
+class Entry(val uri: Uri, val name: String, val isDir: Boolean, val modified: Long, val size: Long?)
 
 /** A note in a listing; [relPath] starts at the listed folder. */
 class NoteEntry(val relPath: String, val modified: Long, val uri: String)
@@ -35,6 +35,7 @@ class SafFolder(private val resolver: ContentResolver, tree: String) {
             Document.COLUMN_DISPLAY_NAME,
             Document.COLUMN_MIME_TYPE,
             Document.COLUMN_LAST_MODIFIED,
+            Document.COLUMN_SIZE,
         )
         val cursor = resolver.query(query, columns, null, null, null) ?: throw IOException("Cannot list the folder")
         return cursor.use {
@@ -43,6 +44,7 @@ class SafFolder(private val resolver: ContentResolver, tree: String) {
             val name = it.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
             val type = it.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
             val time = it.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+            val size = it.getColumnIndex(Document.COLUMN_SIZE)
             val out = mutableListOf<Entry>()
             while (it.moveToNext()) {
                 out.add(
@@ -51,6 +53,7 @@ class SafFolder(private val resolver: ContentResolver, tree: String) {
                         it.getString(name) ?: continue,
                         it.getString(type) == Document.MIME_TYPE_DIR,
                         if (time < 0 || it.isNull(time)) 0L else it.getLong(time),
+                        if (size < 0 || it.isNull(size)) null else it.getLong(size),
                     )
                 )
             }
@@ -60,7 +63,7 @@ class SafFolder(private val resolver: ContentResolver, tree: String) {
 
     /** Finds a file or folder; null when it is not there. */
     private fun locate(path: String): Entry? {
-        var at = Entry(root, "", true, 0L)
+        var at = Entry(root, "", true, 0L, null)
         for (part in parts(path)) {
             if (!at.isDir) return null
             at = children(at.uri).firstOrNull { it.name == part } ?: return null
@@ -103,19 +106,22 @@ class SafFolder(private val resolver: ContentResolver, tree: String) {
     fun listDirs(): List<String> = children(root).filter(::isListed).map { it.name }
 
     /** [uri] is the file's address from a listing; it saves looking the file up. */
-    fun read(path: String, uri: String?): String {
+    fun read(path: String, uri: String?): ByteArray {
         if (uri != null) {
             // Moved or replaced since the listing: look it up after all.
-            runCatching { readText(Uri.parse(uri)) }.onSuccess { return it }
+            runCatching { readBytes(Uri.parse(uri)) }.onSuccess { return it }
         }
-        val file = locate(path) ?: return ""
-        return readText(file.uri)
+        val file = locate(path) ?: return ByteArray(0)
+        return readBytes(file.uri)
     }
 
-    private fun readText(uri: Uri): String {
+    private fun readBytes(uri: Uri): ByteArray {
         val input = resolver.openInputStream(uri) ?: throw IOException("Cannot read the file")
-        return input.use { it.readBytes().toString(Charsets.UTF_8) }
+        return input.use { it.readBytes() }
     }
+
+    /** Whether the file is there and not known to be empty: a cloud may give nothing for one it did not fetch. */
+    fun hasText(path: String): Boolean = locate(path)?.let { it.size != 0L } ?: false
 
     fun lastModified(path: String): Long = locate(path)?.modified ?: 0L
 

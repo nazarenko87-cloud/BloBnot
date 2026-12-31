@@ -22,8 +22,8 @@ pub struct Excerpt {
     pub after: String,
 }
 
-/// Notes whose title or text holds every word of `query`: titles first, the
-/// rest by their last change. An empty query lists the notes changed last.
+/// Notes whose title or text holds every word of `query`: the very title, then
+/// titles, the rest by their last change. An empty query lists the notes changed last.
 pub fn search(notes: &[Arc<Note>], query: &str, limit: usize) -> Vec<Hit> {
     let phrase = trim(query).to_lowercase();
     let words: Vec<&str> = phrase.split_whitespace().collect();
@@ -40,6 +40,7 @@ pub fn search(notes: &[Arc<Note>], query: &str, limit: usize) -> Vec<Hit> {
             texts.push(Hit { note, excerpt });
         }
     }
+    starts.sort_by_key(|hit| hit.note.title_lower() != phrase);
     starts.into_iter().chain(titles).chain(texts).take(limit).collect()
 }
 
@@ -104,6 +105,14 @@ mod tests {
             (excerpt.before.as_str(), excerpt.found.as_str(), excerpt.after.as_str()),
             ("", "prices", " of the strip")
         );
+    }
+
+    #[test]
+    fn the_very_title_comes_before_longer_ones() {
+        let notes = [("Plan 10.md", 9), ("Plan 100.md", 8), ("Plan 1.md", 1)];
+        let notes = notes.map(|(path, day)| Arc::new(Note::new(path, "", day)));
+        let found: Vec<String> = search(&notes, "plan 1", 60).iter().map(|h| h.note.title.clone()).collect();
+        assert_eq!(found, ["Plan 1", "Plan 10", "Plan 100"]);
     }
 
     #[test]

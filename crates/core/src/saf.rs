@@ -36,6 +36,8 @@ pub trait SafFiles: Send + Sync {
     fn list_dirs(&self) -> Result<Vec<String>>;
     /// '' when the file is not there.
     fn read(&self, path: &str, uri: Option<&str>) -> Result<String>;
+    /// Whether the file is there and, as far as the provider tells, not empty.
+    fn has_text(&self, path: &str) -> Result<bool>;
     fn last_modified(&self, path: &str) -> Result<i64>;
     fn write(&self, path: &str, text: &str) -> Result<()>;
     /// Never a folder that still has something in it: that is an error.
@@ -205,7 +207,12 @@ impl<F: SafFiles> Backend for Saf<F> {
     }
 
     fn read_text(&self, path: &str) -> Result<String> {
-        self.files.read(path, None)
+        let text = self.files.read(path, None)?;
+        if text.is_empty() && self.files.has_text(path)? {
+            // Not fetched yet: taken for empty, it would be written over.
+            return Err(Error::Io { path: path.to_string(), cause: "the file reads as empty".into() });
+        }
+        Ok(text)
     }
 
     fn write_text(&self, path: &str, text: &str) -> Result<()> {

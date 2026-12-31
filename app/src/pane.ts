@@ -9,6 +9,10 @@ import * as editor from './editor'
 import * as reading from './reading'
 
 const SAVE_DELAY_MS = 800
+/** Typing without a pause is saved this often. */
+const LONGEST_WAIT_MS = 5000
+/** How long the next save may wait when something was changed at `since`. */
+export const delayFrom = (since: number) => Math.max(0, Math.min(SAVE_DELAY_MS, since + LONGEST_WAIT_MS - Date.now()))
 const RETRY_MS = 5000
 
 const host = byId('writing')
@@ -21,6 +25,8 @@ let path: string | null = null
 let base = ''
 /** The editor has text the vault was not given yet. */
 let isDirty = false
+/** Since when, or since the last try to save it. */
+let dirtySince = 0
 /** The vault has text that is not in its file. */
 let isUnwritten = false
 /** The secret note whose text was asked for. */
@@ -51,6 +57,14 @@ export function enqueue<T>(job: () => Promise<T>): Promise<T> {
   return run
 }
 
+let onConflict = () => {}
+/** Has it told that a save found another text in the file and kept that as a note. */
+export const watchConflicts = (told: typeof onConflict) => { onConflict = told }
+
+let onOpenLink = () => {}
+/** Has it told that `[[` was typed. */
+export const watchLinks = (told: typeof onOpenLink) => { onOpenLink = told }
+
 export function setUp(saved: typeof onSaved, shown: typeof onShown, given: typeof actions, later = false) {
   writesLater = later
   onSaved = saved
@@ -68,6 +82,7 @@ export const currentPath = () => path
 export const isSafe = () => !isDirty && !isUnwritten
 /** Whether there is a text on the screen, for reading or writing. */
 export const isShown = () => path !== null && !isHidden
+export const isWriting = () => isShown() && !isReading
 export const text = () => view.state.doc.toString()
 
 function setStatus(text: string, error: api.Problem | null = null) {
@@ -78,9 +93,10 @@ function setStatus(text: string, error: api.Problem | null = null) {
 
 function changed() {
   if (isLoading) return
+  if (!isDirty) dirtySince = Date.now()
   isDirty = true
   setStatus('…')
-  saveIn(SAVE_DELAY_MS)
+  saveIn(delayFrom(dirtySince))
 }
 
 function saveIn(delay: number) {
@@ -96,16 +112,19 @@ export async function save() {
     const body = view.state.sliceDoc()
     isDirty = false
     try {
-      const { card, error } = writesLater ? { card: await api.takeText(from, base, body), error: null }
+      const { card, error, hasConflicts } = writesLater
+        ? { card: await api.takeText(from, base, body), error: null, hasConflicts: false }
         : await api.saveNote(from, base, body)
       base = body
       path = card.path
       if (writesLater) void write()
       else report(error)
       onSaved(from, card)
+      if (hasConflicts) onConflict()
     } catch (error) {
       // Not taken in: the editor is the only place that has this text.
       isDirty = true
+      dirtySince = Date.now()
       setStatus('', { text: errorText(error), values: {} })
       saveIn(RETRY_MS)
     }
@@ -118,7 +137,10 @@ export async function save() {
 /** Has the vault write what it took in, and tells how that went. */
 export function write(): Promise<void> {
   isUnwritten = true
-  const mine = api.flush().then(() => null, (e) => ({ text: errorText(e), values: {} })).then((error) => {
+  const mine = api.flush().then((hasConflicts) => {
+    if (hasConflicts) onConflict()
+    return null
+  }, (e) => ({ text: errorText(e), values: {} })).then((error) => {
     // A later one tells about the newer text.
     if (writing !== mine) return
     writing = null
@@ -194,7 +216,7 @@ function load(body: string, keepPlace = false) {
   const at = view.state.selection.main.head
   base = body
   isLoading = true
-  view.setState(editor.stateFor(body, settings!, changed))
+  view.setState(editor.stateFor(body, settings!, changed, () => onOpenLink()))
   if (keepPlace) view.dispatch({ selection: { anchor: Math.min(at, view.state.doc.length) } })
   isLoading = false
   view.scrollDOM.scrollTop = keepPlace ? top : 0
@@ -267,6 +289,12 @@ export function insert(insert: string) {
   view.focus()
 }
 
+/** Puts the rest of a link after the `[[` that was typed. */
+export function closeLink(title: string) {
+  const { head } = view.state.selection.main
+  if (view.state.sliceDoc(head - 2, head) === '[[') insert(`${title}]]`)
+}
+
 /** Does something with the editor itself, as its buttons do. */
 export function withEditor(job: (view: EditorView) => void) {
   if (isReading) toggleReading()
@@ -275,6 +303,10 @@ export function withEditor(job: (view: EditorView) => void) {
 }
 
 export const focus = () => { if (!host.hidden) view.focus() }
+
+// A window that closes gives the focus back to the editor, but not always the
+// caret: what is typed then would go nowhere.
+document.addEventListener('close', () => { if (view.hasFocus) view.focus() }, true)
 
 byId('mode').onclick = toggleReading
 byId('reveal').onclick = () => {

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.print.PrintManager
+import android.util.Base64
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
 import androidx.core.view.WindowCompat
@@ -19,6 +20,8 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.util.concurrent.Executors
 
 /** What to do in the folder [tree]; each command says which of the rest it takes. */
@@ -85,6 +88,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** The text of a file; one that is not UTF-8 goes over as it is, for the program to make out. */
+    private fun content(bytes: ByteArray): Any =
+        try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: CharacterCodingException) {
+            JSObject().apply { put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP)) }
+        }
+
     @Command
     fun pickTree(invoke: Invoke) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -120,7 +131,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     fun listDirs(invoke: Invoke) = inFolder(invoke) { JSArray(listDirs()) }
 
     @Command
-    fun readFile(invoke: Invoke) = inFolder(invoke) { read(it.path, it.uri) }
+    fun readFile(invoke: Invoke) = inFolder(invoke) { content(read(it.path, it.uri)) }
+
+    @Command
+    fun hasText(invoke: Invoke) = inFolder(invoke) { hasText(it.path) }
 
     @Command
     fun lastModified(invoke: Invoke) = inFolder(invoke) { lastModified(it.path) }

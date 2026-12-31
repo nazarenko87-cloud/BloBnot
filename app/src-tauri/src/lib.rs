@@ -107,6 +107,7 @@ pub fn run() {
             views::restore_note,
             views::delete_forever,
             views::templates,
+            views::use_template,
             files::attach_files,
             files::attach_picture,
             files::attachment_sizes,
@@ -124,6 +125,7 @@ pub fn run() {
             pages::rest,
             pages::quick_note,
             pages::matching,
+            pages::looks_of_2x,
             #[cfg(target_os = "android")]
             phone::pick_folder,
             #[cfg(target_os = "android")]

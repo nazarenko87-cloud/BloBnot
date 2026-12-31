@@ -56,26 +56,26 @@ impl Vault {
     }
 
     fn read_hot(&self) -> Result<()> {
-        let changes = self.state().hot_changes;
         let _file = lock(&self.hot_file);
         let text = self.backend.read_text(TASKS_PATH)?;
         let (kept, archived) = {
             let mut state = self.state();
-            if state.hot_changes != changes {
+            if state.hot_unsaved > 0 {
                 return Ok(()); // changed here meanwhile: the save takes it in
             }
             let read = state.parse_hot(&text);
             state.hot_baseline = hot_tasks::lines(&read);
-            let (kept, archived) = hot_tasks::split_for_archive(read, now());
-            state.hot = kept.clone();
-            (kept, archived)
+            state.hot = read.clone();
+            hot_tasks::split_for_archive(read, now())
         };
         if archived.is_empty() {
             return Ok(());
         }
         let archive = self.backend.read_text(ARCHIVE_PATH)?;
         self.backend.write_text(ARCHIVE_PATH, &hot_tasks::append_to_archive(&archive, &archived, now()))?;
-        self.backend.write_text(TASKS_PATH, &hot_tasks::serialize(&kept))?;
+        // Not sooner: until then the next save has to leave them in the file.
+        self.state().hot.retain(|t| archived.iter().all(|gone| gone.id != t.id));
+        self.backend.write_text(TASKS_PATH, &hot_tasks::serialize(&kept, &text))?;
         self.state().hot_baseline = hot_tasks::lines(&kept);
         Ok(())
     }
@@ -92,20 +92,32 @@ impl Vault {
             state.hot = merged.clone();
             merged
         };
-        self.backend.write_text(TASKS_PATH, &hot_tasks::serialize(&written))?;
+        self.backend.write_text(TASKS_PATH, &hot_tasks::serialize(&written, &text))?;
         self.state().hot_baseline = hot_tasks::lines(&written);
         Ok(())
     }
 
-    /// Runs `change` and saves, if it changed anything.
+    /// Runs `change` and saves, if it changed anything. A change that cannot be
+    /// saved is taken back: the user is told, and makes it once more.
     fn change_hot(&self, change: impl FnOnce(&mut State) -> Option<()>) -> Result<()> {
-        let is_changed = {
+        let (before, mine) = {
             let mut state = self.state();
-            let is_changed = change(&mut state).is_some();
-            state.hot_changes += u64::from(is_changed);
-            is_changed
+            let before = (state.hot.clone(), state.hot_baseline.clone(), state.hot_last_done);
+            if change(&mut state).is_none() {
+                return Ok(());
+            }
+            state.hot_changes += 1;
+            state.hot_unsaved += 1;
+            (before, state.hot_changes)
         };
-        if is_changed { self.save_hot() } else { Ok(()) }
+        let saved = self.save_hot();
+        let mut state = self.state();
+        state.hot_unsaved -= 1;
+        // With a later change made meanwhile, that one saves this one too.
+        if saved.is_err() && state.hot_changes == mine {
+            (state.hot, state.hot_baseline, state.hot_last_done) = before;
+        }
+        saved
     }
 
     pub fn add_hot(&self, text: &str) -> Result<()> {

@@ -53,6 +53,8 @@ pub(super) struct State {
     pub hot_baseline: HashSet<String>,
     /// Goes up with every change the user makes to the hot tasks.
     pub hot_changes: u64,
+    /// So many of them are still on their way to the file.
+    pub hot_unsaved: usize,
     pub hot_ids: u64,
     pub hot_last_done: Option<u64>,
     pub hot_error: Option<Error>,

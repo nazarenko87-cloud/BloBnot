@@ -3,7 +3,7 @@
 use blobnot_core::{error::Error, home::Tabs, moment::Moment};
 use tauri::AppHandle;
 
-use super::{Answer, change, with_vault};
+use super::{Answer, change, with_session, with_vault};
 use crate::{
     session,
     view::{self, Card, Screen},
@@ -47,6 +47,12 @@ pub async fn rest(app: AppHandle) -> Answer<()> {
 #[tauri::command]
 pub async fn quick_note(app: AppHandle, title: String, text: String, folder: String) -> Answer<Screen> {
     change(app, move |vault| vault.quick_note(&title, &text, &folder)).await
+}
+
+/// How the list of notes looked in 2.x; the page goes on with that.
+#[tauri::command]
+pub async fn looks_of_2x(app: AppHandle) -> Answer<Option<serde_json::Value>> {
+    with_session(app, |session| Ok(session.looks_of_2x())).await
 }
 
 /// Paths of the notes with `query` in the title or the text.

@@ -104,6 +104,13 @@ impl<V: Clone + PartialEq> SharedMap<V> {
         }
     }
 
+    /// Gives `to` the value of `from` as well.
+    fn copy(&self, from: &str, to: &str) {
+        if let Some(value) = self.get(from) {
+            self.set(to, Some(value));
+        }
+    }
+
     /// Takes in changes from the file and writes the result, if the file does
     /// not hold it yet.
     pub fn sync(&self) -> Result<()> {
@@ -270,12 +277,12 @@ impl SmallFiles {
         self.settings.sync()
     }
 
-    /// The records that belong to a note, found by its title.
-    pub fn rename_note(&self, from: &str, to: &str) {
-        self.pinned.rename(from, to);
-        self.secret.rename(from, to);
-        self.reminders.rename(from, to);
-        self.note_glyphs.rename(from, to);
+    /// Gives a note the records of another one, found by their titles.
+    pub fn copy_note(&self, from: &str, to: &str) {
+        self.pinned.copy(from, to);
+        self.secret.copy(from, to);
+        self.reminders.copy(from, to);
+        self.note_glyphs.copy(from, to);
     }
 
     /// Without this a note made later under the same title would inherit them.

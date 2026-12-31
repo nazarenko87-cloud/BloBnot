@@ -96,9 +96,7 @@ pub async fn open_attachment(app: AppHandle, name: String) -> Answer<()> {
 /// Copies an attachment to the place chosen in the system's dialog.
 #[tauri::command]
 pub async fn save_attachment(app: AppHandle, name: String, to: PathBuf) -> Answer<()> {
-    let path = with_vault(app, move |vault| attachments(vault).path(&name)).await?;
-    let copy = move || std::fs::copy(path, to).map(|_| ());
-    spawn_blocking(copy).await.map_err(Problem::other)?.map_err(Problem::other)
+    with_vault(app, move |vault| attachments(vault).copy_out(&name, &to)).await
 }
 
 fn is_used(vault: &Vault, name: &str) -> Result<bool, Error> {

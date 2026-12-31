@@ -116,6 +116,8 @@ pub struct Cloud {
     /// Files read, and files written or deleted.
     pub read: Mutex<Vec<String>>,
     pub changed: Mutex<Vec<String>>,
+    /// Files that are there but read as empty, as they were not fetched yet.
+    pub unfetched: Mutex<Vec<String>>,
     pub reads_fail: AtomicBool,
     pub writes_fail: AtomicBool,
     pub deletes_fail: AtomicBool,
@@ -200,7 +202,14 @@ impl SafFiles for Phone {
         fail_if(&self.0.reads_fail, path)?;
         assert!(uri.is_none_or(|uri| uri == format!("doc:{path}")));
         self.0.read.lock().unwrap().push(path.into());
+        if self.0.unfetched.lock().unwrap().iter().any(|p| p == path) {
+            return Ok(String::new());
+        }
         Ok(self.0.text(path).unwrap_or_default())
+    }
+
+    fn has_text(&self, path: &str) -> Result<bool> {
+        Ok(self.0.text(path).is_some_and(|text| !text.is_empty()))
     }
 
     fn last_modified(&self, path: &str) -> Result<i64> {

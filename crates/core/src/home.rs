@@ -137,7 +137,18 @@ impl Home {
     pub fn tabs(&self, vault: &str) -> Tabs {
         // Not worth a word when lost: the vault opens at its first note.
         let all = read_json(&self.tabs_path()).ok().flatten();
-        all.and_then(|all| serde_json::from_value(all.get(vault)?.clone()).ok()).unwrap_or_default()
+        let tabs = all.and_then(|all| serde_json::from_value::<Tabs>(all.get(vault)?.clone()).ok()).unwrap_or_default();
+        // 2.x wrote whole paths.
+        let inside = |path: String| match Path::new(&path).strip_prefix(vault) {
+            Ok(rest) => rest.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>().join("/"),
+            Err(_) => path,
+        };
+        Tabs { open: tabs.open.into_iter().map(inside).collect(), current: tabs.current.map(inside) }
+    }
+
+    /// How 2.x on a phone showed the list of notes, if it was ever changed.
+    pub fn looks_of_2x(&self) -> Option<Value> {
+        read_json(&self.dir.join("phone_home.json")).ok().flatten()
     }
 
     pub fn save_tabs(&self, vault: &str, tabs: &Tabs) -> Result<()> {
@@ -203,6 +214,18 @@ mod tests {
         assert!(home.was_opened("content://other").unwrap() && !home.was_opened("content://a/tree/b").unwrap());
         assert_eq!(home.vault().unwrap().unwrap(), "content://other");
         assert!(home.has_password().unwrap(), "the password stays");
+    }
+
+    #[test]
+    fn the_tabs_of_2x_are_opened_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path());
+        let vault = dir.path().join("vault");
+        let full = |path: &str| vault.join(path).display().to_string();
+        let old = json!({ "open": [full("A.md"), Path::new(&full("Work")).join("B.md")], "current": full("A.md") });
+        fs::write(home.tabs_path(), json!({ vault.display().to_string(): old }).to_string()).unwrap();
+        let tabs = Tabs { open: vec!["A.md".into(), "Work/B.md".into()], current: Some("A.md".into()) };
+        assert_eq!(home.tabs(&vault.display().to_string()), tabs);
     }
 
     #[test]

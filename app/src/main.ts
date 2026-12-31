@@ -23,7 +23,7 @@ import { change, close, current, openByTitle, openNote, redraw, relocate, reload
 import * as state from './state'
 import { table } from './tableview'
 import { FOLDER_COLOURS } from './theme'
-import { drawToolbar } from './toolbar'
+import { drawToolbar, linkNote } from './toolbar'
 import * as views from './views'
 
 const RELOAD_AFTER_AWAY_MS = 10_000
@@ -53,9 +53,10 @@ function drawHead() {
   if (document.activeElement !== title) title.value = current()?.title ?? ''
 }
 
-async function newNote(body: string | null = null) {
+async function newNote(template: string | null = null) {
   const folder = scope.kind === 'folder' ? scope.name : ''
-  await change(() => api.createNote(tr('New note'), folder, body), true)
+  await change(() => (template === null ? api.createNote(tr('New note'), folder)
+    : api.useTemplate(template, tr('New note'), folder)), true)
   const title = byId<HTMLInputElement>('title')
   title.focus()
   title.select()
@@ -66,7 +67,7 @@ async function chooseTemplate() {
   const templates = await pane.enqueue(api.templates)
   if (!templates.length) return newNote()
   openMenuUnder(byId('new-note'), [{ label: tr('Blank note'), run: () => run(newNote) },
-    ...templates.map(({ title, body }) => ({ label: title, run: () => run(() => newNote(body)) }))])
+    ...templates.map((title) => ({ label: title, run: () => run(() => newNote(title)) }))])
 }
 
 function folderItems(name: string, x: number, y: number): Item[] {
@@ -97,6 +98,7 @@ const actions: list.Actions = {
   tools: [
     { label: 'Calculator', run: openCalculator }, { label: 'Archive', run: () => run(() => openShelf('archive')) },
     { label: 'Trash', run: () => run(() => openShelf('trash')) }, { label: 'Settings', run: () => openSettings(storage) },
+    { label: 'Fullscreen', run: () => run(toggleFullscreen) },
   ],
 }
 
@@ -140,12 +142,18 @@ async function refresh() {
   } finally { button.disabled = false }
 }
 
+async function toggleFullscreen() {
+  const win = getCurrentWindow()
+  await win.setFullscreen(!(await win.isFullscreen()))
+}
+
 const SHORTCUTS: Record<string, () => void> = {
   KeyP: () => run(search),
   KeyN: () => run(newNote),
   KeyR: () => run(refresh),
   KeyE: () => { if (!views.shownName()) pane.toggleReading() },
   KeyF: () => { if (!views.shownName()) pane.find() },
+  KeyK: () => { if (!views.shownName() && pane.isWriting()) run(linkNote) },
   KeyW: () => { if (screen.tabs.current && !views.shownName()) close(screen.tabs.current) },
   Tab: () => cycleTabs(1),
 }
@@ -153,6 +161,10 @@ const SHORTCUTS: Record<string, () => void> = {
 function onKey(e: KeyboardEvent) {
   // The page itself must never be loaded anew: that would drop typed text.
   if (e.code === 'F5') e.preventDefault()
+  if (e.code === 'F11') {
+    e.preventDefault()
+    if (!e.repeat) run(toggleFullscreen)
+  }
   const isOpen = !byId('shell').hidden && !document.querySelector('dialog')
   if (!e.ctrlKey || e.altKey || !(e.code in SHORTCUTS)) return
   e.preventDefault()

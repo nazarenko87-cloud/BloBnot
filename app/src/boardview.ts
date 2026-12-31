@@ -13,7 +13,6 @@ import { change, openNote, run, screen } from './state'
 import type { View } from './views'
 
 const LAST_KEY = 'board'
-const SAVE_DELAY_MS = 800
 const RETRY_MS = 5000
 
 interface Open {
@@ -28,6 +27,8 @@ interface Open {
 let names: string[] = []
 let open: Open | null = null
 let timer = 0
+/** Since when a change waits to be saved; 0 when none does. */
+let changedAt = 0
 let isShown = false
 
 const parts = {
@@ -44,9 +45,15 @@ function saveIn(delay: number) {
   timer = window.setTimeout(() => { void pane.enqueue(save) }, delay)
 }
 
+function saveSoon() {
+  changedAt ||= Date.now()
+  saveIn(pane.delayFrom(changedAt))
+}
+
 /** Writes the open board when it changed. Run it in the queue. */
 export async function save() {
   clearTimeout(timer)
+  changedAt = 0
   if (!open) return
   if (isSafe()) {
     // Changed there and back again.
@@ -118,7 +125,7 @@ function setHistory(history: model.History) {
   if (!open) return
   open = { ...open, history }
   parts.status.textContent = '…'
-  saveIn(SAVE_DELAY_MS)
+  saveSoon()
   show()
 }
 const put = (next: model.Board) => { if (open && next !== open.history.now) setHistory(model.did(open.history, next)) }
@@ -241,7 +248,7 @@ function onKey(e: KeyboardEvent) {
 
 sheet.setUp({
   change: put,
-  typed: () => { parts.status.textContent = '…'; saveIn(SAVE_DELAY_MS) },
+  typed: () => { parts.status.textContent = '…'; saveSoon() },
   openNote: (path) => run(() => openNote(path)),
   relink: (id) => run(() => relink(id)),
   addText,

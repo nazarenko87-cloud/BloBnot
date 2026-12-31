@@ -51,7 +51,34 @@ await step('outside', async () => {
   await write(); await a.type('моё'); fs.writeFileSync(at('CRLF.md'), 'чужое'); await sleep(1500)
   const copies = fs.readdirSync(home + '/vault-copy').filter((f) => f.includes('conflict'))
   check('both texts kept', read('CRLF.md').endsWith('моё') && copies.length === 1 && read(copies[0]) === 'чужое', copies.join())
-  await a.key('r', 'KeyR', 2); await sleep(500); check('conflict told', (await toasts()).includes('изменили и в другом месте'))
+  check('told at once, and the copy is in the list', (await toasts()).includes('изменили и в другом месте') && await a.ev(`!!${card(copies[0]?.slice(0, -3))}`))
+  await a.type(' и дальше'); await sleep(1300); check('the typing goes on', read('CRLF.md').endsWith('моё и дальше') && fs.readdirSync(home + '/vault-copy').filter((f) => f.includes('conflict')).length === 1)
+})
+await step('link', async () => {
+  await a.click(card('Заметка 14')); await title('Заметка 14'); const f = fs.readdirSync(home + '/vault-copy', { recursive: true }).find((p) => p.endsWith('Заметка 14.md'))
+  await write(); await a.type(' см. ['); await sleep(100); check('one bracket opens nothing', await a.ev(`!document.querySelector('dialog')`))
+  await a.type('['); await a.until(`document.querySelector('dialog.search')`); await a.type('Проба'); await a.until(`document.querySelector('#found strong')?.textContent==='Проба'`); await a.key('Enter', 'Enter'); await a.until(`!document.querySelector('dialog')`)
+  await a.type(' и [['); await a.until(`document.querySelector('dialog.search')`); await a.key('Escape', 'Escape'); await a.until(`!document.querySelector('dialog')`); await a.type('сам]]'); for (let i = 0; i < 60 && !read(f).endsWith('сам]]'); i++) await sleep(50)
+  check('[[ picks a note, Esc leaves the brackets', read(f).endsWith(' см. [[Проба]] и [[сам]]'), J(read(f).slice(-40)))
+})
+await step('caret', async () => {
+  await a.click(card('Заметка 15')); await title('Заметка 15'); const f = fs.readdirSync(home + '/vault-copy', { recursive: true }).find((p) => p.endsWith('Заметка 15.md'))
+  let typed = ''; await write()
+  for (let i = 0; i < 6; i++) {
+    await a.key('p', 'KeyP', 2); await a.until(`document.querySelector('dialog.search')`); await a.key('Escape', 'Escape'); await a.until(`!document.querySelector('dialog')`)
+    await a.type(`<${i}>`); typed += `<${i}>`; await sleep(30)
+  }
+  for (let i = 0; i < 60 && !read(f).endsWith(typed); i++) await sleep(50)
+  check('typing goes on after a window closed by Esc', read(f).endsWith(typed), J(read(f).slice(-30)))
+})
+await step('no pause', async () => {
+  await a.click(card('Заметка 16')); await title('Заметка 16'); const f = fs.readdirSync(home + '/vault-copy', { recursive: true }).find((p) => p.endsWith('Заметка 16.md'))
+  await write(); let i = 0
+  for (; i < 30 && !read(f).includes('<0>'); i++) { await a.type(`<${i}>`); await sleep(250) }
+  check('typing without a pause is saved too', i < 30, i)
+  await a.key('k', 'KeyK', 2); await a.until(`document.querySelector('dialog.search')`); await a.type('Проба'); await a.until(`document.querySelector('#found strong')?.textContent==='Проба'`); await a.key('Enter', 'Enter'); await a.until(`!document.querySelector('dialog')`)
+  for (let n = 0; n < 60 && !read(f).endsWith('[[Проба]]'); n++) await sleep(50)
+  check('Ctrl+K puts a link in', read(f).endsWith('[[Проба]]'), J(read(f).slice(-30)))
 })
 await step('gone', async () => {
   await a.click(card('Заметка 11')); await title('Заметка 11'); const f = fs.readdirSync(home + '/vault-copy', { recursive: true }).find((p) => p.endsWith('Заметка 11.md'))
@@ -72,6 +99,8 @@ await step('keys', async () => {
   const n = await a.ev(`document.querySelectorAll('.tab').length`); const t = await a.ev(`document.querySelector('#title').value`)
   await a.key('Tab', 'Tab', 2); await sleep(300); check('Ctrl+Tab', await a.ev(`document.querySelector('#title').value`) !== t)
   await a.key('w', 'KeyW', 2); await sleep(300); check('Ctrl+W', await a.ev(`document.querySelectorAll('.tab').length`) === n - 1)
+  const full = `window.__TAURI_INTERNALS__.invoke('plugin:window|is_fullscreen').then((is) => is === `
+  await a.key('F11', 'F11'); await a.until(full + 'true)'); await a.key('F11', 'F11'); await a.until(full + 'false)'); check('F11 fills the screen and gives it back', true)
   await write(); await a.key('f', 'KeyF', 2); await sleep(200); check('find panel', await a.ev(`!!document.querySelector('.cm-search') && document.activeElement.name==='search'`)); await a.shot('09-find.png'); await a.key('Escape', 'Escape')
 })
 await step('password', async () => {

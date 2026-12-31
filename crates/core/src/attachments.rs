@@ -55,6 +55,17 @@ impl Attachments {
         self.put(&name, |to| io::copy(&mut file, to).map(|_| ()))
     }
 
+    /// Copies the attachment `name` to the file `to`.
+    pub fn copy_out(&self, name: &str, to: &Path) -> Result<()> {
+        let from = self.path(name)?;
+        let real = |path: &Path| fs::canonicalize(path).ok();
+        // Copied over itself, a file ends up empty on some systems.
+        if real(to).is_some_and(|to| Some(to) == real(&from)) {
+            return Ok(());
+        }
+        fs::copy(&from, to).map(|_| ()).at(to)
+    }
+
     /// Keeps a picture that has no file of its own, as one from the clipboard.
     pub fn add_bytes(&self, name: &str, bytes: &[u8]) -> Result<String> {
         self.put(name, |to| io::Write::write_all(to, bytes))
@@ -107,6 +118,16 @@ mod tests {
         files.delete("отчёт.pdf").unwrap();
         files.delete("отчёт.pdf").unwrap();
         assert_eq!((files.size("отчёт.pdf"), files.size("отчёт (1).pdf")), (None, Some(6)));
+    }
+
+    #[test]
+    fn an_attachment_copied_over_itself_stays_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = Attachments::new(dir.path());
+        files.add_bytes("a.pdf", b"whole").unwrap();
+        files.copy_out("a.pdf", &files.path("a.pdf").unwrap()).unwrap();
+        files.copy_out("a.pdf", &dir.path().join("out.pdf")).unwrap();
+        assert_eq!((files.size("a.pdf"), fs::read(dir.path().join("out.pdf")).unwrap()), (Some(5), b"whole".to_vec()));
     }
 
     #[test]

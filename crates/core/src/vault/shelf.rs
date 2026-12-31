@@ -45,7 +45,7 @@ impl Vault {
         }
         let shelved = self.backend.move_note(&note, shelf.folder())?;
         self.state().drop_note(&note);
-        self.files.forget_note(&note.title);
+        self.forget_title(&note.title);
         self.remember_origins(shelf, &[format!("{}.md", shelved.title)], note.folder());
         drop(writes);
         self.save_records(true);
@@ -97,6 +97,10 @@ impl Vault {
 
     /// `names` are the files' names on the shelf.
     pub(super) fn remember_origins(&self, shelf: Shelf, names: &[String], folder: &str) {
+        // Locked now: what it tells of other notes is worth more than this.
+        if self.backend.read_text(&shelf.origins_path()).is_err() {
+            return;
+        }
         let mut origins = self.read_origins(shelf);
         origins.extend(names.iter().map(|name| (name.clone(), Value::from(folder))));
         if !names.is_empty() {

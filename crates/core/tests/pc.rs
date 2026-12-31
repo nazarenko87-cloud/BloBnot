@@ -213,6 +213,49 @@ fn a_move_never_replaces_a_note() {
 }
 
 #[test]
+fn a_note_in_an_old_encoding_keeps_its_words() {
+    let pc = Pc::with(&[]);
+    fs::write(pc.at("Old.md"), b"\xcf\xf0\xe8\xe2\xe5\xf2\n").unwrap();
+    let vault = pc.open();
+    vault.edit("Old.md", format!("{}more", vault.note("Old.md").unwrap().body)).unwrap();
+    vault.flush().unwrap();
+    assert_eq!(pc.read("Old.md"), "Привет\nmore");
+}
+
+#[test]
+fn a_deleted_note_leaves_the_marks_to_another_of_its_name() {
+    let pc = Pc::with(&[("Work/Plan.md", "work"), ("Home/Plan.md", "home")]);
+    let vault = pc.open();
+    let files = vault.files();
+    files.pinned.toggle("Plan").unwrap();
+    files.secret.toggle("Plan").unwrap();
+    vault.set_reminder("Plan", Some(at("2030-01-01T10:00"))).unwrap();
+    vault.put_away("Work/Plan.md", Shelf::Trash).unwrap();
+    assert!(files.pinned.has("Plan") && files.secret.has("Plan") && files.reminders.has("Plan"));
+    vault.put_away("Home/Plan.md", Shelf::Trash).unwrap();
+    assert!(!files.pinned.has("Plan") && !files.secret.has("Plan") && !files.reminders.has("Plan"));
+}
+
+#[test]
+fn a_note_with_another_name_leaves_the_marks_to_its_namesake_too() {
+    let pc = Pc::with(&[("Work/Plan.md", "work"), ("Home/Plan.md", "home"), ("Plan.md", "root")]);
+    let vault = pc.open();
+    let files = vault.files();
+    files.pinned.toggle("Plan").unwrap();
+    files.secret.toggle("Plan").unwrap();
+    let is_marked = |title: &str| (files.pinned.has(title), files.secret.has(title));
+
+    vault.rename_note("Work/Plan.md", "Budget").unwrap();
+    assert_eq!((is_marked("Budget"), is_marked("Plan")), ((true, true), (true, true)));
+    // The name is taken there, so that it gets another one.
+    assert_eq!(vault.move_note("Plan.md", "Home").unwrap().title, "Plan (1)");
+    assert_eq!((is_marked("Plan (1)"), is_marked("Plan")), ((true, true), (true, true)));
+    // The last of its name takes them along.
+    vault.rename_note("Home/Plan.md", "House").unwrap();
+    assert_eq!((is_marked("House"), is_marked("Plan")), ((true, true), (false, false)));
+}
+
+#[test]
 fn a_deleted_note_stays_deleted_and_can_be_taken_back() {
     let pc = pc();
     let vault = pc.open();
@@ -288,6 +331,32 @@ fn a_folder_delete_that_fails_can_be_finished() {
     fs::remove_file(pc.at("_archive")).unwrap();
     vault.delete_folder("Work").unwrap();
     assert!(!pc.has("Work") && pc.has("_archive/W.md"));
+}
+
+#[test]
+fn a_folder_is_renamed_even_if_its_place_cannot_be_written() {
+    let pc = pc();
+    let vault = pc.open();
+    fs::create_dir(pc.at("projectorder.json")).unwrap();
+    assert_eq!(vault.rename_folder("Work", "Clients"), Ok(true));
+    assert_eq!((vault.folders()[0].as_str(), pc.has("Clients/W.md"), pc.has("Work")), ("Clients", true, false));
+}
+
+#[test]
+fn a_locked_list_of_places_is_not_written_over() {
+    let pc = Pc::with(&[("Work/Plan.md", "work"), ("Home/List.md", "home")]);
+    let vault = pc.open();
+    vault.put_away("Work/Plan.md", Shelf::Trash).unwrap();
+    // A folder in the file's place cannot be read, much like a locked file.
+    let list = pc.at(".trash/.origins.json");
+    fs::rename(&list, pc.at("aside")).unwrap();
+    fs::create_dir(&list).unwrap();
+    vault.put_away("Home/List.md", Shelf::Trash).unwrap();
+    assert!(!pc.has(".trash/..origins.json.tmp"), "nothing was written");
+    fs::remove_dir(&list).unwrap();
+    fs::rename(pc.at("aside"), &list).unwrap();
+    vault.undo_delete("Plan", Moment::now()).unwrap();
+    assert_eq!(pc.read("Work/Plan.md"), "work");
 }
 
 #[test]
@@ -449,6 +518,17 @@ fn tabs_close_and_recent_notes_are_remembered() {
     vault.close_tab("B.md");
     assert_eq!(vault.current().unwrap().title, "W");
     assert_eq!(titles(&pc.open().recent()), ["B", "W"]);
+}
+
+#[test]
+fn a_note_of_a_template_has_its_own_heading() {
+    let text = "---\nkind: call\n---\n# Meeting\r\n\n## Who\n# Meeting\n";
+    let pc = Pc::with(&[("_templates/Meeting.md", text), ("New.md", "")]);
+    let vault = pc.open();
+    let template = &vault.load_templates().unwrap()[0];
+    assert_eq!(vault.create_from(template, "New", "").unwrap().path, "New (1).md");
+    assert_eq!(pc.read("New (1).md"), text.replacen("# Meeting", "# New (1)", 1));
+    assert_eq!(pc.read("_templates/Meeting.md"), text);
 }
 
 #[test]

@@ -14,6 +14,15 @@ const FEW_TASKS = 2
 interface Looks { isList: boolean; byFolder: boolean; open: string[] }
 let looks: Looks = { isList: false, byFolder: false, open: [], ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
 
+/** Goes on with the looks of 2.x until they are changed here. */
+export async function takeOldLooks() {
+  if (localStorage.getItem(KEY) !== null) return
+  const old = await api.looksOf2x()
+  if (!old) return
+  const open = Array.isArray(old.open) ? old.open.filter((name) => typeof name === 'string') : []
+  looks = { ...looks, byFolder: old.byFolder === true, open }
+}
+
 /** Only the notes of a folder, or with a glyph. */
 export interface Filter { folder?: string; glyph?: string }
 let filter: Filter = {}

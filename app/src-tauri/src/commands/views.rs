@@ -197,17 +197,18 @@ pub async fn delete_forever(app: AppHandle, shelf: ShelfName, paths: Vec<String>
     .await
 }
 
-#[derive(Serialize)]
-pub struct Template {
-    title: String,
-    body: String,
+/// Makes a note of the template called `template`.
+#[tauri::command]
+pub async fn use_template(app: AppHandle, template: String, title: String, folder: String) -> Answer<Screen> {
+    change(app, move |vault| {
+        let templates = vault.load_templates()?;
+        let template = templates.iter().find(|t| t.title == template).ok_or(Error::NoNote(template))?;
+        vault.create_from(template, &title, &folder)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn templates(app: AppHandle) -> Answer<Vec<Template>> {
-    with_vault(app, |vault| {
-        let notes = vault.load_templates()?;
-        Ok(notes.iter().map(|n| Template { title: n.title.clone(), body: n.body.clone() }).collect())
-    })
-    .await
+pub async fn templates(app: AppHandle) -> Answer<Vec<String>> {
+    with_vault(app, |vault| Ok(vault.load_templates()?.iter().map(|n| n.title.clone()).collect())).await
 }

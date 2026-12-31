@@ -52,10 +52,10 @@ export const selectNote = (path: string) => invoke<Tabs>('select_note', { path }
 export const closeTab = (path: string) => invoke<Tabs>('close_tab', { path })
 /** Fails when the text was not taken in; with an `error` it only waits to be written. */
 export const saveNote = (path: string, base: string, body: string) =>
-  invoke<{ card: Card; error: Problem | null }>('save_note', { path, base, body })
-/** The text is in the vault; `flush` writes it. */
+  invoke<{ card: Card; error: Problem | null; hasConflicts: boolean }>('save_note', { path, base, body })
+/** The text is in the vault; `flush` writes it and tells whether there are conflicts now. */
 export const takeText = (path: string, base: string, body: string) => invoke<Card>('take_text', { path, base, body })
-export const flush = () => invoke<void>('flush')
+export const flush = () => invoke<boolean>('flush')
 /** Shows a note as it was read last; `catchUp` then looks into its file. */
 export const showNote = (path: string) => invoke<Tabs>('show_note', { path })
 export const catchUp = (path: string) => invoke<void>('catch_up', { path })
@@ -85,7 +85,11 @@ export const setBars = (colour: string, isDark: boolean) => invoke<void>('set_ba
 export const search = (query: string) => invoke<Found[]>('search', { query })
 export const createNote = (title: string, folder: string, body: string | null = null) =>
   invoke<Screen>('create_note', { title, folder, body })
-export const templates = () => invoke<{ title: string; body: string }[]>('templates')
+export const templates = () => invoke<string[]>('templates')
+export const useTemplate = (template: string, title: string, folder: string) =>
+  invoke<Screen>('use_template', { template, title, folder })
+/** How the list of notes on a phone looked in 2.x; null when that was never changed. */
+export const looksOf2x = () => invoke<{ byFolder?: unknown; open?: unknown } | null>('looks_of_2x')
 export const renameNote = (path: string, title: string) => invoke<Screen>('rename_note', { path, title })
 export const moveNote = (path: string, folder: string) => invoke<Screen>('move_note', { path, folder })
 /** Gives the note's title in the trash. */

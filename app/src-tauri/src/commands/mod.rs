@@ -46,9 +46,12 @@ pub struct Text {
 
 /// The typed text is in the vault; with an `error` it is not in its file yet.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Saved {
     card: Card,
     error: Option<Problem>,
+    /// A text from elsewhere was kept as a note: the next [`Screen`] has it.
+    has_conflicts: bool,
 }
 
 pub(crate) async fn with_session<T: Send + 'static>(
@@ -160,15 +163,17 @@ pub async fn save_note(app: AppHandle, path: String, base: String, body: String)
     with_vault(app, move |vault| {
         let path = session::save_note(vault, &path, &base, &body)?;
         let note = vault.note(&path).ok_or(Error::NoNote(path))?;
-        Ok(Saved { card: view::card(vault, &note), error: vault.save_error().as_ref().map(Problem::from) })
+        let error = vault.save_error().as_ref().map(Problem::from);
+        Ok(Saved { card: view::card(vault, &note), error, has_conflicts: vault.has_conflicts() })
     })
     .await
 }
 
-/// Tries again to write what could not be saved.
+/// Tries again to write what could not be saved; tells whether that made
+/// conflict copies, as [`Saved`] does.
 #[tauri::command]
-pub async fn flush(app: AppHandle) -> Answer<()> {
-    with_vault(app, |vault| vault.flush()).await
+pub async fn flush(app: AppHandle) -> Answer<bool> {
+    with_vault(app, |vault| vault.flush().map(|()| vault.has_conflicts())).await
 }
 
 #[tauri::command]

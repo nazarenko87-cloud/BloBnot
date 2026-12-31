@@ -94,9 +94,13 @@ export function changeTabs(job: () => Promise<api.Tabs>) {
 
 export function changeHot(job: () => Promise<api.Hot>) {
   return pane.enqueue(async () => {
-    screen.hot = await job()
-    tellHot(screen.hot)
-    redraw()
+    try {
+      screen.hot = await job()
+      tellHot(screen.hot)
+    } finally {
+      // After a failure too: a box that was ticked goes back.
+      redraw()
+    }
   })
 }
 
@@ -125,6 +129,11 @@ export function replaceCard(from: string, card: api.Card) {
 }
 
 export const reopen = async () => apply(await api.openVault())
+/** The copy a save has made is told and shown at once. */
+pane.watchConflicts(() => run(() => pane.enqueue(async () => {
+  await pane.save()
+  await reopen()
+})))
 
 export function byTitle(title: string) {
   const wanted = title.toLowerCase()

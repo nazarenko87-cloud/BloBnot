@@ -27,7 +27,7 @@ function openStickers(button: HTMLElement) {
 }
 
 /** Makes a link of the chosen words, or of a note picked by its name. */
-async function linkNote() {
+export async function linkNote() {
   let isSelected = false
   pane.withEditor((view) => {
     const { from, to } = view.state.selection.main
@@ -37,6 +37,12 @@ async function linkNote() {
   const choice = isSelected ? null : await chooseNote()
   if (choice) pane.insert(`[[${choice.title}]]`)
 }
+
+async function finishLink() {
+  const choice = await chooseNote()
+  if (choice) pane.closeLink(choice.title)
+}
+pane.watchLinks(() => run(finishLink))
 
 async function remindOfLine() {
   const when = await askWhen(tr('Reminder on line (at cursor)'))
@@ -59,7 +65,7 @@ export function drawToolbar() {
   byId('tools').replaceChildren(
     edit('B', 'Bold', toggleMark('**')), edit('I', 'Italic', toggleMark('*')), line('H', 'Heading', '# '), el('i'),
     line('•', 'Bullet list', '- '), line('1.', 'Numbered list', '1. '), line('☑', 'Checklist', '- [ ] '), el('i'),
-    iconButton('🔗', tr('Link to note'), () => run(linkNote)),
+    iconButton('🔗', tr('Link to note (Ctrl+K)'), () => run(linkNote)),
     ...(isPhone() ? [] : [iconButton('📎', tr('Attach file'), () => run(attach))]), stickers,
     iconButton('⏰', tr('Reminder on line (at cursor)'), () => run(remindOfLine)),
     iconButton('▤', tr('Add a field (shows in Table)'), addField),

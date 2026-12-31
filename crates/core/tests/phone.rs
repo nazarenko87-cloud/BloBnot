@@ -207,6 +207,46 @@ fn a_folder_with_a_note_that_reads_as_empty_is_not_deleted() {
     assert!(phone.cloud.text("Work/B.md").is_some() && phone.cloud.text("_archive/B.md").is_none());
 }
 
+#[test]
+fn hot_tasks_the_cloud_gave_as_empty_are_not_written_over() {
+    const TASKS: &str = "# Hot tasks\n\n- [ ] from the PC\n";
+    let phone = PhoneHome::with(&[("_hot/tasks.md", TASKS)]);
+    *phone.cloud.unfetched.lock().unwrap() = vec!["_hot/tasks.md".into()];
+    let vault = phone.open();
+    vault.reload().unwrap();
+    assert!(vault.hot_error().is_some());
+    assert!(vault.add_hot("from the phone").is_err());
+    assert_eq!(phone.cloud.text("_hot/tasks.md").unwrap(), TASKS);
+
+    phone.cloud.unfetched.lock().unwrap().clear();
+    vault.add_hot("from the phone").unwrap();
+    let written = phone.cloud.text("_hot/tasks.md").unwrap();
+    assert!(written.contains("from the PC") && written.matches("from the phone").count() == 1, "{written}");
+}
+
+#[test]
+fn an_archive_the_cloud_gave_as_empty_is_not_written_over() {
+    let phone = PhoneHome::with(&[
+        ("_hot/tasks.md", "- [x] ancient ✓ 2020-01-01 10:00\n"),
+        ("_hot/archive.md", "- [x] older ✓ 2019-01-01 10:00\n"),
+    ]);
+    *phone.cloud.unfetched.lock().unwrap() = vec!["_hot/archive.md".into()];
+    let vault = phone.open();
+    vault.reload().unwrap();
+    assert!(vault.hot_error().is_some() && vault.load_hot_archive().is_err());
+    assert!(phone.cloud.text("_hot/archive.md").unwrap().contains("older"));
+    assert!(phone.cloud.text("_hot/tasks.md").unwrap().contains("ancient"));
+}
+
+#[test]
+fn hot_tasks_start_in_a_vault_without_them_and_in_an_empty_file() {
+    for files in [&[][..], &[("_hot/tasks.md", "")]] {
+        let phone = PhoneHome::with(files);
+        phone.open().add_hot("first").unwrap();
+        assert!(phone.cloud.text("_hot/tasks.md").unwrap().contains("first"));
+    }
+}
+
 /// The cloud does not answer a refresh until `meanwhile` is done.
 fn refresh_slowly(phone: &PhoneHome, vault: &Vault, meanwhile: impl FnOnce()) {
     phone.cloud.listing.shut();
