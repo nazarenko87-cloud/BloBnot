@@ -78,8 +78,8 @@ async function remove(name: string) {
 
 export const openAttachment = (name: string) => run(() => api.openAttachment(name))
 
-/** The files of the open note as a row of buttons. */
-export function drawFiles(host: HTMLElement) {
+/** The files of the open note as a row of buttons; gives their number. */
+export function drawFiles(host: HTMLElement): number {
   const names = attachmentsIn(pane.text())
   const buttons = names.map((name) => {
     const size = el('small')
@@ -91,8 +91,8 @@ export function drawFiles(host: HTMLElement) {
     return { button, size }
   })
   host.append(...buttons.map(({ button }) => button))
-  if (!names.length) return
-  api.attachmentSizes(names).then((sizes) => sizes.forEach((bytes, i) => {
+  if (names.length) api.attachmentSizes(names).then((sizes) => sizes.forEach((bytes, i) => {
     buttons[i].size.textContent = bytes === null ? tr('the file is missing') : sizeText(bytes)
   }), showError)
+  return names.length
 }

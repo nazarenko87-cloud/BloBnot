@@ -34,10 +34,12 @@ export async function launch(exe, home, port = 9333, env = {}) {
   const type = (text) => send('Input.insertText', { text })
   // A window that has not painted yet drops every click.
   const painted = `performance.getEntriesByName('first-contentful-paint').length`
-  const click = async (sel, button = 'left') => { await until(painted); const p = await ev(`(()=>{const e=${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`};e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
+  const click = async (sel, button = 'left') => { await until(painted); const p = await ev(`(async()=>{const e=${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`};for(let y,i=0;i<5&&y!==(y=(e.scrollIntoView({block:'nearest'}),e.getBoundingClientRect().y));i++)await Promise.race([new Promise(requestAnimationFrame),new Promise(d=>setTimeout(d,50))]);const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button, clickCount: 1 }) }
   const shot = async (f) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(f, Buffer.from(r.result.data, 'base64')) }
-  return { child, ev, until, key, type, click, shot, send, logs, t0, exited: new Promise((r) => child.on('exit', r)) }
+  /** Opens every folder of the list, as they are folded at first. */
+  const unfold = () => until(`(()=>{const folded=document.querySelectorAll('.group[aria-expanded=false]');for(const {dataset} of folded)document.querySelector('.group[data-folder="'+CSS.escape(dataset.folder)+'"]').click();return !folded.length&&document.querySelectorAll('#cards strong').length>300})()`)
+  return { child, ev, until, unfold, key, type, click, shot, send, logs, t0, exited: new Promise((r) => child.on('exit', r)) }
 }
 let bad = 0
 export const check = (name, ok, extra = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', name, extra) }

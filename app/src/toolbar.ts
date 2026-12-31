@@ -44,7 +44,7 @@ async function finishLink() {
 }
 pane.watchLinks(() => run(finishLink))
 
-async function remindOfLine() {
+export async function remindOfLine() {
   const when = await askWhen(tr('Reminder on line (at cursor)'))
   if (when) pane.withEditor((view) => {
     const { to } = view.state.doc.lineAt(view.state.selection.main.head)

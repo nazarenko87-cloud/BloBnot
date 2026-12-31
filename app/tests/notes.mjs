@@ -5,10 +5,10 @@ const here = process.cwd(); const home = here + '/home'
 fs.rmSync(home, { recursive: true, force: true }); fs.cpSync('vault', home + '/vault-copy', { recursive: true, preserveTimestamps: true })
 const copy = (p) => home + '/vault-copy/' + p; const read = (p) => fs.readFileSync(copy(p), 'utf8')
 const a = await launch(exe, home)
-const card = (t) => `([...document.querySelectorAll('#cards button')].find(b=>b.querySelector('strong').textContent===${JSON.stringify(t)}))`
+const card = (t) => `([...document.querySelectorAll('#cards button')].find(b=>b.querySelector('strong')?.textContent===${JSON.stringify(t)}))`
 try {
-  await a.until(`document.querySelectorAll('#cards button').length>300`)
-  check('all listed', await a.ev(`document.querySelector('#scope-count').textContent`) === '306')
+  await a.unfold()
+  check('all listed', await a.ev(`document.querySelector('#count').textContent`) === '306')
   check('pinned first', await a.ev(`document.querySelector('#cards strong').textContent`) === 'CRLF')
   check('secret hidden in list', !(await a.ev(`document.querySelector('#cards').textContent`)).includes('секретноеслово'))
   await a.shot('02-list.png')
@@ -28,7 +28,7 @@ try {
   await a.key('e', 'KeyE', 2); await a.until(`!document.querySelector('#writing').hidden`)
   await a.ev(`document.querySelector('.cm-content').focus()`); await a.key('End', 'End', 2)
   check('every button shows its sign', await a.ev(BARE) === '', await a.ev(BARE))
-  await a.type('напечатано'); check('status shows typing', await a.ev(`document.querySelector('#status').textContent`) === '…')
+  await a.type('напечатано'); check('status shows typing', await a.ev(`document.querySelector('#status').textContent`) === 'Сохранение…')
   await a.until(`document.querySelector('#status').textContent==='Сохранено'`)
   const f5 = fs.readdirSync(home + '/vault-copy', { recursive: true }).find((p) => p.endsWith('Заметка 5.md'))
   check('typed text saved', read(f5).endsWith('напечатано')); await a.shot('04-writing.png')

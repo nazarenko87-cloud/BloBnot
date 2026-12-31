@@ -2,7 +2,7 @@
 import { EditorView } from '@codemirror/view'
 import * as api from './api'
 import { showError, toast } from './dialogs'
-import { byId } from './dom'
+import { byId, isPhone } from './dom'
 import { errorText, tr } from './i18n'
 import type { Change } from './marks'
 import * as editor from './editor'
@@ -14,6 +14,11 @@ const LONGEST_WAIT_MS = 5000
 /** How long the next save may wait when something was changed at `since`. */
 export const delayFrom = (since: number) => Math.max(0, Math.min(SAVE_DELAY_MS, since + LONGEST_WAIT_MS - Date.now()))
 const RETRY_MS = 5000
+/** The text beside the editor follows the typing after this pause. */
+const PREVIEW_DELAY_MS = 250
+
+/** `split` has the editor and the text for reading side by side. */
+export type Mode = 'write' | 'split' | 'read'
 
 const host = byId('writing')
 const page = byId('reading')
@@ -32,7 +37,10 @@ let isUnwritten = false
 /** The secret note whose text was asked for. */
 let revealed: string | null = null
 let isHidden = false
-let isReading = false
+let mode: Mode = 'write'
+let previewTimer = 0
+/** How the text is kept: in its file, or not yet; '' when that is not told. */
+let kept: 'saved' | 'saving' | '' = ''
 let isLoading = false
 let timer = 0
 /** On a phone the file is written while the typing goes on: its folder is slow. */
@@ -82,11 +90,19 @@ export const currentPath = () => path
 export const isSafe = () => !isDirty && !isUnwritten
 /** Whether there is a text on the screen, for reading or writing. */
 export const isShown = () => path !== null && !isHidden
-export const isWriting = () => isShown() && !isReading
+export const isWriting = () => isShown() && mode !== 'read'
 export const text = () => view.state.doc.toString()
 
-function setStatus(text: string, error: api.Problem | null = null) {
-  byId('status').textContent = text
+function drawStatus() {
+  const status = byId('status')
+  const texts = { saved: tr('Saved'), saving: isPhone() ? '…' : tr('Saving…'), '': '' }
+  status.textContent = texts[kept]
+  if (!isPhone()) status.className = { saved: 'i-saved', saving: 'i-sync', '': '' }[kept]
+}
+
+function setStatus(next: typeof kept, error: api.Problem | null = null) {
+  kept = next
+  drawStatus()
   byId('unsaved').hidden = !error
   byId('unsaved').textContent = error ? tr('Not saved, trying again. {error}', { error: errorText(error) }) : ''
 }
@@ -95,8 +111,11 @@ function changed() {
   if (isLoading) return
   if (!isDirty) dirtySince = Date.now()
   isDirty = true
-  setStatus('…')
+  setStatus('saving')
   saveIn(delayFrom(dirtySince))
+  if (mode !== 'split') return
+  clearTimeout(previewTimer)
+  previewTimer = window.setTimeout(() => { if (!page.hidden) render() }, PREVIEW_DELAY_MS)
 }
 
 function saveIn(delay: number) {
@@ -161,7 +180,7 @@ export function report(error: api.Problem | null) {
 function tell(error: api.Problem | null) {
   isUnwritten = error !== null
   if (isDirty) return
-  setStatus(error || path === null ? '' : tr('Saved'), error)
+  setStatus(error || path === null ? '' : 'saved', error)
   if (error) saveIn(RETRY_MS)
 }
 
@@ -204,7 +223,7 @@ export async function show(next: string | null, isNew = false): Promise<boolean>
     if (isSame && text.body === base && hides === isHidden) return true
     path = next
     isHidden = hides
-    if (!isSame) isReading = settings!.openForReading && !isNew
+    if (!isSame && (isNew || mode !== 'split')) mode = settings!.openForReading && !isNew ? 'read' : 'write'
     load(text.body, isSame)
   }
   draw()
@@ -222,7 +241,29 @@ function load(body: string, keepPlace = false) {
   view.scrollDOM.scrollTop = keepPlace ? top : 0
   if (!keepPlace) page.scrollTop = 0
   // The warning stays: it may be about the note shown before.
-  byId('status').textContent = ''
+  kept = isPhone() || isUnwritten || path === null ? '' : 'saved'
+  drawStatus()
+}
+
+/** Draws the text for reading; its place on the screen stays. */
+function render() {
+  const top = page.scrollTop
+  reading.render(page, view.state.sliceDoc(), { ...actions, toggleBox })
+  page.scrollTop = top
+}
+
+/** On a phone one button changes the mode, on a PC each mode has its own. */
+function drawMode() {
+  const host = byId('mode')
+  host.hidden = isHidden
+  if (!isPhone()) {
+    for (const button of host.querySelectorAll('button')) button.ariaPressed = String(button.dataset.mode === mode)
+    return
+  }
+  const isReading = mode === 'read'
+  host.textContent = tr(isReading ? 'Write' : 'Read')
+  host.classList.toggle('to-write', isReading)
+  host.title = tr(isReading ? 'Edit (Ctrl+E)' : 'Read (Ctrl+E)')
 }
 
 export function draw() {
@@ -230,15 +271,12 @@ export function draw() {
   byId('note-head').hidden = !isOpen
   byId('nothing').hidden = isOpen
   byId('veil').hidden = !isOpen || !isHidden
-  byId('mode').hidden = isHidden
-  byId('mode').textContent = tr(isReading ? 'Write' : 'Read')
-  byId('mode').classList.toggle('to-write', isReading)
-  byId('mode').title = tr(isReading ? 'Edit (Ctrl+E)' : 'Read (Ctrl+E)')
-  byId('tools').hidden = !isOpen || isHidden || isReading
-  host.hidden = !isOpen || isHidden || isReading
-  page.hidden = !isOpen || isHidden || !isReading
+  drawMode()
+  drawStatus()
+  byId('tools').hidden = host.hidden = !isWriting()
+  page.hidden = !isShown() || mode === 'write'
   CSS.highlights.delete('found')
-  if (!page.hidden) reading.render(page, view.state.sliceDoc(), { ...actions, toggleBox })
+  if (!page.hidden) render()
   onShown()
 }
 
@@ -250,23 +288,24 @@ function toggleBox(index: number) {
   view.dispatch({ changes: { from: at, to: at + 1, insert: box[1] === ' ' ? 'x' : ' ' } })
 }
 
-export function toggleReading() {
-  if (path === null || isHidden) return
-  isReading = !isReading
+export function setMode(next: Mode) {
+  if (!isShown()) return
+  mode = next
   draw()
-  if (!isReading) view.focus()
+  if (isWriting()) view.focus()
 }
+export const toggleReading = () => setMode(mode === 'read' ? 'write' : 'read')
 
 export function find() {
   if (path === null || isHidden) return
-  if (isReading) toggleReading()
+  if (mode === 'read') setMode('write')
   editor.openFind(view)
 }
 
 /** Shows the place where a search found `text`. */
 export function goTo(text: string) {
   if (isHidden) return
-  if (isReading) reading.mark(page, text)
+  if (mode === 'read') reading.mark(page, text)
   else editor.goTo(view, text)
 }
 
@@ -277,14 +316,14 @@ export function edit(changes: Change[], caret?: number) {
     changes: changes.map((c) => ({ ...c, insert: c.insert.replaceAll('\n', lineBreak) })),
     selection: caret === undefined ? undefined : { anchor: caret }, scrollIntoView: caret !== undefined, userEvent: 'input',
   })
-  if (isReading) draw()
+  if (mode === 'read') draw()
 }
 
 /** Puts `insert` where the caret is, or at the end when the note is read. */
 export function insert(insert: string) {
   const { from, to } = view.state.selection.main
   const end = view.state.doc.length
-  if (isReading) return edit([{ from: end, to: end, insert: `\n${insert}` }])
+  if (mode === 'read') return edit([{ from: end, to: end, insert: `\n${insert}` }])
   edit([{ from, to, insert }], from + insert.length)
   view.focus()
 }
@@ -297,9 +336,18 @@ export function closeLink(title: string) {
 
 /** Does something with the editor itself, as its buttons do. */
 export function withEditor(job: (view: EditorView) => void) {
-  if (isReading) toggleReading()
+  if (mode === 'read') setMode('write')
   job(view)
   view.focus()
+}
+
+/** Begins a tag on a line of its own at the end. */
+export function addTag() {
+  withEditor(() => {
+    const end = view.state.doc.length
+    const start = !end || view.state.doc.lineAt(end).length === 0 ? '#' : '\n#'
+    edit([{ from: end, to: end, insert: start }], end + start.length)
+  })
 }
 
 export const focus = () => { if (!host.hidden) view.focus() }
@@ -308,7 +356,7 @@ export const focus = () => { if (!host.hidden) view.focus() }
 // caret: what is typed then would go nowhere.
 document.addEventListener('close', () => { if (view.hasFocus) view.focus() }, true)
 
-byId('mode').onclick = toggleReading
+if (isPhone()) byId('mode').onclick = toggleReading
 byId('reveal').onclick = () => {
   revealed = path
   enqueue(() => show(path)).catch(showError)

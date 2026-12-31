@@ -7,7 +7,6 @@ pub mod views;
 
 use blobnot_core::{
     error::Error,
-    home::Tabs,
     moment::Moment,
     search,
     text::clean_title,
@@ -18,7 +17,7 @@ use tauri::{AppHandle, Manager, async_runtime::spawn_blocking};
 
 use crate::{
     session::{self, Session},
-    view::{self, Card, Found, Screen},
+    view::{self, Card, Found, Opened, Screen},
     words::Problem,
 };
 
@@ -145,15 +144,15 @@ pub async fn read_note(app: AppHandle, path: String, reveal: bool) -> Answer<Tex
 }
 
 #[tauri::command]
-pub async fn select_note(app: AppHandle, path: String) -> Answer<Tabs> {
-    with_vault(app, move |vault| vault.select(&path, Moment::now()).map(|()| vault.tabs())).await
+pub async fn select_note(app: AppHandle, path: String) -> Answer<Opened> {
+    with_vault(app, move |vault| vault.select(&path, Moment::now()).map(|()| view::opened(vault))).await
 }
 
 #[tauri::command]
-pub async fn close_tab(app: AppHandle, path: String) -> Answer<Tabs> {
+pub async fn close_tab(app: AppHandle, path: String) -> Answer<Opened> {
     with_vault(app, move |vault| {
         vault.close_tab(&path);
-        Ok(vault.tabs())
+        Ok(view::opened(vault))
     })
     .await
 }

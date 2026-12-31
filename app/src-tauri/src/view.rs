@@ -72,13 +72,22 @@ pub struct Conflict {
     pub copy: String,
 }
 
+/// The tabs, and the notes opened last.
+#[derive(Debug, Serialize)]
+pub struct Opened {
+    #[serde(flatten)]
+    pub tabs: Tabs,
+    /// Their paths, newest first.
+    pub recent: Vec<String>,
+}
+
 /// Everything the window shows, except the text of the open note.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Screen {
     pub notes: Vec<Card>,
     pub folders: Vec<Folder>,
-    pub tabs: Tabs,
+    pub tabs: Opened,
     pub settings: Settings,
     /// Files that could not be read.
     pub skipped: Vec<String>,
@@ -151,6 +160,10 @@ fn reminders(vault: &Vault) -> Vec<Reminder> {
     of_notes.chain(events).collect()
 }
 
+pub fn opened(vault: &Vault) -> Opened {
+    Opened { tabs: vault.tabs(), recent: vault.recent().iter().map(|note| note.path.clone()).collect() }
+}
+
 pub fn screen(vault: &Vault) -> Screen {
     let colours = vault.files().folder_colours.all();
     let folder = |name: String| Folder { colour: colours.get(&name).copied(), name };
@@ -158,7 +171,7 @@ pub fn screen(vault: &Vault) -> Screen {
     Screen {
         notes: vault.notes().iter().map(|note| card(vault, note)).collect(),
         folders: vault.folders().into_iter().map(folder).collect(),
-        tabs: vault.tabs(),
+        tabs: opened(vault),
         settings: vault.files().settings(),
         skipped: vault.skipped(),
         conflicts: vault.take_conflicts().into_iter().map(conflict).collect(),

@@ -1,18 +1,18 @@
 //! What the pages of a phone ask for beside the rest. A cloud folder answers
 //! slowly: the page shows what is known and has the files looked at meanwhile.
-use blobnot_core::{error::Error, home::Tabs, moment::Moment};
+use blobnot_core::{error::Error, moment::Moment};
 use tauri::AppHandle;
 
 use super::{Answer, change, with_session, with_vault};
 use crate::{
     session,
-    view::{self, Card, Screen},
+    view::{self, Card, Opened, Screen},
 };
 
 /// Shows a note as it was read last; [`catch_up`] then looks into its file.
 #[tauri::command]
-pub async fn show_note(app: AppHandle, path: String) -> Answer<Tabs> {
-    with_vault(app, move |vault| vault.show(&path).map(|()| vault.tabs())).await
+pub async fn show_note(app: AppHandle, path: String) -> Answer<Opened> {
+    with_vault(app, move |vault| vault.show(&path).map(|()| view::opened(vault))).await
 }
 
 #[tauri::command]

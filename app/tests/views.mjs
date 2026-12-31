@@ -13,8 +13,8 @@ fs.writeFileSync(at('_templates/Отчёт.md'), '# Отчёт\n\nИтог:\n');
 const a = await launch(process.argv[2], home, 9336, { BLOBNOT_DOWNLOADS: down })
 const byText = (sel, t) => `([...document.querySelectorAll(${J(sel)})].find(b=>b.textContent.startsWith(${J(t)})))`
 const text = (sel) => a.ev(`document.querySelector(${J(sel)})?.textContent ?? ''`)
-const card = (t) => `([...document.querySelectorAll('#cards button')].find(b=>b.querySelector('strong').textContent===${J(t)}))`
-const go = async (t) => { await a.click(byText('#folders button', 'Все')); await a.click(card(t)); await a.until(`document.querySelector('#title').value===${J(t)} && !document.querySelector('#pane').hidden`); await sleep(150) }
+const card = (t) => `([...document.querySelectorAll('#cards button')].find(b=>b.querySelector('strong')?.textContent===${J(t)}))`
+const go = async (t) => { if (await a.ev(`document.querySelector('#pane').hidden`)) await a.click(byText('#rail button', 'Заметки')); await a.click(card(t)); await a.until(`document.querySelector('#title').value===${J(t)} && !document.querySelector('#pane').hidden`); await sleep(150) }
 const menu = async (target, item, button = 'right') => { await a.click(target, button); await a.until(`document.querySelector('.menu')`); await a.click(byText('.menu button', item)) }
 const press = async (t) => { await a.click(byText('dialog button', t)) }
 const saved = () => a.until(`document.querySelector('#status').textContent==='Сохранено'`)
@@ -24,9 +24,9 @@ const toast = (t) => a.until(`document.querySelector('#toasts').textContent.incl
 /** Waits for what a file holds: the page shows it before it is on the disk. */
 const onDisk = async (test) => { for (let i = 0; i < 60; i++) { try { if (test()) return true } catch { /* not there yet */ } await sleep(50) } return false }
 const step = async (name, job) => { const t = performance.now(); try { await job() } catch (e) { check(name + ': ' + e.message, false); await a.shot(`fail-${name}.png`); for (let i = 0; i < 2; i++) await a.key('Escape', 'Escape') } console.log('     ' + name, Math.round(performance.now() - t), 'ms') }
-const view = async (t) => { await a.click(byText('#folders button', t)); await a.until(`!document.querySelector('#view').hidden`) }
-await a.until(`document.querySelectorAll('#cards button').length>300`)
-await step('tags', async () => { await a.click(byText('#folders button', '#товар')); check('a tag lists its notes', await text('#scope-count') === '2') })
+const view = async (t) => { await a.click(byText('#rail button', t)); await a.until(`!document.querySelector('#view').hidden`) }
+await a.unfold()
+await step('tags', async () => { await a.click('#query'); await a.type('#товар'); await a.until(`document.querySelector('#count').textContent==='2'`); check('a tag lists its notes', true); await a.key('Escape', 'Escape'); await a.until(`document.querySelectorAll('#cards strong').length>300`) })
 await step('tasks', async () => {
   await view('Горячие'); await a.type('Купить лампу'); await a.key('Enter', 'Enter'); await a.until(byText('.rows span', 'Купить'))
   await a.until(`document.querySelector('#view form input').value===''`); await a.type('Вторая'); await a.key('Enter', 'Enter'); await a.until(byText('.rows span', 'Вторая'))
@@ -59,7 +59,7 @@ await step('writing', async () => {
   await tool(10); await a.type('ключ: 1'); await sleep(100); await saved(); await sleep(900); check('a field is added on top', read('Письмо.md').startsWith('---\r\nключ: 1\r\n---\r\nтекст\r\n'), J(read('Письмо.md').slice(0, 40)))
 })
 await step('calculator', async () => {
-  await a.key('End', 'End', 2); await a.click('.tools .i-calculator'); await a.until(`document.querySelector('.calculator')`)
+  await a.key('End', 'End', 2); await menu('#more', 'Калькулятор', 'left'); await a.until(`document.querySelector('.calculator')`)
   for (const [k, c] of [['1', 'Digit1'], ['2', 'Digit2'], ['*', 'Digit8'], ['3', 'Digit3'], ['Enter', 'Enter']]) await a.key(k, c)
   check('keys count', (await text('.calculator output')) === '36'); await a.shot('v4-calc.png'); await press('Вставить'); await sleep(1200); check('result in the note', read('Письмо.md').endsWith('.png)36'))
 })
@@ -73,6 +73,7 @@ await step('files', async () => {
   check('a dropped file is taken in', has('attachments/фото (1).png') && fs.existsSync(picture) && !read('Стол.md').includes('none.pdf'))
   await a.key('e', 'KeyE', 2); await a.until(`[...document.querySelectorAll('#reading img')].length===2 && [...document.querySelectorAll('#reading img')].every(i=>i.naturalWidth>0)`); check('pictures are shown', true); await a.shot('v5-files.png')
   fs.writeFileSync(at('Стул.md'), `[x](attachments/${shot})`); await a.key('r', 'KeyR', 2); await a.until(byText('#cards strong', 'Стул'))
+  await a.ev(`for (const d of document.querySelectorAll('#foot details')) d.open=true`); await sleep(100)
   await menu(byText('#foot button', 'screenshot'), 'Удалить', 'left'); await a.until(`document.querySelector('dialog.ask')`); await press('Удалить'); await toast('нужен другой'); check('a file needed elsewhere stays', has('attachments/' + shot) && !read('Стол.md').includes(shot))
   await menu(byText('#foot button', 'фото'), 'Удалить', 'left'); await a.until(`document.querySelector('dialog.ask')`); await press('Удалить'); await a.until(`!document.querySelector('#foot').textContent.includes('фото')`); await sleep(300); check('a file is deleted with its link', !has('attachments/фото (1).png') && !read('Стол.md').includes('%D1%84'), J(read('Стол.md')))
   check('no pictures without leave', (await a.ev(`fetch('http://attachment.localhost/..%5C..%5Cx.png').then(()=>1,()=>0)`)) === 0)
@@ -80,7 +81,7 @@ await step('files', async () => {
 await step('exports', async () => {
   await go('Лампа'); await menu('#note-menu', 'Экспорт PDF'.replace('Экспорт PDF', 'Экспорт в PDF'), 'left'); await toast('Лампа.pdf'); check('PDF', fs.readFileSync(down + '/Лампа.pdf').subarray(0, 5).toString() === '%PDF-')
   await menu('#note-menu', 'Экспорт в HTML', 'left'); await toast('Лампа.html'); const page = fs.readFileSync(down + '/Лампа.html', 'utf8'); check('HTML', page.includes('<strong>жирный</strong>') && page.includes('<dt>цена</dt>') && page.includes('⏰ 2099-01-05 10:00') && page.split('<h1>').length === 2)
-  await a.click('.tools .i-settings'); await a.click(byText('.settings-window nav button', 'Хранение')); await press('Сделать копию'); await toast('Копия сохранена'); const zip = fs.readdirSync(down).filter((f) => f.endsWith('.zip')); check('backup', zip.length === 1 && !fs.readdirSync(down).some((f) => f.endsWith('.part')), zip[0])
+  await a.click('#settings'); await a.click(byText('.settings-window nav button', 'Хранение')); await press('Сделать копию'); await toast('Копия сохранена'); const zip = fs.readdirSync(down).filter((f) => f.endsWith('.zip')); check('backup', zip.length === 1 && !fs.readdirSync(down).some((f) => f.endsWith('.part')), zip[0])
 })
 await step('secret', async () => {
   await go('Тайная'); await a.click('#note-menu'); await a.until(`document.querySelector('.menu')`); check('no export of a hidden text', !(await text('.menu')).includes('PDF')); await a.key('Escape', 'Escape')
@@ -97,14 +98,14 @@ await step('reminders', async () => {
   await a.until(`document.querySelector('.shelf')`); await press('Добавить'); await a.until(`document.querySelector('dialog.ask')`); await a.ev(`document.querySelector('dialog.ask input').focus()`); await a.type('Врач'); await a.ev(`document.querySelectorAll('dialog.ask input')[1].value=${J(soon(200))}`); await press('Сохранить'); await sleep(600); check('an event of its own', JSON.stringify(fs.readdirSync(home + '/vault-copy').filter((f) => f.endsWith('.json')).map((f) => read(f))).includes('Врач')); await a.key('Escape', 'Escape'); await a.shot('v7-overview.png')
 })
 await step('shelves', async () => {
-  await a.click(byText('#folders button', 'Все')); await menu(card('CRLF'), 'В архив'); await a.until(`!${card('CRLF')}`); check('archived', has('_archive/CRLF.md') && !has('CRLF.md'))
-  await a.click('.tools .i-archive'); await a.until(byText('.shelf li button', 'Вернуть')); await press('Вернуть'); await a.until(card('CRLF')); check('back from the archive', read('CRLF.md') === '# CRLF\r\n\r\nпервая\r\nвторая\r\n'); await a.key('Escape', 'Escape')
-  await menu(card('CRLF'), 'Удалить'); await a.until(`!${card('CRLF')}`); await a.click('.tools .i-trash'); await a.until(byText('.shelf li button', 'Удалить')); await a.click(byText('.shelf li button', 'Удалить')); await a.until(`document.querySelector('dialog.ask')`); check('kept until the yes', has('.trash/CRLF.md')); await press('Удалить навсегда'); await a.until(`document.querySelector('.shelf .empty')`); check('deleted for good', !has('.trash/CRLF.md')); await a.key('Escape', 'Escape')
+  await a.click(byText('#rail button', 'Заметки')); await menu(card('CRLF'), 'В архив'); await a.until(`!${card('CRLF')}`); check('archived', has('_archive/CRLF.md') && !has('CRLF.md'))
+  await a.click('#archive'); await a.until(byText('.shelf li button', 'Вернуть')); await press('Вернуть'); await a.until(card('CRLF')); check('back from the archive', read('CRLF.md') === '# CRLF\r\n\r\nпервая\r\nвторая\r\n'); await a.key('Escape', 'Escape')
+  await menu(card('CRLF'), 'Удалить'); await a.until(`!${card('CRLF')}`); await menu('#more', 'Корзина', 'left'); await a.until(byText('.shelf li button', 'Удалить')); await a.click(byText('.shelf li button', 'Удалить')); await a.until(`document.querySelector('dialog.ask')`); check('kept until the yes', has('.trash/CRLF.md')); await press('Удалить навсегда'); await a.until(`document.querySelector('.shelf .empty')`); check('deleted for good', !has('.trash/CRLF.md')); await a.key('Escape', 'Escape')
 })
 await step('template', async () => { await menu('#new-note', 'Отчёт', 'left'); await a.until(`document.querySelector('#title').value==='Новая заметка'`); await sleep(300); check('a note from a template', read('Новая заметка.md') === '# Новая заметка\n\nИтог:\n') })
 await step('languages', async () => {
-  await a.click('.tools .i-settings'); const lang = async (l, t) => { await a.ev(`(()=>{const s=document.querySelector('.settings-window select');s.value='${l}';s.onchange()})()`); await a.until(`document.querySelector('.settings-window nav')?.textContent.startsWith(${J(t)})`) }
-  await lang('uk', 'Зовнішній'); await a.shot('v8-uk.png'); check('Ukrainian', (await text('#folders')).includes('Усі нотатки'), (await text('#folders')).slice(0, 60)); await lang('en', 'Appearance'); check('English', (await text('#folders')).startsWith('Dashboard') && !/[а-яё]/i.test(await a.ev(`[...document.querySelectorAll('.settings-window,.tools,#note-head button,#tools button')].map(e=>e.textContent+e.title).join()`).then((t) => t.replace(/Русский|Українська/g, ''))))
+  await a.click('#settings'); const lang = async (l, t) => { await a.ev(`(()=>{const s=document.querySelector('.settings-window select');s.value='${l}';s.onchange()})()`); await a.until(`document.querySelector('.settings-window nav')?.textContent.startsWith(${J(t)})`) }
+  await lang('uk', 'Зовнішній'); await a.shot('v8-uk.png'); check('Ukrainian', (await text('#rail')).includes('Швидкий пошук'), (await text('#rail')).slice(0, 60)); await lang('en', 'Appearance'); check('English', (await text('#rail')).startsWith('BHot tasks') && !/[а-яё]/i.test(await a.ev(`[...document.querySelectorAll('#rail button,#list>header button,#archive,.settings-window,#note-head button,#tools button')].map(e=>e.textContent+e.title).join()`).then((t) => t.replace(/Русский|Українська/g, ''))))
   check('the setting is with the notes', json('settings.json').language === 'en' && json('settings.json').editorScale === 1.1)
   await a.ev(`document.querySelectorAll('.settings-window nav button')[1].click()`); await a.ev(`(()=>{const s=document.querySelector('.settings-window select');s.value='1';s.onchange()})()`); await sleep(400); check('100 % is taken', json('settings.json').editorScale === 1)
 })

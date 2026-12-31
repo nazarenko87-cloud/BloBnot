@@ -6,20 +6,22 @@ import { openCalculator } from './calculator'
 import { type Item, ask, confirmed, openColours, openMenu, openMenuUnder, showError, toast } from './dialogs'
 import { byId } from './dom'
 import { backUp, isBackingUp } from './exports'
-import { drawFoot } from './foot'
+import { drawFoot, watchTags } from './foot'
 import * as gate from './gate'
 import { graph } from './graphview'
+import * as head from './head'
 import { tasksView } from './hot'
 import { setLanguage, tr } from './i18n'
 import * as list from './list'
-import { noteItems, rename } from './notemenu'
+import { noteItems } from './notemenu'
 import { overview } from './overview'
 import * as pane from './pane'
+import * as rail from './rail'
 import { watchReminders } from './reminders'
 import { chooseNote } from './search'
 import { openSettings } from './settings'
 import { openShelf } from './shelf'
-import { change, close, current, openByTitle, openNote, redraw, relocate, reload, reopen, run, screen, select } from './state'
+import { change, close, openByTitle, openNote, redraw, relocate, reload, reopen, run, screen, select } from './state'
 import * as state from './state'
 import { table } from './tableview'
 import { FOLDER_COLOURS } from './theme'
@@ -28,35 +30,44 @@ import * as views from './views'
 
 const RELOAD_AFTER_AWAY_MS = 10_000
 
-let scope: list.Scope = { kind: 'all' }
 /** The note last scrolled to in the list. */
 let pointed: string | null = null
+let vault = ''
 
 function draw(isOtherLanguage: boolean) {
   if (isOtherLanguage) {
     drawToolbar()
     views.rebuild()
   }
-  scope = list.validScope(scope, screen)
-  list.drawFolders(screen, scope, actions)
-  list.drawCards(screen, scope, actions)
+  byId<HTMLInputElement>('query').placeholder = byId('query').ariaLabel = tr('Search notes…')
+  rail.draw(places)
+  drawList()
   list.markCurrent(screen.tabs.current, screen.tabs.current !== pointed)
   pointed = screen.tabs.current
-  drawHead()
+  head.drawHead()
   drawFoot()
   views.draw()
 }
 
-function drawHead() {
-  list.drawTabs(screen, select, close)
-  const title = byId<HTMLInputElement>('title')
-  if (document.activeElement !== title) title.value = current()?.title ?? ''
+/** Lists the notes, and looks again for the words that are searched. */
+function drawList() {
+  list.drawNotes(actions)
+  if (byId<HTMLInputElement>('query').value) list.look(() => list.drawNotes(actions))
 }
 
-async function newNote(template: string | null = null) {
-  const folder = scope.kind === 'folder' ? scope.name : ''
+let isListShown = true
+/** Shows the notes, with their list or without it. */
+function showNotes(withList = true) {
+  isListShown = withList
+  views.show(null)
+  byId('list').hidden = !withList
+}
+
+async function newNote(template: string | null = null, folder = '') {
   await change(() => (template === null ? api.createNote(tr('New note'), folder)
     : api.useTemplate(template, tr('New note'), folder)), true)
+  // Else the new note is not among those that are listed.
+  list.lookFor('')
   const title = byId<HTMLInputElement>('title')
   title.focus()
   title.select()
@@ -75,6 +86,7 @@ function folderItems(name: string, x: number, y: number): Item[] {
   const move = (label: string, to: number): Item[] =>
     to < 0 || to >= screen.folders.length ? [] : [{ label: tr(label), run: () => run(() => change(() => api.moveFolder(at, to))) }]
   return [
+    { label: tr('Add note'), run: () => { list.unfold(name); run(() => newNote(null, name)) } },
     { label: tr('Rename…'), run: () => run(() => renameFolder(name)) },
     { label: tr('Colour…'), run: () => openColours(x, y, FOLDER_COLOURS, (colour) => run(() => change(() => api.setFolderColour(name, colour)))) },
     ...move('Move up', at - 1), ...move('Move down', at + 1),
@@ -84,31 +96,40 @@ function folderItems(name: string, x: number, y: number): Item[] {
 
 const actions: list.Actions = {
   select,
-  setScope: (next) => { scope = next; redraw() },
   noteMenu: (card, x, y) => openMenu(x, y, noteItems(card, x, y)),
   folderMenu: (name, x, y) => openMenu(x, y, folderItems(name, x, y)),
-  newFolder: () => run(async () => {
-    const answer = await ask(tr('New folder'), [{ label: tr('Folder name') }], tr('Create'))
-    if (answer?.[0].trim()) await change(() => api.createFolder(answer[0]))
-  }),
-  views: [
-    { label: 'Dashboard', view: overview }, { label: 'Hot tasks', view: tasksView },
-    { label: 'Table', view: table }, { label: 'Graph', view: graph }, { label: 'Boards', view: boardview.boards },
+}
+
+const places: rail.Actions = {
+  notes: () => showNotes(views.shownName() ? isListShown : !isListShown),
+  places: [
+    { label: 'Hot tasks', sign: 'fire', view: tasksView }, { label: 'Dashboard', sign: 'dashboard', view: overview },
+    { label: 'Table', sign: 'table', view: table }, { label: 'Boards', sign: 'boards', view: boardview.boards },
   ],
   tools: [
-    { label: 'Calculator', sign: 'calculator', run: openCalculator }, { label: 'Archive', sign: 'archive', run: () => run(() => openShelf('archive')) },
-    { label: 'Trash', sign: 'trash', run: () => run(() => openShelf('trash')) }, { label: 'Settings', sign: 'settings', run: () => openSettings(storage) },
-    { label: 'Fullscreen', sign: 'fullscreen', run: () => run(toggleFullscreen) },
+    { label: 'Refresh', sign: 'refresh', tip: 'Refresh from disk (Ctrl+R)', id: 'refresh', run: () => run(refresh) },
+    { label: 'Quick switcher', sign: 'bolt', tip: 'Quick switcher (Ctrl+P)', id: 'open-search', run: () => run(search) },
+    { label: 'Graph', sign: 'graph', view: graph },
+    { label: 'Settings', sign: 'settings', id: 'settings', run: () => openSettings(storage) },
+    { label: 'More', sign: 'dots', id: 'more', run: (button) => openMenuUnder(button, [
+      { label: tr('Calculator'), run: openCalculator },
+      { label: tr('Trash'), run: () => run(() => openShelf('trash')) },
+      { label: `${tr('Focus mode')} (Ctrl+.)`, run: toggleFocus },
+      { label: `${tr('Fullscreen')} (F11)`, run: () => run(toggleFullscreen) },
+    ]) },
   ],
+}
+
+async function newFolder() {
+  const answer = await ask(tr('New folder'), [{ label: tr('Folder name') }], tr('Create'))
+  if (answer?.[0].trim()) await change(() => api.createFolder(answer[0]))
 }
 
 async function renameFolder(name: string) {
   const answer = await ask(tr('Rename'), [{ label: tr('Folder name'), value: name }], tr('Rename'))
   if (!answer) return
-  const wasOpen = scope.kind === 'folder' && scope.name === name
+  list.renamed(name, answer[0].trim())
   await relocate(() => api.renameFolder(name, answer[0]))
-  const renamed = screen.folders.find((f) => f.name === answer[0].trim())
-  if (wasOpen && renamed) actions.setScope({ kind: 'folder', name: renamed.name })
 }
 
 async function deleteFolder(name: string) {
@@ -131,15 +152,20 @@ function cycleTabs(step: number) {
   select(open[(open.indexOf(path) + step + open.length) % open.length])
 }
 
+let isRefreshing = false
 /** Reads the folder again, as another PC may have changed it. */
 async function refresh() {
-  const button = byId<HTMLButtonElement>('refresh')
-  if (button.disabled) return
-  button.disabled = true
+  if (isRefreshing) return
+  isRefreshing = true
   try {
     await reload()
     toast(tr('Notes refreshed'))
-  } finally { button.disabled = false }
+  } finally { isRefreshing = false }
+}
+
+function toggleFocus() {
+  views.show(null)
+  head.setFocused(!head.isFocused())
 }
 
 async function toggleFullscreen() {
@@ -155,6 +181,7 @@ const SHORTCUTS: Record<string, () => void> = {
   KeyF: () => { if (!views.shownName()) pane.find() },
   KeyK: () => { if (!views.shownName() && pane.isWriting()) run(linkNote) },
   KeyW: () => { if (screen.tabs.current && !views.shownName()) close(screen.tabs.current) },
+  Period: toggleFocus,
   Tab: () => cycleTabs(1),
 }
 
@@ -166,6 +193,7 @@ function onKey(e: KeyboardEvent) {
     if (!e.repeat) run(toggleFullscreen)
   }
   const isOpen = !byId('shell').hidden && !document.querySelector('dialog')
+  if (e.code === 'Escape' && isOpen && head.isFocused() && !document.querySelector('.menu, .cm-search')) head.setFocused(false)
   if (!e.ctrlKey || e.altKey || !(e.code in SHORTCUTS)) return
   e.preventDefault()
   e.stopPropagation()
@@ -181,25 +209,17 @@ function listen() {
     const isText = (e.target as Element).closest('input, textarea, .cm-content') || getSelection()?.toString()
     if (!isText) e.preventDefault()
   })
-  byId('open-search').onclick = () => run(search)
+  const query = byId<HTMLInputElement>('query')
+  query.oninput = () => list.look(() => list.drawNotes(actions))
+  query.onkeydown = (e) => { if (e.key === 'Escape') list.lookFor('') }
+  byId('clear-query').onclick = () => { list.lookFor(''); query.focus() }
   byId('new-note').onclick = () => run(chooseTemplate)
-  byId('refresh').onclick = () => run(refresh)
+  byId('new-folder').onclick = () => run(newFolder)
+  byId('archive').onclick = () => run(() => openShelf('archive'))
   byId('sort').onclick = () => openMenuUnder(byId('sort'), list.sorts().map(({ key, label, isOn }) =>
     ({ label, isOn, run: () => { list.setSort(key); redraw() } })))
-  byId('note-menu').onclick = () => {
-    const card = current()
-    const place = byId('note-menu').getBoundingClientRect()
-    if (card) openMenuUnder(byId('note-menu'), noteItems(card, place.left, place.bottom))
-  }
-  const title = byId<HTMLInputElement>('title')
-  title.onkeydown = (e) => {
-    if (e.key === 'Escape') title.value = current()?.title ?? ''
-    if (e.key === 'Escape' || e.key === 'Enter') { title.blur(); pane.focus() }
-  }
-  title.onchange = () => {
-    const path = pane.currentPath()
-    if (path) run(() => rename(path, title.value).finally(drawHead))
-  }
+  head.listen(() => vault)
+  watchTags((tag) => { head.setFocused(false); showNotes(); list.lookFor(`#${tag}`) })
   let leftAt = 0
   window.addEventListener('blur', () => { leftAt = Date.now() })
   window.addEventListener('focus', () => {
@@ -258,7 +278,7 @@ async function enter() {
   if (now.needsBackup) await gate.backUpFirst(now.vault!, chooseOther)
   gate.showWaiting()
   await reopen()
-  storage[1].note = now.vault!
+  vault = storage[1].note = now.vault!
   byId('gate').hidden = true
   byId('shell').hidden = false
   watchReminders()
@@ -269,7 +289,12 @@ state.setUp({
   open: (path) => state.changeTabs(() => api.selectNote(path)),
   shownPath: () => screen.tabs.current,
 })
-views.setUp((view) => { byId('list').hidden = byId('pane').hidden = view !== null })
+views.setUp((view) => {
+  byId('list').hidden = view !== null || !isListShown
+  byId('pane').hidden = view !== null
+  if (view) head.setFocused(false)
+  if (screen) rail.draw(places)
+})
 pane.setUp(state.replaceCard, () => { if (screen) drawFoot() }, { openNote: (title) => run(() => openByTitle(title)), openAttachment })
 setLanguage('system')
 drawToolbar()

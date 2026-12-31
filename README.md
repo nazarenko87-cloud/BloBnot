@@ -17,12 +17,14 @@ lives outside the app folder, so it survives updates.
   and a link picker. Renaming a note auto-updates every link to it.
 - **Live preview editor** — you write in formatted text: headings are larger, and `**`,
   `##`, `[[ ]]` and backticks stay hidden except on the line you are editing. A formatting
-  toolbar, images, and paste-a-screenshot into a note.
+  toolbar, images, and paste-a-screenshot into a note. Text and preview can stand side by side,
+  and the focus mode leaves only the note on the screen.
 - **Boards** — notes and texts as cards with arrows between them, in the open
   [JSON Canvas](https://jsoncanvas.org) format; saved as a picture or a file from the ⋯ menu.
 - **Picks up where you left off** — the window reopens at the same size and place, with the
   same notes open as tabs.
-- **Folders** — rename, delete and colour.
+- **Folders** — in the list of notes: open, rename, delete and colour them. Pinned notes stay on
+  top, those opened last are a click away, and the search over the list takes words or a `#tag`.
 - **Search everywhere** — `Ctrl+P` looks through titles and texts of all notes; `Ctrl+F` finds
   and replaces inside the open note.
 - **Nothing is lost** — a deleted note goes to the trash and can be put back; if a note was
@@ -58,6 +60,7 @@ lives outside the app folder, so it survives updates.
 | `Ctrl+P` | Search all notes |
 | `Ctrl+N` | New note |
 | `Ctrl+E` | Read / write |
+| `Ctrl+.` | Focus mode: only the note, `Esc` leaves it |
 | `Ctrl+F` | Find and replace in the note |
 | `Ctrl+K` | Link to another note |
 | `F11` | Full screen |

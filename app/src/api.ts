@@ -20,7 +20,8 @@ export type Due = { kind: 'note'; title: string } | { kind: 'line'; path: string
   | { kind: 'event'; id: string; title: string }
 export type Shelf = 'archive' | 'trash'
 export interface Shelved { path: string; title: string; modified: number }
-export interface Tabs { open: string[]; current: string | null }
+/** `recent` has the paths of the notes opened last, newest first. */
+export interface Tabs { open: string[]; current: string | null; recent: string[] }
 export interface Settings {
   themeMode: string; editorScale: number; language: string
   livePreview: boolean; readableWidth: boolean; lineNumbers: boolean; openForReading: boolean

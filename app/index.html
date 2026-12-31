@@ -6,38 +6,56 @@
     <link rel="stylesheet" href="/src/style.css" />
     <link rel="stylesheet" href="/src/icons.css" />
     <link rel="stylesheet" href="/src/views.css" />
+    <link rel="stylesheet" href="/src/pc.css" />
   </head>
   <body>
     <main id="gate" hidden></main>
     <div id="shell" hidden>
-      <nav id="folders" data-tip="Folders"></nav>
+      <nav id="rail" data-tip="Menu"></nav>
       <section id="list" aria-label="Notes">
         <header>
-          <h1 id="scope-title"></h1>
-          <span id="scope-count"></span>
-          <button id="refresh" class="icon i-refresh" data-tip="Refresh from disk (Ctrl+R)"></button>
-          <button id="sort" class="icon i-sort" data-tip="Sort"></button>
+          <label class="i-search"><input id="query" type="search" autocomplete="off" spellcheck="false" /></label>
+          <button id="clear-query" class="icon i-close" data-tip="Clear search" hidden></button>
           <button id="new-note" class="icon accent i-plus" data-tip="New note (Ctrl+N)"></button>
         </header>
-        <button id="open-search"><span data-tr="Search notes…"></span> <kbd>Ctrl+P</kbd></button>
-        <ul id="cards"></ul>
+        <div class="head">
+          <h1 data-tr="Notes"></h1>
+          <span id="count"></span>
+          <button id="sort" class="icon i-sort" data-tip="Sort"></button>
+          <button id="new-folder" class="icon i-newfolder" data-tip="New folder"></button>
+        </div>
+        <div id="recents"></div>
+        <div id="cards"></div>
+        <button id="archive"><i class="i-archive" aria-hidden="true"></i> <span data-tr="Archive"></span></button>
       </section>
       <section id="pane" aria-label="Note">
         <p id="unsaved" role="alert" hidden></p>
         <div id="tabs" role="tablist" aria-label="Open notes"></div>
         <header id="note-head">
+          <span id="folder"></span>
           <input id="title" aria-label="Title" spellcheck="false" />
           <span id="status" role="status"></span>
-          <button id="mode"></button>
+          <button id="copy-path" class="icon i-copy" data-tip="Click to copy the file path"></button>
+          <i class="gap"></i>
+          <button id="pin" class="icon"></button>
+          <button id="focus" class="icon"></button>
+          <button id="remind" class="icon"></button>
           <button id="note-menu" class="icon i-more" data-tip="Note actions"></button>
+          <div id="mode" role="group">
+            <button data-mode="write" class="i-edit" data-tip="Edit (Ctrl+E)"></button>
+            <button data-mode="split" class="i-split" data-tip="Edit and preview side by side"></button>
+            <button data-mode="read" class="i-read" data-tip="Read (Ctrl+E)"></button>
+          </div>
         </header>
         <div id="veil" hidden>
           <p data-tr="This note is secret"></p>
           <button id="reveal" data-tr="Show"></button>
         </div>
         <div id="tools" role="toolbar" aria-label="Markdown" hidden></div>
-        <div id="writing"></div>
-        <article id="reading" class="prose" tabindex="0" hidden></article>
+        <div id="sides">
+          <div id="writing"></div>
+          <article id="reading" class="prose" tabindex="0" hidden></article>
+        </div>
         <p id="nothing" data-tr="No note selected" hidden></p>
         <footer id="foot" hidden></footer>
         <p id="drop" data-tr="Drop files to attach" hidden></p>

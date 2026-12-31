@@ -1,6 +1,5 @@
 // The texts of the window in the language of the settings. English texts are
 // the keys of the tables, as in 2.x.
-import { getCurrentWindow } from '@tauri-apps/api/window'
 import ru from './strings/ru.json'
 import uk from './strings/uk.json'
 
@@ -39,7 +38,6 @@ export function setLanguage(setting: string): boolean {
   for (const element of document.querySelectorAll<HTMLElement>('[data-tip]')) {
     element.title = element.ariaLabel = tr(element.dataset.tip!)
   }
-  void getCurrentWindow().setTitle(tr('BloBnot 3 · copy of the notes')).catch(() => {})
   return true
 }
 
@@ -53,8 +51,9 @@ export function errorText(error: unknown): string {
 export const countNotes = (count: number) => tr(count === 1 ? '{count} note' : '{count} notes', { count })
 
 export const clock = (when: Date) => dates.clock.format(when)
+/** "Dec 9" this year, "Dec 9, 2025" before; Russian and Ukrainian go without the word for a year. */
 export const day = (when: Date) =>
-  (when.getFullYear() === new Date().getFullYear() ? dates.day : dates.dayOfYear).format(when)
+  (when.getFullYear() === new Date().getFullYear() ? dates.day : dates.dayOfYear).format(when).replace(/\s[гр]\.$/, '')
 export const dayAndTime = (when: Date) => `${day(when)}, ${clock(when)}`
 
 /** When a note was changed: the time today, else the day. */

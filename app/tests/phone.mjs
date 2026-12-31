@@ -45,7 +45,7 @@ const find = async (t) => { await a.ev(`(()=>{const q=document.querySelector('#q
 const hold = async (t) => { await a.click(note(t), 'right'); await a.until(`!!document.querySelector('.sheet')`) }
 const files = () => fs.readdirSync(home + '/vault-copy', { recursive: true }).map((f) => f.replaceAll('\\', '/'))
 try {
-  await a.until(`document.querySelectorAll('#cards button').length>300`)
+  await a.unfold()
   await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
   await a.send('Emulation.setTouchEmulationEnabled', { enabled: true })
   await a.send('Page.addScriptToEvaluateOnNewDocument', { source: fake })

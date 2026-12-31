@@ -32,8 +32,8 @@ const menu = async (e, item) => { await a.click(e, 'right'); await a.until(`docu
 const open = async (name) => { await a.ev(`(()=>{const s=document.querySelector('#view select');s.value=${J(name)};s.onchange()})()`); await sleep(300) }
 const find = async (t) => { await a.until(`document.querySelector('dialog.search input')`); await a.type(t); await a.until(byText('#found li', t)); await a.key('Enter', 'Enter'); await a.until(`!document.querySelector('dialog.search')`) }
 const node = (test) => board().nodes.find(test); const isText = (t) => (n) => n.text === t; const isNote = (f) => (n) => n.file === f
-const view = async () => { await a.click(byText('#folders button', 'Доски')); await a.until(`document.querySelector('.board') && document.querySelector('#view select').options.length`) }
-await a.until(`document.querySelectorAll('#cards button').length>300`)
+const view = async () => { await a.click(byText('#rail button', 'Доски')); await a.until(`document.querySelector('.board') && document.querySelector('#view select').options.length`) }
+await a.unfold()
 await step('make', async () => {
   await view(); await a.click('#view .accent'); await a.until(`document.querySelector('dialog.ask')`); await press('Создать'); await a.until(`document.querySelector('#view select').value==='Планы'`)
   check('a board is a file', J(board()) === '{"nodes":[],"edges":[]}')
@@ -73,12 +73,12 @@ await step('undo', async () => {
   const full = J(board()); await a.click(card('Проба')); await a.key('Delete', 'Delete'); await a.until(`!${card('Проба')}`)
   check('its arrow goes too', await onDisk(() => board().nodes.length === 1 && board().edges.length === 0)); check('the note stays', read('Дом/Проба.md') === before[Object.keys(before).find((f) => f.endsWith('Проба.md'))])
   await a.key('z', 'KeyZ', 2); check('Ctrl+Z brings both back', await onDisk(() => J(board()) === full)); await a.key('y', 'KeyY', 2); check('Ctrl+Y does it again', await onDisk(() => board().nodes.length === 1)); await sleep(50); await a.key('я', 'KeyZ', 2); check('undo on a Russian keyboard', await onDisk(() => J(board()) === full))
-  await a.click(byText('#folders button', 'Таблица')); await a.until(`document.querySelector('#view input')`); await a.click('#view input'); await a.key('z', 'KeyZ', 2); await sleep(1200); check('elsewhere Ctrl+Z is not for the board', J(board()) === full); await view(); await a.until(card('Купить'))
+  await a.click(byText('#rail button', 'Таблица')); await a.until(`document.querySelector('#view input')`); await a.click('#view input'); await a.key('z', 'KeyZ', 2); await sleep(1200); check('elsewhere Ctrl+Z is not for the board', J(board()) === full); await view(); await a.until(card('Купить'))
 })
 await step('zoom', async () => {
   const p = await middle(card('Купить')); await a.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p[0], y: p[1], deltaX: 0, deltaY: -200 }); await sleep(150)
   const q = await middle(card('Купить')); check('the wheel zooms under the mouse', Math.hypot(p[0] - q[0], p[1] - q[1]) < 2 && (await text('.zoom')) !== '100%', await text('.zoom'))
-  await a.click(byText('#folders button', 'Граф')); await a.until(`!document.querySelector('.board')`); await view(); await sleep(300); const r = await middle(card('Купить')); check('the board is as it was left', Math.hypot(q[0] - r[0], q[1] - r[1]) < 1 && await a.ev(`!document.querySelector('.board-tools button[title*="Ctrl+Z"]').disabled`))
+  await a.click(byText('#rail button', 'Граф')); await a.until(`!document.querySelector('.board')`); await view(); await sleep(300); const r = await middle(card('Купить')); check('the board is as it was left', Math.hypot(q[0] - r[0], q[1] - r[1]) < 1 && await a.ev(`!document.querySelector('.board-tools button[title*="Ctrl+Z"]').disabled`))
   await a.click('.zoom'); check('all is shown', (await text('.zoom')) === '100%')
 })
 await step('notes', async () => {
