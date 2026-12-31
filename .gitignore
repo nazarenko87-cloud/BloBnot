@@ -1,4 +1,6 @@
 target/
 node_modules/
 dist/
-app/src-tauri/gen/
+app/src-tauri/gen/schemas/
+app/src-tauri/gen/android/.kotlin/
+app/src-tauri/gen/android/buildSrc/.kotlin/

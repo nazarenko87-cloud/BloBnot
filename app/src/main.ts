@@ -5,7 +5,7 @@ import * as boardview from './boardview'
 import { openCalculator } from './calculator'
 import { type Item, ask, confirmed, openColours, openMenu, openMenuUnder, toast } from './dialogs'
 import { byId } from './dom'
-import { isBackingUp } from './exports'
+import { backUp, isBackingUp } from './exports'
 import { drawFoot } from './foot'
 import * as gate from './gate'
 import { graph } from './graphview'
@@ -96,7 +96,7 @@ const actions: list.Actions = {
   ],
   tools: [
     { label: 'Calculator', run: openCalculator }, { label: 'Archive', run: () => run(() => openShelf('archive')) },
-    { label: 'Trash', run: () => run(() => openShelf('trash')) }, { label: 'Settings', run: () => openSettings(replaceVault) },
+    { label: 'Trash', run: () => run(() => openShelf('trash')) }, { label: 'Settings', run: () => openSettings(storage) },
   ],
 }
 
@@ -199,6 +199,14 @@ async function guardClose() {
   })
 }
 
+const storage = [
+  { label: 'Backup', note: 'Saves the whole vault as one .zip file.', button: 'Backup vault (.zip)', run: () => backUp() },
+  { label: 'Copy of the notes', note: 'This trial version works only with a copy, your notes stay as they are.',
+    button: 'Take a new copy…', run: () => gate.copyAgain(replaceVault) },
+  { label: 'Attachments', note: 'Brings the files that the copy does not have yet.',
+    button: 'Copy attachments', run: () => gate.bringAttachments() },
+]
+
 const replaceVault = (copy: () => Promise<void>) => change(async () => {
   await copy()
   return api.openVault()
@@ -223,14 +231,13 @@ async function enter() {
   }) })
 }
 
-state.setUp(draw)
-pane.setUp((from, card) => {
-  const at = screen.notes.findIndex((c) => c.path === from)
-  // It was gone and had to be made again: the tabs do not have it yet.
-  if (at < 0) return run(() => pane.enqueue(reopen))
-  screen.notes = screen.notes.with(at, card)
-  redraw()
-}, () => { if (screen) drawFoot() }, { openNote: (title) => run(() => openByTitle(title)), openAttachment })
+state.setUp({
+  draw, showPane: () => views.show(null),
+  open: (path) => state.changeTabs(() => api.selectNote(path)),
+  shownPath: () => screen.tabs.current,
+})
+views.setUp((view) => { byId('list').hidden = byId('pane').hidden = view !== null })
+pane.setUp(state.replaceCard, () => { if (screen) drawFoot() }, { openNote: (title) => run(() => openByTitle(title)), openAttachment })
 setLanguage('system')
 drawToolbar()
 listen()

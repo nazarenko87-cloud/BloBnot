@@ -3,6 +3,8 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 export interface Card {
   path: string; title: string; folder: string; modified: number; size: number
   text: string; isSecret: boolean; isPinned: boolean; glyph: string | null; words: number
+  /** Ticked and all boxes. */
+  checklist: [number, number] | null
   tags: string[]
   /** Titles it links to, in lower case. */
   links: string[]
@@ -29,6 +31,8 @@ export interface Screen {
   /** Why the cards of a note that moved still have its old place. */
   boardError: Problem | null
   hot: Hot; reminders: Reminder[]
+  /** Shown as last seen, before the files were read. */
+  isFromCopy: boolean
 }
 export interface Found {
   path: string; title: string; folder: string; modified: number; isSecret: boolean
@@ -51,7 +55,35 @@ export const closeTab = (path: string) => invoke<Tabs>('close_tab', { path })
 /** Fails when the text was not taken in; with an `error` it only waits to be written. */
 export const saveNote = (path: string, base: string, body: string) =>
   invoke<{ card: Card; error: Problem | null }>('save_note', { path, base, body })
+/** The text is in the vault; `flush` writes it. */
+export const takeText = (path: string, base: string, body: string) => invoke<Card>('take_text', { path, base, body })
 export const flush = () => invoke<void>('flush')
+/** Shows a note as it was read last; `catchUp` then looks into its file. */
+export const showNote = (path: string) => invoke<Tabs>('show_note', { path })
+export const catchUp = (path: string) => invoke<void>('catch_up', { path })
+/** Reads the vault again without giving its notes. */
+export const refresh = () => invoke<void>('refresh')
+/** Before the program goes out of sight. */
+export const rest = () => invoke<void>('rest')
+/** Nothing is made of an empty page. */
+export const quickNote = (title: string, text: string, folder: string) =>
+  invoke<Screen>('quick_note', { title, text, folder })
+/** Paths of the notes with `query` in the title or the text. */
+export const matching = (query: string) => invoke<string[]>('matching', { query })
+
+/** On a phone: a folder the user picked, with the number of its notes. Nothing is changed yet. */
+export interface Offer { id: string; name: string | null; notes: number }
+export const pickFolder = () => invoke<Offer | null>('pick_folder')
+/** False when the password was not given yet. */
+export const useFolder = (id: string) => invoke<boolean>('use_folder', { id })
+export const isTrial = () => invoke<boolean>('is_trial')
+/** False when the user chose no place for it. */
+export const savePage = (path: string, body: string) => invoke<boolean>('save_page', { path, body })
+export const print = (name: string) => invoke<void>('print', { name })
+/** Goes to the background. */
+export const leave = () => invoke<void>('leave')
+export const setBars = (colour: string, isDark: boolean) => invoke<void>('set_bars', { colour, isDark })
+
 export const search = (query: string) => invoke<Found[]>('search', { query })
 export const createNote = (title: string, folder: string, body: string | null = null) =>
   invoke<Screen>('create_note', { title, folder, body })

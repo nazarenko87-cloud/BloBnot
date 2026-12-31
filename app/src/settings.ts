@@ -2,9 +2,8 @@
 import { getVersion } from '@tauri-apps/api/app'
 import * as api from './api'
 import { openDialog, showError } from './dialogs'
-import { el } from './dom'
-import { backUp } from './exports'
-import { bringAttachments, changePassword, copyAgain } from './gate'
+import { el, isPhone } from './dom'
+import { changePassword } from './password'
 import { tr } from './i18n'
 import { change, run, screen } from './state'
 import { ACCENTS, STYLES, coloursOf, hasOwnAccent, isAlwaysDark } from './styles'
@@ -15,7 +14,10 @@ type Pairs = [value: string, label: string][]
 const row = (label: string, note: string, ...controls: HTMLElement[]) => el('div', { className: 'row' },
   el('div', {}, el('strong', {}, tr(label)), ...(note ? [el('small', {}, tr(note))] : [])), ...controls)
 
-export function openSettings(replaceVault: (copy: () => Promise<void>) => Promise<void>) {
+/** Something to do with the vault, from its page of the settings. */
+export interface Storage { label: string; note: string; button: string; run: () => Promise<unknown> }
+
+export function openSettings(storage: Storage[]) {
   const body = el('div', { className: 'tab-body' })
   const tabs = el('nav')
   const footer = el('footer')
@@ -67,8 +69,8 @@ export function openSettings(replaceVault: (copy: () => Promise<void>) => Promis
 
   const pages: [string, () => HTMLElement[]][] = [
     ['Appearance', () => [
-      row('Language', 'Saved with the vault, so it follows it to other PCs.',
-        choice('language', [['system', tr('As on this computer')], ['en', 'English'], ['ru', 'Русский'], ['uk', 'Українська']])),
+      row('Language', isPhone() ? '' : 'Saved with the vault, so it follows it to other PCs.',
+        choice('language', [['system', tr(isPhone() ? 'System' : 'As on this computer')], ['en', 'English'], ['ru', 'Русский'], ['uk', 'Українська']])),
       row('Colour mode', '', choice('themeMode', [['system', tr('System')], ['light', tr('Light')], ['dark', tr('Dark')]])),
       el('strong', {}, tr('Theme style')), el('div', { className: 'styles' }, ...STYLES.filter((s) => !s.isOlder).map(styleButton)),
       el('strong', {}, tr('Other styles')), el('div', { className: 'styles' }, ...STYLES.filter((s) => s.isOlder).map(styleButton)),
@@ -76,17 +78,15 @@ export function openSettings(replaceVault: (copy: () => Promise<void>) => Promis
         ? [row('Accent colour', '', el('div', { className: 'accents' }, ...ACCENTS.map(accentButton)))] : []),
     ]],
     ['Editor', () => [
-      toggle('openForReading', 'Open notes for reading', 'Ctrl+E switches to editing. A new note always opens for writing.'),
+      toggle('openForReading', 'Open notes for reading',
+        isPhone() ? 'A new note always opens for writing.' : 'Ctrl+E switches to editing. A new note always opens for writing.'),
       row('Editor font size', '', scale()),
       toggle('livePreview', 'Live preview', 'Formatted text while you write; Markdown marks show only on the line you are editing.'),
       toggle('readableWidth', 'Readable line width'),
       toggle('lineNumbers', 'Line numbers'),
     ]],
     ['Notes storage', () => [
-      row('Backup', 'Saves the whole vault as one .zip file.', leaving('Backup vault (.zip)', backUp)),
-      row('Copy of the notes', 'This trial version works only with a copy, your notes stay as they are.',
-        leaving('Take a new copy…', () => copyAgain(replaceVault))),
-      row('Attachments', 'Brings the files that the copy does not have yet.', leaving('Copy attachments', bringAttachments)),
+      ...storage.map((entry) => row(entry.label, entry.note, leaving(entry.button, entry.run))),
     ]],
     ['Security', () => [
       row('Launch password', 'Asked when the app starts. Leave empty to remove it.', button('Password…', changePassword)),

@@ -13,6 +13,9 @@ export interface View {
 }
 
 let shown: View | null = null
+/** Makes room for a view, or for the notes again. */
+let place = (_view: View | null) => {}
+export const setUp = (placed: typeof place) => { place = placed }
 export const shownName = () => shown?.name ?? null
 
 export function show(view: View | null) {
@@ -22,7 +25,7 @@ export function show(view: View | null) {
   const host = byId('view')
   host.replaceChildren()
   host.hidden = !view
-  byId('list').hidden = byId('pane').hidden = view !== null
+  place(view)
   view?.build(host)
   view?.draw()
 }

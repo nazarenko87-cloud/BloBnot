@@ -16,10 +16,11 @@ const tables: Record<string, Record<string, string>> = Object.fromEntries(['ru',
 const literal = (text: string) => text.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1')
 function used(): Set<string> {
   const scripts = files('src', '.ts')
-  const found = scripts.flatMap((text) => [...text.matchAll(/\b(?:tr|item|row|toggle|button|leaving|number|modeButton|move|edit|line|fill)\(((?:[^()']|'(?:[^'\\]|\\.)*')*)/g)]
+  const found = scripts.flatMap((text) => [...text.matchAll(/\b(?:tr|item|row|toggle|button|leaving|number|modeButton|move|edit|line|fill|name)\(((?:[^()']|'(?:[^'\\]|\\.)*')*)/g)]
     .flatMap(([call]) => [...call.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map(([, text]) => literal(text))))
-  const labels = scripts.flatMap((text) => [...text.matchAll(/label: '([^']+)'/g)].map(([, label]) => label))
-  const page = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/data-(?:tr|tip)="([^"]+)"/g)].map(([, text]) => text)
+  const labels = scripts.flatMap((text) => [...text.matchAll(/(?:label|note|button): '([^']+)'/g)].map(([, label]) => label))
+  const pages = ['index.html', 'phone.html'].map((name) => fs.readFileSync(path.join(root, name), 'utf8')).join('')
+  const page = [...pages.matchAll(/data-(?:tr|tip)="([^"]+)"/g)].map(([, text]) => text)
   const problems = files('src-tauri/src', '.rs').flatMap((text) =>
     [...text.matchAll(/(?:Problem|Self)::new\("((?:[^"\\]|\\.)*)"\)/g)].map(([, text]) => literal(text)))
   const names = [...STYLES.map((s) => s.name), ...CATEGORIES.flatMap((c) => [c.name, c.note ?? c.name])]

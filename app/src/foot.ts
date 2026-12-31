@@ -1,7 +1,7 @@
 // The line under the open note: its files, reminder, links to it and length.
 import { drawFiles } from './attach'
 import { openMenuUnder } from './dialogs'
-import { byId, el } from './dom'
+import { byId, el, isPhone } from './dom'
 import { dayAndTime, tr } from './i18n'
 import * as pane from './pane'
 import { removeReminder, setReminder } from './reminders'
@@ -18,7 +18,7 @@ export function drawFoot() {
   host.hidden = !card || !pane.isShown() || card.path !== pane.currentPath()
   host.replaceChildren()
   if (!card || host.hidden) return
-  drawFiles(host)
+  if (!isPhone()) drawFiles(host)
   const when = reminderOf(card.title)
   if (when !== null) {
     const button = el('button', { onclick: () => openMenuUnder(button, [

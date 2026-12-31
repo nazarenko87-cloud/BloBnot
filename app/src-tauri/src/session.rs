@@ -5,10 +5,11 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
+#[cfg(desktop)]
+use blobnot_core::disk::Disk;
 use blobnot_core::{
     attachments::{self, Attachments},
     backup::back_up,
-    disk::Disk,
     error::{Error, Result},
     home::{Home, Tabs},
     note::title_of,
@@ -17,11 +18,37 @@ use blobnot_core::{
 };
 use chrono::Local;
 
-/// The folder of the copy. No other vault can be opened by this version.
+/// The folder of the copy. No other vault can be opened by this version on a PC.
 const COPY_FOLDER: &str = "vault-copy";
+
+/// Which vault there is to open, and how.
+pub trait Place: Send + Sync {
+    fn has_vault(&self, home: &Home) -> Result<bool>;
+    fn open(&self, home: &Home) -> Result<Vault>;
+}
+
+/// On a PC: the copy in the program's own folder.
+#[cfg(desktop)]
+struct Copy;
+
+#[cfg(desktop)]
+impl Place for Copy {
+    fn has_vault(&self, home: &Home) -> Result<bool> {
+        Ok(home.dir().join(COPY_FOLDER).is_dir())
+    }
+
+    fn open(&self, home: &Home) -> Result<Vault> {
+        let root = home.dir().join(COPY_FOLDER);
+        if !root.is_dir() {
+            return Err(Error::Unreachable(root.display().to_string()));
+        }
+        Vault::open(Box::new(Disk::new(&root)), &root, None)
+    }
+}
 
 pub struct Session {
     home: Home,
+    place: Box<dyn Place>,
     state: Mutex<State>,
 }
 
@@ -33,8 +60,13 @@ struct State {
 }
 
 impl Session {
+    #[cfg(desktop)]
     pub fn new(home: PathBuf) -> Self {
-        Self { home: Home::new(home), state: Mutex::default() }
+        Self::with(home, Box::new(Copy))
+    }
+
+    pub fn with(home: PathBuf, place: Box<dyn Place>) -> Self {
+        Self { home: Home::new(home), place, state: Mutex::default() }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -54,7 +86,7 @@ impl Session {
     /// `from`, as the first copies were.
     pub fn lacks_attachments(&self, from: &Path) -> bool {
         let has = |vault: &Path| vault.join(attachments::FOLDER).is_dir();
-        self.has_copy() && has(from) && !has(&self.copy_path())
+        self.copy_path().is_dir() && has(from) && !has(&self.copy_path())
     }
 
     /// Brings the attachments of the vault in `from`, which is only read.
@@ -67,8 +99,8 @@ impl Session {
         back_up(&self.copy_path(), to, Local::now().naive_local(), progress)
     }
 
-    pub fn has_copy(&self) -> bool {
-        self.copy_path().is_dir()
+    pub fn has_vault(&self) -> Result<bool> {
+        self.place.has_vault(&self.home)
     }
 
     pub fn has_password(&self) -> Result<bool> {
@@ -108,11 +140,7 @@ impl Session {
         if let Some(vault) = &state.vault {
             return Ok(Some(vault.clone()));
         }
-        let root = self.copy_path();
-        if !root.is_dir() {
-            return Err(Error::Unreachable(root.display().to_string()));
-        }
-        let vault = Arc::new(Vault::open(Box::new(Disk::new(&root)), &root, None)?);
+        let vault = Arc::new(self.place.open(&self.home)?);
         vault.restore_tabs(self.home.tabs(vault.id()));
         state.saved_tabs = vault.tabs();
         state.vault = Some(vault.clone());
@@ -129,6 +157,18 @@ impl Session {
         let count = copy_vault(from, &self.copy_path())?;
         state.vault = None;
         Ok(count)
+    }
+
+    /// Goes on with the vault `id` and closes the one open until now.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn use_vault(&self, id: &str) -> Result<()> {
+        let mut state = self.state();
+        if let Some(vault) = &state.vault {
+            vault.flush()?;
+        }
+        self.home.set_vault(id)?;
+        state.vault = None;
+        Ok(())
     }
 
     /// Remembers the open tabs when they changed.
@@ -150,22 +190,24 @@ impl Session {
     }
 }
 
-/// Takes in what was typed over `base` in the note at `path` and writes it;
-/// gives the path it has now. A note that went away meanwhile is made again.
-/// When only the write fails, the text is safe in the vault: see its
-/// `save_error`.
-pub fn save_note(vault: &Vault, path: &str, base: &str, body: &str) -> Result<String> {
+/// Takes in what was typed over `base` in the note at `path`; gives the path it
+/// has now. A note that went away meanwhile is made again.
+pub fn take_text(vault: &Vault, path: &str, base: &str, body: &str) -> Result<String> {
     match vault.edit_from(path, base, body) {
         Err(Error::NoNote(_)) => {
             let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
             Ok(vault.create_note(title_of(path), folder, Some(body))?.path.clone())
         }
-        result => {
-            result?;
-            let _ = vault.flush();
-            Ok(path.to_string())
-        }
+        result => result.map(|()| path.to_string()),
     }
+}
+
+/// [`take_text`], and writes it. When only the write fails, the text is safe in
+/// the vault: see its `save_error`.
+pub fn save_note(vault: &Vault, path: &str, base: &str, body: &str) -> Result<String> {
+    let path = take_text(vault, path, base, body)?;
+    let _ = vault.flush();
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -184,7 +226,7 @@ mod tests {
     #[test]
     fn only_the_copy_is_opened_and_written() {
         let (dir, session) = session();
-        assert!(session.vault().is_err() && !session.has_copy());
+        assert!(session.vault().is_err() && !session.has_vault().unwrap());
         assert_eq!(session.copy_vault(&dir.path().join("real")), Ok(2));
         let vault = session.vault().unwrap().unwrap();
         save_note(&vault, "A.md", "a", "a, typed").unwrap();

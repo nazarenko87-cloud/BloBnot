@@ -1,7 +1,7 @@
 // Hot tasks: short things to do, apart from the notes.
 import * as api from './api'
 import { ask, openDialog, showError } from './dialogs'
-import { el, iconButton } from './dom'
+import { el, iconButton, isPhone } from './dom'
 import { day, tr } from './i18n'
 import * as pane from './pane'
 import { changeHot, run, screen } from './state'
@@ -55,7 +55,8 @@ export const tasksView: View = {
     host.append(el('header', {}, el('h1', {}, tr('Hot tasks')), form,
       el('button', { onclick: () => run(openArchive), title: tr('Done tasks move to the archive after 30 days') }, tr('Archive'))),
     el('div', { className: 'columns' }, columns.open, columns.done))
-    input.focus()
+    // It would bring up the keyboard over the tasks.
+    if (!isPhone()) input.focus()
   },
   draw() {
     fill(columns.open, 'In progress · {count}', 'All done. Add a new task above.', screen.hot.open)

@@ -1,7 +1,7 @@
 // The buttons over the text that is being written.
 import type { EditorView } from '@codemirror/view'
 import { attach } from './attach'
-import { byId, el, iconButton } from './dom'
+import { byId, el, iconButton, isPhone } from './dom'
 import { startLines, toggleMark } from './editor'
 import { tr } from './i18n'
 import { newField, reminderMark } from './marks'
@@ -60,7 +60,7 @@ export function drawToolbar() {
     edit('B', 'Bold', toggleMark('**')), edit('I', 'Italic', toggleMark('*')), line('H', 'Heading', '# '), el('i'),
     line('•', 'Bullet list', '- '), line('1.', 'Numbered list', '1. '), line('☑', 'Checklist', '- [ ] '), el('i'),
     iconButton('🔗', tr('Link to note'), () => run(linkNote)),
-    iconButton('📎', tr('Attach file'), () => run(attach)), stickers,
+    ...(isPhone() ? [] : [iconButton('📎', tr('Attach file'), () => run(attach))]), stickers,
     iconButton('⏰', tr('Reminder on line (at cursor)'), () => run(remindOfLine)),
     iconButton('▤', tr('Add a field (shows in Table)'), addField),
   )

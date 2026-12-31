@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
@@ -14,6 +15,9 @@ use crate::small_files::lock;
 
 const SALT: &str = "pwSalt";
 const HASH: &str = "pwHash";
+const VAULT: &str = "vault";
+/// So much of a vault's hash names the folder of its small files.
+const KEY_LENGTH: usize = 16;
 const SALT_BYTES: usize = 16;
 
 /// Notes open as tabs, by path.
@@ -29,10 +33,13 @@ pub struct Home {
     files: Mutex<()>,
 }
 
+fn hex(digest: &[u8]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// As 2.x keeps it: SHA-256 of the salt's text and the password.
 fn hash_of(password: &str, salt: &str) -> String {
-    let digest = Sha256::new().chain_update(salt).chain_update(password).finalize();
-    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+    hex(&Sha256::new().chain_update(salt).chain_update(password).finalize())
 }
 
 fn new_salt() -> Result<String> {
@@ -56,6 +63,26 @@ impl Home {
 
     fn tabs_path(&self) -> PathBuf {
         self.dir.join("tabs.json")
+    }
+
+    /// The vault opened last.
+    pub fn vault(&self) -> Result<Option<String>> {
+        let settings = read_object_leniently(&self.settings_path())?;
+        Ok(settings.get(VAULT).and_then(Value::as_str).map(str::to_string))
+    }
+
+    pub fn set_vault(&self, id: &str) -> Result<()> {
+        let _files = lock(&self.files);
+        let mut settings = read_object_leniently(&self.settings_path())?;
+        settings.insert(VAULT.into(), id.into());
+        replace_file(&self.settings_path(), &Value::Object(settings).to_string())
+    }
+
+    /// Where a phone keeps the small files of the vault `id`: Android gives no
+    /// plain files in the vault's own folder. The place is the one of 2.x.
+    pub fn small_files_of(&self, id: &str) -> PathBuf {
+        let key = hex(&Sha1::digest(id.as_bytes()));
+        self.dir.join("vaults").join(&key[..KEY_LENGTH])
     }
 
     /// Salt and hash. A settings file that is there but cannot be read is an
@@ -141,6 +168,20 @@ mod tests {
         fs::create_dir(home.settings_path()).unwrap();
         assert!(home.has_password().is_err() && home.is_password("secret").is_err());
         assert!(home.set_password("new").is_err());
+    }
+
+    #[test]
+    fn the_phone_goes_on_with_the_vault_of_2x() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = Home::new(dir.path());
+        assert_eq!(home.vault().unwrap(), None);
+        fs::write(home.settings_path(), r#"{"vault":"content://a/tree/b","pwSalt":"s","pwHash":"h"}"#).unwrap();
+        assert_eq!(home.vault().unwrap().unwrap(), "content://a/tree/b");
+        // SHA-1 of the address, worked out by another program.
+        assert!(home.small_files_of("content://a/tree/b").ends_with("vaults/5ed1d13e7291d1a0"));
+        home.set_vault("content://other").unwrap();
+        assert_eq!(home.vault().unwrap().unwrap(), "content://other");
+        assert!(home.has_password().unwrap(), "the password stays");
     }
 
     #[test]

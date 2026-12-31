@@ -166,12 +166,8 @@ pub async fn export_html(app: AppHandle, path: String, body: String) -> Answer<P
 
 /// The bytes behind the address of a picture in a note.
 fn picture(app: &AppHandle, address: &str) -> Option<(&'static str, Vec<u8>)> {
-    if let Some(sticker) = address.strip_prefix('/') {
-        let is_sticker = sticker.starts_with("assets/stickers/");
-        return is_sticker
-            .then(|| app.asset_resolver().get(sticker.to_string()))
-            .flatten()
-            .map(|a| ("image/png", a.bytes));
+    if address.starts_with('/') {
+        return export::sticker(app, address);
     }
     export::attached_picture(app, address.rsplit('/').next()?)
 }

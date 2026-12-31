@@ -1,7 +1,7 @@
 //! Boards of cards.
 use std::path::Path;
 
-use blobnot_core::{boards::Boards, error::Error, vault::Vault};
+use blobnot_core::{boards::Boards, error::Error, saf, vault::Vault};
 use chrono::Local;
 use tauri::AppHandle;
 
@@ -26,6 +26,8 @@ pub(super) async fn relocate(
 ) -> Answer<Screen> {
     with_vault(app, |vault| {
         let moved = work(vault)?;
+        // On a phone there are no boards yet.
+        let moved = moved.filter(|_| !saf::is_address(vault.id()));
         let boards = Boards::new(Path::new(vault.id()));
         let followed = moved.map_or(Ok(()), |(from, to)| boards.follow(&from, &to));
         // The note itself has moved: the window must show that whatever became of the boards.

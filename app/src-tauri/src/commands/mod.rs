@@ -2,6 +2,7 @@
 //! on the window's thread.
 pub mod boards;
 pub mod files;
+pub mod pages;
 pub mod views;
 
 use std::{env, path::Path};
@@ -25,7 +26,7 @@ use crate::{
 
 const MAX_FOUND: usize = 60;
 
-type Answer<T> = Result<T, Problem>;
+pub(crate) type Answer<T> = Result<T, Problem>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,7 +54,7 @@ pub struct Saved {
     error: Option<Problem>,
 }
 
-async fn with_session<T: Send + 'static>(
+pub(crate) async fn with_session<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Session) -> Result<T, Error> + Send + 'static,
 ) -> Answer<T> {
@@ -62,7 +63,7 @@ async fn with_session<T: Send + 'static>(
 }
 
 /// Refused until the password was given.
-async fn with_vault<T: Send + 'static>(
+pub(crate) async fn with_vault<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&Vault) -> Result<T, Error> + Send + 'static,
 ) -> Answer<T> {
@@ -87,7 +88,7 @@ pub async fn start(app: AppHandle) -> Answer<Start> {
         Ok(Start {
             is_locked: session.is_locked()?,
             has_password: session.has_password()?,
-            has_copy: session.has_copy(),
+            has_copy: session.has_vault()?,
             lacks_attachments: suggested.as_ref().is_some_and(|from| session.lacks_attachments(Path::new(from))),
             suggested,
         })

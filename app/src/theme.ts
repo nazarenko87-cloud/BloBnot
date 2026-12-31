@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import type { Settings } from './api'
+import { type Settings, setBars } from './api'
+import { isPhone } from './dom'
 import { NAMES, coloursOf, isAlwaysDark } from './styles'
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
@@ -16,6 +17,7 @@ export function applyTheme(next: Settings) {
   root.setProperty('color-scheme', isDark ? 'dark' : 'light')
   root.setProperty('--scale', String(next.editorScale))
   document.body.classList.toggle('readable', next.readableWidth)
+  if (isPhone()) return void setBars(colours[NAMES.indexOf('page')], isDark).catch(() => {})
   // Without it only the window's frame keeps the system's colour.
   void getCurrentWindow().setTheme(mode === 'dark' || mode === 'light' ? mode : null).catch(() => {})
 }

@@ -314,15 +314,25 @@ impl Vault {
         state.find(path)
     }
 
-    /// Shows a note. Its reminders that have passed by `now` are done with.
+    /// Shows a note as it was read last, without a look at its file.
+    pub fn show(&self, path: &str) -> Result<()> {
+        let mut state = self.state();
+        let note = state.find(path).ok_or_else(|| Error::NoNote(path.to_string()))?;
+        state.show(&note);
+        state.created = state.created.take().filter(|created| created == path);
+        Ok(())
+    }
+
+    /// Shows a note as its file has it now.
     pub fn select(&self, path: &str, now: Moment) -> Result<()> {
-        let title = {
-            let mut state = self.state();
-            let note = state.find(path).ok_or_else(|| Error::NoNote(path.to_string()))?;
-            state.show(&note);
-            state.created = state.created.take().filter(|created| created == path);
-            note.title.clone()
-        };
+        self.show(path)?;
+        self.catch_up(path, now)
+    }
+
+    /// Reads the note at `path` again, which a cloud folder may take long for.
+    /// Its reminders that have passed by `now` are done with.
+    pub fn catch_up(&self, path: &str, now: Moment) -> Result<()> {
+        let title = self.note(path).ok_or_else(|| Error::NoNote(path.to_string()))?.title.clone();
         let is_due = self.files.reminders.get(&title).is_some_and(|when| when.is_before(now));
         if is_due {
             self.files.reminders.set(&title, None);

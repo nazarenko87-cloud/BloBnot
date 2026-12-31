@@ -9,8 +9,11 @@ use crate::{
     error::{Error, Result},
     note::Note,
     small_files::lock,
-    text::{clean_title, trim},
+    text::{clean_title, cut, trim},
 };
+
+/// Longest title made of a text's first line, in UTF-16 units.
+const MAX_DERIVED: usize = 60;
 
 /// A name for a folder of notes; `None` when nothing is left of `wanted`.
 fn folder_name(wanted: &str) -> Result<Option<String>> {
@@ -20,6 +23,22 @@ fn folder_name(wanted: &str) -> Result<Option<String>> {
 }
 
 impl Vault {
+    /// Makes a note of a text written in one go. Without a title it is called
+    /// after its first line. `None` when nothing was written.
+    pub fn quick_note(&self, title: &str, text: &str, folder: &str) -> Result<Option<Arc<Note>>> {
+        let text = text.trim_end();
+        let first = text.trim_start().lines().next().unwrap_or_default();
+        let wanted =
+            Some(title.trim()).filter(|t| !t.is_empty()).unwrap_or_else(|| cut(first, MAX_DERIVED).unwrap_or(first));
+        if wanted.trim().is_empty() {
+            return Ok(None);
+        }
+        // Settled first, so that the heading is the name of the file.
+        let title = self.state().free_title(wanted, folder);
+        let body = (!text.is_empty()).then(|| format!("# {title}\n\n{text}\n"));
+        self.create_note(&title, folder, body.as_deref()).map(Some)
+    }
+
     /// Makes a note in `folder` ('' is the root) and shows it. It gets another
     /// title rather than replace a note that is there.
     pub fn create_note(&self, title: &str, folder: &str, body: Option<&str>) -> Result<Arc<Note>> {

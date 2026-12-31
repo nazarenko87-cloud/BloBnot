@@ -10,12 +10,22 @@ export let screen: api.Screen
 /** Files the user was told about already. */
 let toldSkipped = ''
 let toldHot = ''
-let onChange = (_isOtherLanguage: boolean) => {}
-export const setUp = (changed: typeof onChange) => { onChange = changed }
+
+/** What is not the same in the window of a PC and on the pages of a phone. */
+export interface Shell {
+  draw: (isOtherLanguage: boolean) => void
+  /** Brings the place of the open note to the front. */
+  showPane: () => void
+  open: (path: string) => Promise<void>
+  /** The note that is on the screen, or to be there. */
+  shownPath: () => string | null
+}
+let shell: Shell
+export const setUp = (given: Shell) => { shell = given }
 
 export const current = () => screen.notes.find((card) => card.path === screen.tabs.current)
 export const run = (job: () => Promise<unknown>) => { job().catch(showError) }
-export const redraw = () => onChange(false)
+export const redraw = () => shell.draw(false)
 
 export async function apply(next: api.Screen, isNew = false) {
   screen = next
@@ -31,10 +41,10 @@ export async function apply(next: api.Screen, isNew = false) {
   toldSkipped = skipped
   tellHot(next.hot)
   if (next.boardError) toast(tr('Its cards on the boards could not be changed: {error}', { error: errorText(next.boardError) }))
-  if (isNew) views.show(null)
+  if (isNew) shell.showPane()
   await showCurrent(isNew)
   if (isOther) pane.draw()
-  onChange(isOther)
+  shell.draw(isOther)
 }
 
 /** Tells once why the hot tasks could not be loaded or saved. */
@@ -45,8 +55,8 @@ function tellHot({ error }: api.Hot) {
 }
 
 /** Shows the current note, or goes back to the one whose text is not safe yet. */
-async function showCurrent(isNew = false) {
-  if (await pane.show(screen.tabs.current, isNew)) return
+export async function showCurrent(isNew = false) {
+  if (await pane.show(shell.shownPath(), isNew)) return
   toast(tr('The text is not saved yet, the note stays open'))
   const path = pane.currentPath()
   if (path && screen.notes.some((card) => card.path === path)) {
@@ -91,8 +101,8 @@ export function changeHot(job: () => Promise<api.Hot>) {
 }
 
 export const openNote = (path: string) => {
-  views.show(null)
-  return changeTabs(() => api.selectNote(path))
+  shell.showPane()
+  return shell.open(path)
 }
 export const select = (path: string) => run(() => openNote(path))
 export const close = (path: string) => run(() => changeTabs(() => api.closeTab(path)))
@@ -103,6 +113,15 @@ export function reload() {
     await pane.save()
     await apply(await api.reload())
   })
+}
+
+/** The card of a note that was just saved; it may have another path now. */
+export function replaceCard(from: string, card: api.Card) {
+  const at = screen.notes.findIndex((c) => c.path === from)
+  // It was gone and had to be made again: the tabs do not have it yet.
+  if (at < 0) return run(() => pane.enqueue(reopen))
+  screen.notes = screen.notes.with(at, card)
+  redraw()
 }
 
 export const reopen = async () => apply(await api.openVault())

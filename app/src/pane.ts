@@ -29,6 +29,9 @@ let isHidden = false
 let isReading = false
 let isLoading = false
 let timer = 0
+/** On a phone the file is written while the typing goes on: its folder is slow. */
+let writesLater = false
+let writing: Promise<void> | null = null
 let settings: api.Settings | undefined
 let onSaved: (from: string, card: api.Card) => void = () => {}
 let actions: Pick<reading.Actions, 'openNote' | 'openAttachment'>
@@ -37,13 +40,19 @@ let onShown = () => {}
 
 /** Jobs that touch the vault run one after another, in the order asked for. */
 let tail: Promise<unknown> = Promise.resolve()
+let waiting = 0
+let onBusy = (_isBusy: boolean) => {}
+/** Has it told whether there are jobs that are not done. */
+export const watchQueue = (told: typeof onBusy) => { onBusy = told }
 export function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  onBusy(++waiting > 0)
   const run = tail.then(job)
-  tail = run.catch(() => {})
+  tail = run.catch(() => {}).then(() => onBusy(--waiting > 0))
   return run
 }
 
-export function setUp(saved: typeof onSaved, shown: typeof onShown, given: typeof actions) {
+export function setUp(saved: typeof onSaved, shown: typeof onShown, given: typeof actions, later = false) {
+  writesLater = later
   onSaved = saved
   onShown = shown
   actions = given
@@ -87,10 +96,12 @@ export async function save() {
     const body = view.state.sliceDoc()
     isDirty = false
     try {
-      const { card, error } = await api.saveNote(from, base, body)
+      const { card, error } = writesLater ? { card: await api.takeText(from, base, body), error: null }
+        : await api.saveNote(from, base, body)
       base = body
       path = card.path
-      report(error)
+      if (writesLater) void write()
+      else report(error)
       onSaved(from, card)
     } catch (error) {
       // Not taken in: the editor is the only place that has this text.
@@ -99,12 +110,33 @@ export async function save() {
       saveIn(RETRY_MS)
     }
   } else if (isUnwritten) {
-    report(await api.flush().then(() => null, (e) => ({ text: errorText(e), values: {} })))
+    const done = write()
+    if (!writesLater) await done
   }
+}
+
+/** Has the vault write what it took in, and tells how that went. */
+export function write(): Promise<void> {
+  isUnwritten = true
+  const mine = api.flush().then(() => null, (e) => ({ text: errorText(e), values: {} })).then((error) => {
+    // A later one tells about the newer text.
+    if (writing !== mine) return
+    writing = null
+    tell(error)
+  })
+  writing = mine
+  return mine
 }
 
 /** Tells whether the last write went through; a failed one is tried again. */
 export function report(error: api.Problem | null) {
+  // What the vault said may be older than a write that failed since: beside the
+  // typing only a write itself tells that all is well.
+  if (writing || (writesLater && isUnwritten && !error)) return
+  tell(error)
+}
+
+function tell(error: api.Problem | null) {
   isUnwritten = error !== null
   if (isDirty) return
   setStatus(error || path === null ? '' : tr('Saved'), error)
@@ -178,6 +210,7 @@ export function draw() {
   byId('veil').hidden = !isOpen || !isHidden
   byId('mode').hidden = isHidden
   byId('mode').textContent = tr(isReading ? 'Write' : 'Read')
+  byId('mode').classList.toggle('to-write', isReading)
   byId('mode').title = tr(isReading ? 'Edit (Ctrl+E)' : 'Read (Ctrl+E)')
   byId('tools').hidden = !isOpen || isHidden || isReading
   host.hidden = !isOpen || isHidden || isReading

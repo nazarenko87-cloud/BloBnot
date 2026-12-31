@@ -1,3 +1,6 @@
+/** Whether these are the pages of a phone, not the window of a PC. */
+export const isPhone = () => document.body.classList.contains('phone')
+
 export const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 /** An element with its properties and children. Texts are never read as HTML. */

@@ -1,0 +1,10 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "identifier": "dev.bloknot.blobnot",
+  "app": {
+    "windows": [{ "title": "BloBnot", "url": "phone.html" }]
+  },
+  "bundle": {
+    "android": { "minSdkVersion": 24 }
+  }
+}

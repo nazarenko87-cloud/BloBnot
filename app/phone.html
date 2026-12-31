@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>BloBnot</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/views.css" />
+    <link rel="stylesheet" href="/src/phone.css" />
+  </head>
+  <body class="phone">
+    <main id="gate" hidden></main>
+    <div id="shell" hidden>
+      <i id="busy" hidden></i>
+      <p id="unsaved" role="alert" hidden></p>
+      <section id="home" aria-label="Notes">
+        <header>
+          <button id="open-drawer" class="icon i-menu" data-tip="Open navigation menu"></button>
+          <input id="query" type="search" enterkeyhint="search" autocomplete="off" />
+          <button id="clear-query" class="icon i-close" data-tip="Clear search" hidden></button>
+          <button id="by-folder" class="icon i-folder"></button>
+          <button id="as-list" class="icon"></button>
+        </header>
+        <button id="filter" data-tip="Clear filter" hidden></button>
+        <p id="stale" role="alert" hidden></p>
+        <div id="notes"></div>
+        <button id="new-note" class="accent i-plus" data-tip="New note"></button>
+      </section>
+      <section id="place" hidden>
+        <button class="icon i-back" data-back data-tip="Back"></button>
+        <section id="view" hidden></section>
+      </section>
+      <section id="pane" aria-label="Note" hidden>
+        <header id="note-head">
+          <button class="icon i-back" data-back data-tip="Back"></button>
+          <h1 id="title"></h1>
+          <span id="status" role="status"></span>
+          <button id="mode" class="icon"></button>
+          <button id="note-menu" class="icon i-more" data-tip="Note actions"></button>
+        </header>
+        <div id="veil" hidden>
+          <p data-tr="This note is secret"></p>
+          <button id="reveal" data-tr="Show"></button>
+        </div>
+        <div id="writing"></div>
+        <article id="reading" class="prose" tabindex="0" hidden></article>
+        <p id="nothing" hidden></p>
+        <div id="tools" role="toolbar" aria-label="Markdown" hidden></div>
+        <footer id="foot" hidden></footer>
+      </section>
+      <section id="quick" hidden></section>
+    </div>
+    <article id="print" class="prose"></article>
+    <div id="toasts" role="status"></div>
+    <script type="module" src="/src/phone.ts"></script>
+  </body>
+</html>

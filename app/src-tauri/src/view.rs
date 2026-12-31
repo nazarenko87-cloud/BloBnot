@@ -23,6 +23,8 @@ pub struct Card {
     pub is_pinned: bool,
     pub glyph: Option<String>,
     pub words: usize,
+    /// Ticked and all boxes of its checklists.
+    pub checklist: Option<(usize, usize)>,
     pub tags: Vec<String>,
     /// Titles in `[[links]]`, in lower case.
     pub links: Vec<String>,
@@ -87,6 +89,8 @@ pub struct Screen {
     pub board_error: Option<Problem>,
     pub hot: Hot,
     pub reminders: Vec<Reminder>,
+    /// The notes are as they were seen last: their files are still to be read.
+    pub is_from_copy: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -114,6 +118,7 @@ pub fn card(vault: &Vault, note: &Note) -> Card {
         is_pinned: vault.files().pinned.has(&note.title),
         glyph: vault.glyph_of(note),
         words: note.word_count(),
+        checklist: note.checklist().filter(|_| !is_secret),
         tags: note.tags().to_vec(),
         links: note.links().iter().map(|link| link.to_lowercase()).collect(),
         fields: if is_secret { IndexMap::new() } else { note.properties().clone() },
@@ -161,6 +166,7 @@ pub fn screen(vault: &Vault) -> Screen {
         board_error: None,
         hot: hot(vault),
         reminders: reminders(vault),
+        is_from_copy: vault.is_from_copy(),
     }
 }
 

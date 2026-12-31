@@ -1,4 +1,4 @@
-import { byId, el } from './dom'
+import { byId, el, isPhone } from './dom'
 import { errorText, tr } from './i18n'
 
 const TOAST_MS = 6000
@@ -34,10 +34,12 @@ export function openDialog(className: string, title: string, ...content: (Node |
 export interface Field { label: string; value?: string; type?: 'password' | 'datetime-local' }
 
 /** Asks for some texts; null when the user went back. */
-export async function ask(title: string, fields: Field[], confirm: string, note = ''): Promise<string[] | null> {
+export async function ask(
+  title: string, fields: Field[], confirm: string, note = '', refuse = tr('Cancel'),
+): Promise<string[] | null> {
   const inputs = fields.map((f) => el('input', { type: f.type ?? 'text', value: f.value ?? '', required: f.type === 'datetime-local' }))
   let answer: string[] | null = null
-  const cancel = el('button', { type: 'button', textContent: tr('Cancel') })
+  const cancel = el('button', { type: 'button', textContent: refuse })
   const form = el('form', { method: 'dialog' }, el('h2', {}, title), ...(note ? [el('p', {}, note)] : []),
     ...fields.map((f, i) => el('label', {}, f.label, inputs[i])),
     el('footer', {}, cancel, el('button', { className: 'accent', textContent: confirm })))
@@ -49,13 +51,23 @@ export async function ask(title: string, fields: Field[], confirm: string, note 
   return answer
 }
 
-export const confirmed = async (title: string, note: string, confirm: string) =>
-  (await ask(title, [], confirm, note)) !== null
+export const confirmed = async (title: string, note: string, confirm: string, refuse?: string) =>
+  (await ask(title, [], confirm, note, refuse)) !== null
 
 export interface Item { label: string; run: () => void; isOn?: boolean }
 
+/** A menu at the bottom of a phone. Resolves once it is closed. */
+export function openSheet(items: Item[], heading = '') {
+  const { dialog, closed } = openDialog('sheet', heading || tr('More'), ...(heading ? [el('h2', {}, heading)] : []),
+    ...items.map((item) => el('button', {
+      className: item.isOn ? 'on' : '', textContent: item.label, onclick: () => { dialog.close(); item.run() },
+    })))
+  return closed
+}
+
 /** A menu at a point of the window. Arrows move through it, Esc closes it. */
 export function openMenu(x: number, y: number, items: Item[]) {
+  if (isPhone()) return void openSheet(items)
   const before = document.activeElement as HTMLElement | null
   const menu = el('div', { className: 'menu', role: 'menu', popover: 'auto' }, ...items.map((item) =>
     el('button', {

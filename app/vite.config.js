@@ -1,1 +1,1 @@
-export default { clearScreen: false, server: { port: 5184, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } }, build: { target: 'es2022' } }
+export default { clearScreen: false, server: { port: 5184, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } }, build: { target: 'es2022', rollupOptions: { input: ['index.html', 'phone.html'] } } }

@@ -59,6 +59,36 @@ fn opening_a_note_shows_what_the_pc_wrote() {
 }
 
 #[test]
+fn a_note_shows_at_once_and_catches_up_with_its_file() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("Work/B.md", "newer");
+    phone.cloud.read.lock().unwrap().clear();
+    vault.show("Work/B.md").unwrap();
+    assert_eq!(vault.current().unwrap().body, "# B");
+    assert!(phone.cloud.read.lock().unwrap().is_empty());
+    vault.show("A.md").unwrap();
+    vault.catch_up("Work/B.md", Moment::now()).unwrap();
+    assert_eq!((body(&vault, "Work/B.md"), vault.current().unwrap().title.clone()), ("newer".into(), "A".into()));
+}
+
+#[test]
+fn a_quick_note_is_called_after_its_first_line() {
+    let phone = phone();
+    let vault = phone.open();
+    let title = |title: &str, text: &str| vault.quick_note(title, text, "").unwrap().map(|n| n.title.clone());
+    assert_eq!((title("", " \n "), title(" ", "")), (None, None));
+    assert_eq!(title("", "\n Buy milk\nand bread\n\n").unwrap(), "Buy milk");
+    assert_eq!(phone.cloud.text("Buy milk.md").unwrap(), "# Buy milk\n\n\n Buy milk\nand bread\n");
+    assert_eq!(title("A", "text").unwrap(), "A (1)");
+    assert_eq!(phone.cloud.text("A (1).md").unwrap(), "# A (1)\n\ntext\n");
+    assert_eq!(title("Only a title", "").unwrap(), "Only a title");
+    assert_eq!(title("", &"ї".repeat(80)).unwrap(), "ї".repeat(60));
+    phone.cloud.writes_fail.store(true, SeqCst);
+    assert!(vault.quick_note("", "kept on the page", "").is_err());
+}
+
+#[test]
 fn nothing_is_overwritten_while_the_file_cannot_be_checked() {
     let phone = phone();
     let vault = phone.open();
@@ -154,6 +184,27 @@ fn a_note_the_cloud_reads_as_empty_is_put_away_with_its_text() {
     phone.cloud.put("A.md", "");
     vault.put_away("A.md", Shelf::Archive).unwrap();
     assert_eq!(phone.cloud.text("_archive/A.md").unwrap(), "# A");
+}
+
+#[test]
+fn a_deleted_folder_takes_no_file_with_it() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("Work/plan.pdf", "not a note");
+    assert!(vault.delete_folder("Work").is_err());
+    assert_eq!(phone.cloud.text("Work/plan.pdf").unwrap(), "not a note");
+    assert_eq!(phone.cloud.text("_archive/B.md").unwrap(), "# B");
+    phone.cloud.remove("Work/plan.pdf");
+    vault.delete_folder("Work").unwrap();
+}
+
+#[test]
+fn a_folder_with_a_note_that_reads_as_empty_is_not_deleted() {
+    let phone = phone();
+    let vault = phone.open();
+    phone.cloud.put("Work/B.md", "");
+    assert!(vault.delete_folder("Work").is_err());
+    assert!(phone.cloud.text("Work/B.md").is_some() && phone.cloud.text("_archive/B.md").is_none());
 }
 
 /// The cloud does not answer a refresh until `meanwhile` is done.

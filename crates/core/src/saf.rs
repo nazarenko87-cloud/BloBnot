@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::{
     backend::{ARCHIVE_FOLDER, Backend, Loaded, by_name, first_text, join, read_all},
-    error::Result,
+    error::{Error, Result},
     note::Note,
 };
 
@@ -38,9 +38,15 @@ pub trait SafFiles: Send + Sync {
     fn read(&self, path: &str, uri: Option<&str>) -> Result<String>;
     fn last_modified(&self, path: &str) -> Result<i64>;
     fn write(&self, path: &str, text: &str) -> Result<()>;
+    /// Never a folder that still has something in it: that is an error.
     fn delete(&self, path: &str) -> Result<()>;
     fn rename(&self, path: &str, new_path: &str) -> Result<()>;
     fn create_dir(&self, path: &str) -> Result<()>;
+}
+
+/// Whether a vault's `id` is the address of a picked folder, not a path.
+pub fn is_address(id: &str) -> bool {
+    id.starts_with("content://")
 }
 
 pub struct Saf<F> {
@@ -187,6 +193,10 @@ impl<F: SafFiles> Backend for Saf<F> {
         let mut shelved = Vec::new();
         for entry in self.files.list_notes()?.iter().filter(|e| e.rel_path.starts_with(&inside)) {
             let body = self.files.read(&entry.rel_path, None)?;
+            if body.is_empty() {
+                // Maybe only not fetched yet: moving it would lose the text.
+                return Err(Error::Io { path: entry.rel_path.clone(), cause: "the file reads as empty".into() });
+            }
             let moved = self.move_note(&Note::new(entry.rel_path.clone(), body, 0), ARCHIVE_FOLDER)?;
             shelved.push(format!("{}.md", moved.title));
         }

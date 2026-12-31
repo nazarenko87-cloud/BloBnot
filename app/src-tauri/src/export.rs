@@ -42,6 +42,12 @@ pub fn attached_picture(app: &AppHandle, encoded: &str) -> Option<(&'static str,
     Some((kind, fs::read(session.attachments().path(&name).ok()?).ok()?))
 }
 
+/// The picture of a sticker, which comes with the program.
+pub fn sticker(app: &AppHandle, address: &str) -> Option<(&'static str, Vec<u8>)> {
+    let name = address.strip_prefix('/').filter(|name| name.starts_with("assets/stickers/"))?;
+    app.asset_resolver().get(name.to_string()).map(|asset| ("image/png", asset.bytes))
+}
+
 /// Answers the page's request for `attachment://localhost/<name>`.
 pub fn respond(app: &AppHandle, request: &http::Request<Vec<u8>>) -> http::Response<Vec<u8>> {
     let found = attached_picture(app, request.uri().path().trim_start_matches('/'));

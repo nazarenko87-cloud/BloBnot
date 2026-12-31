@@ -217,6 +217,10 @@ impl SafFiles for Phone {
 
     fn delete(&self, path: &str) -> Result<()> {
         fail_if(&self.0.deletes_fail, path)?;
+        let inside = format!("{path}/");
+        if self.0.files.lock().unwrap().keys().any(|file| file.starts_with(&inside)) {
+            return Err(Error::Io { path: path.into(), cause: "not empty".into() });
+        }
         self.0.changed.lock().unwrap().push(path.into());
         self.0.remove(path);
         Ok(())

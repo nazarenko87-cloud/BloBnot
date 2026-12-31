@@ -1,7 +1,7 @@
 // The open note as a file for others, and the whole vault as an archive.
 import * as api from './api'
 import { openStatus, toast } from './dialogs'
-import { byId, el } from './dom'
+import { byId, el, isPhone } from './dom'
 import { errorText, tr } from './i18n'
 import * as pane from './pane'
 import { copy, html } from './reading'
@@ -15,14 +15,19 @@ function sheet(card: api.Card): string {
   return top.innerHTML + body.replaceAll('<input type="checkbox"', '<input type="checkbox" disabled')
 }
 
-async function finish(job: () => Promise<string>) {
+/** `job` gives where the file is, or null when there is nothing to tell. */
+async function finish(job: () => Promise<string | null>) {
   try {
-    toast(tr('Saved: {path}', { path: await job() }))
+    const path = await job()
+    if (path !== null) toast(tr('Saved: {path}', { path }))
   } catch (error) { toast(tr('Export failed: {error}', { error: errorText(error) })) }
 }
 
 export const exportHtml = (card: api.Card) =>
-  finish(() => pane.enqueue(() => api.exportHtml(card.path, sheet(card))))
+  finish(async () => {
+    if (!isPhone()) return pane.enqueue(() => api.exportHtml(card.path, sheet(card)))
+    return await api.savePage(card.path, sheet(card)) ? `${card.title}.html` : null
+  })
 
 export const exportPdf = (card: api.Card) => finish(() => pane.enqueue(async () => {
   const paper = byId('print')
@@ -30,8 +35,13 @@ export const exportPdf = (card: api.Card) => finish(() => pane.enqueue(async () 
   try {
     // A picture that is not there leaves an empty place, not a failure.
     await Promise.allSettled([...paper.querySelectorAll('img')].map((picture) => picture.decode()))
-    return await api.exportPdf(card.path)
-  } finally { paper.replaceChildren() }
+    if (!isPhone()) return await api.exportPdf(card.path)
+    await api.print(card.title)
+    return null
+  } finally {
+    // Android draws it only while its window is open: there it goes with the note.
+    if (!isPhone()) paper.replaceChildren()
+  }
 }))
 
 export const copyContext = async (card: api.Card) =>
