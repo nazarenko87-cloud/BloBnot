@@ -29,7 +29,9 @@ export async function launch(exe, home, port = 9333, env = {}) {
     const text = key === 'Enter' && !mod ? '\r' : undefined
     await send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code, modifiers: mod, windowsVirtualKeyCode: vk, text }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers: mod, windowsVirtualKeyCode: vk }) }
   const type = (text) => send('Input.insertText', { text })
-  const click = async (sel, button = 'left') => { const p = await ev(`(()=>{const e=${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`};e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
+  // A window that has not painted yet drops every click.
+  const painted = `performance.getEntriesByName('first-contentful-paint').length`
+  const click = async (sel, button = 'left') => { await until(painted); const p = await ev(`(()=>{const e=${sel.startsWith('(') ? sel : `document.querySelector(${JSON.stringify(sel)})`};e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`)
     for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button, clickCount: 1 }) }
   const shot = async (f) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(f, Buffer.from(r.result.data, 'base64')) }
   return { child, ev, until, key, type, click, shot, send, logs, t0, exited: new Promise((r) => child.on('exit', r)) }
