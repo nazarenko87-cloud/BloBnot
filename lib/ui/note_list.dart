@@ -17,6 +17,7 @@ import 'inline_editor.dart';
 import 'note_dialogs.dart';
 import 'pulse.dart';
 import 'shelf_dialog.dart';
+import 'tabler_icons.dart';
 
 part 'folders_pane.dart';
 
@@ -168,12 +169,12 @@ class _NoteListState extends State<NoteList> {
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText: tr('Search notes…'),
-                    prefixIcon: const Icon(Icons.search, size: 18),
+                    prefixIcon: const Icon(TablerIcons.search, size: 18),
                     suffixIcon: _query.isEmpty
                         ? null
                         : IconButton(
                             tooltip: tr('Clear search'),
-                            icon: const Icon(Icons.close, size: 16),
+                            icon: const Icon(TablerIcons.x, size: 16),
                             onPressed: _clearSearch,
                           ),
                     isDense: true,
@@ -197,7 +198,11 @@ class _NoteListState extends State<NoteList> {
                   child: const SizedBox(
                     width: 34,
                     height: 34,
-                    child: Icon(Icons.add, size: 20, color: Colors.white),
+                    child: Icon(
+                      TablerIcons.plus,
+                      size: 20,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -220,7 +225,7 @@ class _NoteListState extends State<NoteList> {
                       '${controller.loadWarning}. '
                       '${tr('Refresh (Ctrl+R) to try again.')}',
                   child: Icon(
-                    Icons.warning_amber_rounded,
+                    TablerIcons.alertTriangle,
                     size: 16,
                     color: Theme.of(context).colorScheme.error,
                   ),
@@ -229,7 +234,7 @@ class _NoteListState extends State<NoteList> {
               const Spacer(),
               PopupMenuButton<_Sort>(
                 tooltip: tr('Sort'),
-                icon: const Icon(Icons.sort_by_alpha, size: 18),
+                icon: const Icon(TablerIcons.sortAscendingLetters, size: 18),
                 style: _compactButton,
                 initialValue: _sort,
                 onSelected: _setSort,
@@ -242,7 +247,7 @@ class _NoteListState extends State<NoteList> {
               IconButton(
                 tooltip: tr('New folder'),
                 style: _compactButton,
-                icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                icon: const Icon(TablerIcons.folderPlus, size: 18),
                 onPressed: () => newFolderWithDialog(context),
               ),
             ],
@@ -295,7 +300,7 @@ class _NoteListState extends State<NoteList> {
                             (n) => controller.hasAnyReminder(n),
                           ),
                           child: Icon(
-                            Icons.folder,
+                            TablerIcons.folderFilled,
                             size: 18,
                             color: controller.colorOf(e.key) != null
                                 ? kProjectColors[controller.colorOf(e.key)! %
@@ -346,7 +351,7 @@ class _NoteListState extends State<NoteList> {
                       trailing: PopupMenuButton<String>(
                         tooltip: tr('Folder menu'),
                         style: _compactButton,
-                        icon: const Icon(Icons.more_horiz, size: 16),
+                        icon: const Icon(TablerIcons.dots, size: 16),
                         onSelected: (v) => switch (v) {
                           'add_note' => widget.onNewInProject(e.key),
                           'color' => _pickColor(context, e.key),
@@ -392,7 +397,7 @@ class _NoteListState extends State<NoteList> {
           child: SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              icon: const Icon(Icons.archive_outlined, size: 16),
+              icon: const Icon(TablerIcons.archive, size: 16),
               label: Text(tr('Archive')),
               style: OutlinedButton.styleFrom(
                 shape: const StadiumBorder(),
@@ -539,7 +544,7 @@ class _NoteListState extends State<NoteList> {
                       '${controller.loadWarning}. '
                       '${tr('Refresh (Ctrl+R) to try again.')}',
                   child: Icon(
-                    Icons.warning_amber_rounded,
+                    TablerIcons.alertTriangle,
                     size: 16,
                     color: Theme.of(context).colorScheme.error,
                   ),
@@ -547,7 +552,7 @@ class _NoteListState extends State<NoteList> {
               ],
               PopupMenuButton<_Sort>(
                 tooltip: tr('Sort'),
-                icon: const Icon(Icons.sort, size: 18),
+                icon: const Icon(TablerIcons.sortDescending, size: 18),
                 style: _compactButton,
                 initialValue: _sort,
                 onSelected: _setSort,
@@ -562,7 +567,11 @@ class _NoteListState extends State<NoteList> {
                     ? tr('New note')
                     : tr('New note in "{folder}"', {'folder': folder}),
                 style: _compactButton,
-                icon: Icon(Icons.add_circle, size: 22, color: accent),
+                icon: Icon(
+                  TablerIcons.circlePlusFilled,
+                  size: 22,
+                  color: accent,
+                ),
                 onPressed: folder == null
                     ? widget.onNew
                     : () => widget.onNewInProject(folder),
@@ -576,12 +585,12 @@ class _NoteListState extends State<NoteList> {
             controller: _searchController,
             decoration: InputDecoration(
               hintText: tr('Search in {title}…', {'title': scope.title}),
-              prefixIcon: const Icon(Icons.search, size: 18),
+              prefixIcon: const Icon(TablerIcons.search, size: 18),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
                       tooltip: tr('Clear search'),
-                      icon: const Icon(Icons.close, size: 16),
+                      icon: const Icon(TablerIcons.x, size: 16),
                       onPressed: _clearSearch,
                     ),
               isDense: true,
@@ -708,7 +717,7 @@ Future<void> _pickColor(BuildContext context, String project) async {
             },
             child: const CircleAvatar(
               radius: 16,
-              child: Icon(Icons.clear, size: 16),
+              child: Icon(TablerIcons.x, size: 16),
             ),
           ),
         ],
@@ -762,7 +771,7 @@ class _RecentRowState extends State<_RecentRow> {
                 Text('  ${widget.notes.length}', style: label),
                 const Spacer(),
                 Icon(
-                  _open ? Icons.expand_less : Icons.expand_more,
+                  _open ? TablerIcons.chevronUp : TablerIcons.chevronDown,
                   size: 16,
                   color: muted,
                 ),
@@ -926,11 +935,11 @@ class _NoteTileState extends State<_NoteTile> {
               ),
               if (w.pinned) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.push_pin, size: 12, color: accent),
+                Icon(TablerIcons.pinFilled, size: 12, color: accent),
               ],
               if (w.hasReminder) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.notifications_active, size: 13, color: accent),
+                Icon(TablerIcons.bellRingingFilled, size: 13, color: accent),
               ],
             ],
           ),
@@ -1046,7 +1055,7 @@ class _NoteTileState extends State<_NoteTile> {
                   Opacity(
                     opacity: _hover || w.selected || keyboardFocus ? 1 : 0,
                     child: PopupMenuButton<String>(
-                      icon: const Icon(Icons.more_horiz, size: 18),
+                      icon: const Icon(TablerIcons.dots, size: 18),
                       tooltip: tr('Note actions'),
                       onSelected: (v) => switch (v) {
                         'rename' => w.onRename(),

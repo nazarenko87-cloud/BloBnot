@@ -7,6 +7,7 @@ import '../state/vault_controller.dart';
 import '../utils/hot_tasks.dart';
 import 'inline_editor.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 /// Short running to-dos: an "In progress" column and a "Done" column.
 /// Tapping a task strikes it through, stamps the time and moves it to Done;
@@ -83,7 +84,7 @@ class _HotTasksViewState extends State<HotTasksView> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(
-                    Icons.local_fire_department,
+                    TablerIcons.flameFilled,
                     color: kHotColor,
                     size: 26,
                   ),
@@ -111,7 +112,7 @@ class _HotTasksViewState extends State<HotTasksView> {
                   hintText: tr('New task — what needs doing?'),
                   counterText: '',
                   isDense: true,
-                  prefixIcon: const Icon(Icons.add_task, size: 20),
+                  prefixIcon: const Icon(TablerIcons.checklist, size: 20),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -125,7 +126,7 @@ class _HotTasksViewState extends State<HotTasksView> {
                   ),
                   suffixIcon: IconButton(
                     tooltip: tr('Add task (Enter)'),
-                    icon: const Icon(Icons.arrow_upward, color: kHotColor),
+                    icon: const Icon(TablerIcons.arrowUp, color: kHotColor),
                     onPressed: _add,
                   ),
                 ),
@@ -242,7 +243,7 @@ Future<void> showHotTaskMenu(
         value: 'edit',
         child: Row(
           children: [
-            Icon(Icons.edit_outlined, size: 18, color: kHotColor),
+            Icon(TablerIcons.pencil, size: 18, color: kHotColor),
             const SizedBox(width: 10),
             Text(tr('Edit task')),
           ],
@@ -252,7 +253,7 @@ Future<void> showHotTaskMenu(
         value: 'delete',
         child: Row(
           children: [
-            Icon(Icons.delete_outline, size: 18),
+            Icon(TablerIcons.trash, size: 18),
             SizedBox(width: 10),
             Text(tr('Delete task')),
           ],
@@ -434,7 +435,11 @@ class _InProgressTileState extends State<_InProgressTile> {
                     ),
                   ),
                   child: _completing
-                      ? const Icon(Icons.check, size: 14, color: Colors.white)
+                      ? const Icon(
+                          TablerIcons.check,
+                          size: 14,
+                          color: Colors.white,
+                        )
                       : null,
                 ),
                 const SizedBox(width: 12),
@@ -496,7 +501,7 @@ class _InProgressTileState extends State<_InProgressTile> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     color: muted,
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(TablerIcons.x),
                     onPressed: _completing
                         ? null
                         : () => runHotAction(
@@ -638,7 +643,11 @@ class _DoneTileState extends State<_DoneTile> {
                     color: kTagGreen,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.check, size: 13, color: Colors.white),
+                  child: const Icon(
+                    TablerIcons.check,
+                    size: 13,
+                    color: Colors.white,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -711,7 +720,7 @@ class _ArchiveFooter extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
       child: Row(
         children: [
-          Icon(Icons.inventory_2_outlined, size: 16, color: muted),
+          Icon(TablerIcons.package, size: 16, color: muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -760,7 +769,7 @@ class _ArchiveFooter extends StatelessWidget {
                     ListTile(
                       dense: true,
                       leading: const Icon(
-                        Icons.check_circle,
+                        TablerIcons.circleCheckFilled,
                         color: kTagGreen,
                         size: 18,
                       ),

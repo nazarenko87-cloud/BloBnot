@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../note_list.dart' show kProjectColors;
+import '../tabler_icons.dart';
 
 /// One folder of the phone's folder view: its name and number of notes; a tap
 /// shows or hides the notes themselves ([child]).
@@ -12,7 +13,7 @@ class FolderSection extends StatelessWidget {
     required this.open,
     required this.onTap,
     required this.child,
-    this.icon = Icons.folder,
+    this.icon = TablerIcons.folderFilled,
     this.color,
   });
 
@@ -63,7 +64,7 @@ class FolderSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(open ? Icons.expand_less : Icons.expand_more),
+                Icon(open ? TablerIcons.chevronUp : TablerIcons.chevronDown),
               ],
             ),
             onTap: onTap,

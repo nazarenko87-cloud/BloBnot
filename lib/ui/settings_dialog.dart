@@ -7,6 +7,7 @@ import '../services/backup_service.dart';
 import '../services/vault_picker.dart';
 import '../state/vault_controller.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 /// Settings as a page of its own: a list of sections on the left, the
 /// chosen section as cards on the right. (The name is kept from the time it
@@ -20,11 +21,11 @@ Future<void> showSettingsDialog(BuildContext context) {
 }
 
 enum _Tab {
-  look('Appearance', Icons.palette_outlined),
-  editor('Editor', Icons.edit_note),
-  storage('Notes storage', Icons.folder_outlined),
-  security('Security', Icons.lock_outline),
-  about('About', Icons.info_outline);
+  look('Appearance', TablerIcons.palette),
+  editor('Editor', TablerIcons.edit),
+  storage('Notes storage', TablerIcons.folder),
+  security('Security', TablerIcons.lock),
+  about('About', TablerIcons.infoCircle);
 
   const _Tab(this.label, this.icon);
   final String label;
@@ -118,11 +119,11 @@ class _SettingsPageState extends State<_SettingsPage> {
               side: BorderSide(color: scheme.outlineVariant),
             ),
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back, size: 17),
+            icon: const Icon(TablerIcons.arrowLeft, size: 17),
             label: Text(tr('Back')),
           ),
           const SizedBox(width: 14),
-          Icon(Icons.settings, color: scheme.primary),
+          Icon(TablerIcons.settingsFilled, color: scheme.primary),
           const SizedBox(width: 10),
           Text(
             tr('Settings'),
@@ -234,12 +235,12 @@ class _SettingsPageState extends State<_SettingsPage> {
     return [
       _Card(
         title: tr('Layout'),
-        icon: Icons.view_quilt_outlined,
+        icon: TablerIcons.layout,
         rows: [
           // A phone has one layout of its own.
           if (!phone)
             _Row(
-              icon: Icons.space_dashboard_outlined,
+              icon: TablerIcons.layoutDashboard,
               title: tr('Window layout'),
               subtitle: switch (s.layout) {
                 'columns' => tr(
@@ -256,17 +257,17 @@ class _SettingsPageState extends State<_SettingsPage> {
                 segments: [
                   ButtonSegment(
                     value: 'columns',
-                    icon: Icon(Icons.view_week_outlined, size: 16),
+                    icon: Icon(TablerIcons.columns3, size: 16),
                     label: Text(tr('Three columns')),
                   ),
                   ButtonSegment(
                     value: 'classic',
-                    icon: Icon(Icons.view_sidebar_outlined, size: 16),
+                    icon: Icon(TablerIcons.layoutSidebarRight, size: 16),
                     label: Text(tr('Classic')),
                   ),
                   ButtonSegment(
                     value: 'horizontal',
-                    icon: Icon(Icons.web_asset, size: 16),
+                    icon: Icon(TablerIcons.appWindow, size: 16),
                     label: Text(tr('Horizontal')),
                   ),
                 ],
@@ -276,12 +277,13 @@ class _SettingsPageState extends State<_SettingsPage> {
               ),
             ),
           _Row(
-            icon: Icons.language,
+            icon: TablerIcons.world,
             title: tr('Language'),
             subtitle: tr(
               'Saved with the vault, so it follows it to other PCs.',
             ),
             trailing: DropdownButton<String>(
+              icon: const Icon(TablerIcons.chevronDown, size: 18),
               key: const Key('setting-language'),
               value: s.language,
               underline: const SizedBox.shrink(),
@@ -301,10 +303,10 @@ class _SettingsPageState extends State<_SettingsPage> {
       ),
       _Card(
         title: tr('Theme'),
-        icon: Icons.brush_outlined,
+        icon: TablerIcons.brush,
         rows: [
           _Row(
-            icon: Icons.brightness_6_outlined,
+            icon: TablerIcons.brightnessHalf,
             title: tr('Colour mode'),
             subtitle: tr(
               'Saved with the vault, so it follows it to other PCs.',
@@ -312,7 +314,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             trailing: _modePicker(controller, asList: phone),
           ),
           _Row(
-            icon: Icons.color_lens_outlined,
+            icon: TablerIcons.colorSwatch,
             title: tr('Theme style'),
             below: Wrap(
               spacing: 8,
@@ -329,7 +331,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             ),
           ),
           _Row(
-            icon: Icons.history_toggle_off,
+            icon: TablerIcons.history,
             title: tr('Other styles'),
             below: Wrap(
               spacing: 8,
@@ -348,7 +350,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           // Only the older styles take a chosen accent.
           if (style.fixedAccent == null && !style.flat)
             _Row(
-              icon: Icons.circle_outlined,
+              icon: TablerIcons.circle,
               title: tr('Accent colour'),
               below: Wrap(
                 spacing: 8,
@@ -369,7 +371,7 @@ class _SettingsPageState extends State<_SettingsPage> {
                         ),
                         child: s.accentIndex == i
                             ? const Icon(
-                                Icons.check,
+                                TablerIcons.check,
                                 size: 16,
                                 color: Colors.black87,
                               )
@@ -388,12 +390,13 @@ class _SettingsPageState extends State<_SettingsPage> {
   Widget _modePicker(VaultController controller, {required bool asList}) {
     final mode = controller.settings.themeMode;
     final choices = [
-      ('system', Icons.settings_suggest, tr('System')),
-      ('light', Icons.light_mode, tr('Light')),
-      ('dark', Icons.dark_mode, tr('Dark')),
+      ('system', TablerIcons.settingsAutomation, tr('System')),
+      ('light', TablerIcons.sunFilled, tr('Light')),
+      ('dark', TablerIcons.moonFilled, tr('Dark')),
     ];
     if (asList) {
       return DropdownButton<String>(
+        icon: const Icon(TablerIcons.chevronDown, size: 18),
         key: const Key('setting-mode'),
         value: mode,
         underline: const SizedBox.shrink(),
@@ -425,10 +428,10 @@ class _SettingsPageState extends State<_SettingsPage> {
     return [
       _Card(
         title: tr('Reading and writing'),
-        icon: Icons.edit_note,
+        icon: TablerIcons.edit,
         rows: [
           _Row(
-            icon: Icons.visibility_outlined,
+            icon: TablerIcons.eye,
             title: tr('Open notes for reading'),
             subtitle: tr(
               'A note opens in the reading view; the pencil switches to '
@@ -441,7 +444,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             ),
           ),
           _Row(
-            icon: Icons.text_fields,
+            icon: TablerIcons.textSize,
             title: tr('Editor font size'),
             trailing: SizedBox(
               width: 280,
@@ -465,7 +468,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             ),
           ),
           _Row(
-            icon: Icons.auto_awesome_outlined,
+            icon: TablerIcons.sparkles,
             title: tr('Live preview'),
             subtitle: tr(
               'Formatted text while you write; Markdown marks show only on '
@@ -478,7 +481,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             ),
           ),
           _Row(
-            icon: Icons.format_align_center,
+            icon: TablerIcons.alignCenter,
             title: tr('Readable line width'),
             subtitle: tr(
               'Lines stop at about 100 characters, centred on wide windows.',
@@ -490,7 +493,7 @@ class _SettingsPageState extends State<_SettingsPage> {
             ),
           ),
           _Row(
-            icon: Icons.format_list_numbered,
+            icon: TablerIcons.listNumbers,
             title: tr('Line numbers'),
             trailing: Switch(
               key: const Key('setting-line-numbers'),
@@ -508,10 +511,10 @@ class _SettingsPageState extends State<_SettingsPage> {
     return [
       _Card(
         title: tr('Notes storage'),
-        icon: Icons.folder_outlined,
+        icon: TablerIcons.folder,
         rows: [
           _Row(
-            icon: Icons.folder_open,
+            icon: TablerIcons.folderOpen,
             title: tr('Vault folder'),
             subtitle: tr(
               'A folder of .md files. Point it at a folder synced by '
@@ -524,13 +527,13 @@ class _SettingsPageState extends State<_SettingsPage> {
               style: TextStyle(fontSize: 12.5, color: accent),
             ),
             trailing: FilledButton.tonalIcon(
-              icon: const Icon(Icons.folder_open, size: 18),
+              icon: const Icon(TablerIcons.folderOpen, size: 18),
               label: Text(tr('Choose folder…')),
               onPressed: () => _chooseFolder(context),
             ),
           ),
           _Row(
-            icon: Icons.archive_outlined,
+            icon: TablerIcons.archive,
             title: tr('Backup'),
             subtitle: tr('Saves the whole vault as one .zip file.'),
             trailing: ValueListenableBuilder(
@@ -538,7 +541,7 @@ class _SettingsPageState extends State<_SettingsPage> {
               builder: (context, done, _) => FilledButton.tonalIcon(
                 key: const Key('setting-backup'),
                 icon: done == null
-                    ? const Icon(Icons.archive_outlined, size: 18)
+                    ? const Icon(TablerIcons.archive, size: 18)
                     : const SizedBox.square(
                         dimension: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
@@ -562,14 +565,14 @@ class _SettingsPageState extends State<_SettingsPage> {
   List<Widget> _security(BuildContext context) => [
     _Card(
       title: tr('Security'),
-      icon: Icons.lock_outline,
+      icon: TablerIcons.lock,
       rows: [
         _Row(
-          icon: Icons.password,
+          icon: TablerIcons.password,
           title: tr('Launch password'),
           subtitle: tr('Asked when the app starts. Leave empty to remove it.'),
           trailing: FilledButton.tonalIcon(
-            icon: const Icon(Icons.lock_outline, size: 18),
+            icon: const Icon(TablerIcons.lock, size: 18),
             label: Text(tr('Password…')),
             onPressed: () => _passwordDialog(context),
           ),
@@ -581,10 +584,10 @@ class _SettingsPageState extends State<_SettingsPage> {
   List<Widget> _about(BuildContext context) => [
     _Card(
       title: tr('About'),
-      icon: Icons.info_outline,
+      icon: TablerIcons.infoCircle,
       rows: [
         _Row(
-          icon: Icons.sell_outlined,
+          icon: TablerIcons.tag,
           title: 'BloBnot',
           subtitle: tr('Notes as plain Markdown files in a folder you own.'),
           trailing: Text(

@@ -168,24 +168,24 @@ extension _EditorFind on _EditorPaneState {
                 ),
                 IconButton(
                   tooltip: tr('Previous (Shift+F3)'),
-                  icon: const Icon(Icons.keyboard_arrow_up, size: 20),
+                  icon: const Icon(TablerIcons.chevronUp, size: 20),
                   onPressed: () => _stepMatch(-1),
                 ),
                 IconButton(
                   tooltip: tr('Next (F3)'),
-                  icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+                  icon: const Icon(TablerIcons.chevronDown, size: 20),
                   onPressed: () => _stepMatch(1),
                 ),
                 IconButton(
                   tooltip: tr('Replace (Ctrl+H)'),
                   isSelected: _replaceVisible,
-                  icon: const Icon(Icons.find_replace, size: 18),
+                  icon: const Icon(TablerIcons.replace, size: 18),
                   onPressed: () =>
                       _update(() => _replaceVisible = !_replaceVisible),
                 ),
                 IconButton(
                   tooltip: tr('Close (Esc)'),
-                  icon: const Icon(Icons.close, size: 18),
+                  icon: const Icon(TablerIcons.x, size: 18),
                   onPressed: _closeFind,
                 ),
               ],
@@ -252,7 +252,7 @@ class _PartBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Row(
         children: [
-          arrow(Icons.chevron_left, tr('Previous part'), index - 1),
+          arrow(TablerIcons.chevronLeft, tr('Previous part'), index - 1),
           Flexible(
             child: PopupMenuButton<int>(
               key: const Key('part-menu'),
@@ -295,13 +295,13 @@ class _PartBar extends StatelessWidget {
                         style: style,
                       ),
                     ),
-                    Icon(Icons.expand_more, size: 16, color: muted),
+                    Icon(TablerIcons.chevronDown, size: 16, color: muted),
                   ],
                 ),
               ),
             ),
           ),
-          arrow(Icons.chevron_right, tr('Next part'), index + 1),
+          arrow(TablerIcons.chevronRight, tr('Next part'), index + 1),
         ],
       ),
     );

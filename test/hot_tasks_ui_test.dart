@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:blobnot/ui/tabler_icons.dart';
 
 void main() {
   late Directory dir;
@@ -76,13 +77,13 @@ void main() {
 
     double iconSize(IconData icon) =>
         tester.widget<Icon>(find.byIcon(icon).first).size!;
-    final flame = iconSize(Icons.local_fire_department);
-    final notes = iconSize(Icons.description_outlined);
-    final settings = iconSize(Icons.settings_outlined);
+    final flame = iconSize(TablerIcons.flameFilled);
+    final notes = iconSize(TablerIcons.fileText);
+    final settings = iconSize(TablerIcons.settings);
     expect(flame, greaterThan(30));
     expect(notes, greaterThan(settings));
-    expect(iconSize(Icons.table_chart_outlined), notes);
-    expect(iconSize(Icons.more_horiz), settings);
+    expect(iconSize(TablerIcons.table), notes);
+    expect(iconSize(TablerIcons.dots), settings);
 
     await cleanUp(tester);
   });

@@ -125,7 +125,7 @@ extension _EditorInsert on _EditorPaneState {
                     autofocus: true,
                     decoration: InputDecoration(
                       hintText: tr('Search notes…'),
-                      prefixIcon: const Icon(Icons.link),
+                      prefixIcon: const Icon(TablerIcons.link),
                       border: const OutlineInputBorder(),
                     ),
                     onChanged: (_) => setDialogState(() {}),
@@ -139,7 +139,7 @@ extension _EditorInsert on _EditorPaneState {
                   for (final n in matches)
                     ListTile(
                       dense: true,
-                      leading: const Icon(Icons.description_outlined, size: 16),
+                      leading: const Icon(TablerIcons.fileText, size: 16),
                       title: Text(n.title),
                       onTap: () => Navigator.pop(context, n.title),
                     ),

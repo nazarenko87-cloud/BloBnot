@@ -21,6 +21,7 @@ import '../table_view.dart';
 import '../theme.dart';
 import 'mobile_folders.dart';
 import 'mobile_pages.dart';
+import '../tabler_icons.dart';
 
 /// The phone home screen, after Google Keep: a search bar, the notes as
 /// cards (pinned first, then newest) or sorted into folders, and a "+" for a quick note. Everything
@@ -133,7 +134,7 @@ class _MobileHomeState extends State<MobileHome> {
             builder: (_) => QuickNoteScreen(project: _project),
           ),
         ),
-        child: const Icon(Icons.add, size: 30),
+        child: const Icon(TablerIcons.plus, size: 30),
       ),
       body: SafeArea(
         child: Column(
@@ -214,7 +215,7 @@ class _MobileHomeState extends State<MobileHome> {
             Builder(
               builder: (context) => IconButton(
                 tooltip: tr('Open navigation menu'),
-                icon: const Icon(Icons.menu),
+                icon: const Icon(TablerIcons.menu2),
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
             ),
@@ -234,7 +235,7 @@ class _MobileHomeState extends State<MobileHome> {
             if (_query.isNotEmpty)
               IconButton(
                 tooltip: tr('Clear search'),
-                icon: const Icon(Icons.close),
+                icon: const Icon(TablerIcons.x),
                 onPressed: () => setState(() {
                   _search.clear();
                   _query = '';
@@ -245,15 +246,18 @@ class _MobileHomeState extends State<MobileHome> {
               key: const Key('mobile-folders-toggle'),
               tooltip: _byFolder ? tr('All notes') : tr('Folders'),
               isSelected: _byFolder,
-              icon: const Icon(Icons.folder_outlined),
-              selectedIcon: Icon(Icons.folder, color: scheme.primary),
+              icon: const Icon(TablerIcons.folder),
+              selectedIcon: Icon(
+                TablerIcons.folderFilled,
+                color: scheme.primary,
+              ),
               onPressed: () => _changeView(() => _byFolder = !_byFolder),
             ),
             IconButton(
               key: const Key('mobile-layout-toggle'),
               tooltip: _grid ? tr('List view') : tr('Grid view'),
               icon: Icon(
-                _grid ? Icons.view_agenda_outlined : Icons.grid_view_outlined,
+                _grid ? TablerIcons.layoutRows : TablerIcons.layoutGrid,
               ),
               onPressed: () => setState(() => _grid = !_grid),
             ),
@@ -316,7 +320,12 @@ class _MobileHomeState extends State<MobileHome> {
         alignment: Alignment.centerLeft,
         child: InputChip(
           key: const Key('mobile-filter-chip'),
-          avatar: Icon(_project != null ? Icons.folder : Icons.star, size: 16),
+          avatar: Icon(
+            _project != null
+                ? TablerIcons.folderFilled
+                : TablerIcons.starFilled,
+            size: 16,
+          ),
           label: Text(label),
           deleteButtonTooltipMessage: tr('Clear filter'),
           onDeleted: _clearFilters,
@@ -356,7 +365,7 @@ class _MobileHomeState extends State<MobileHome> {
           FolderSection(
             key: Key('mobile-folder-$folder'),
             name: folderLabel(folder),
-            icon: folder.isEmpty ? Icons.home_outlined : Icons.folder,
+            icon: folder.isEmpty ? TablerIcons.home : TablerIcons.folderFilled,
             color: controller.colorOf(folder),
             count: byFolder[folder]?.length ?? 0,
             open: filtered || _openFolders.contains(folder),
@@ -422,16 +431,12 @@ class _MobileHomeState extends State<MobileHome> {
               ),
             ),
             for (final (value, icon, label) in [
-              (
-                'pin',
-                Icons.push_pin_outlined,
-                pinned ? tr('Unpin') : tr('Pin'),
-              ),
-              ('rename', Icons.edit_outlined, tr('Rename')),
-              ('move', Icons.drive_file_move_outlined, tr('Move to folder…')),
-              ('glyph', Icons.emoji_emotions_outlined, tr('Set glyph')),
-              ('archive', Icons.archive_outlined, tr('Archive')),
-              ('delete', Icons.delete_outline, tr('Delete')),
+              ('pin', TablerIcons.pin, pinned ? tr('Unpin') : tr('Pin')),
+              ('rename', TablerIcons.pencil, tr('Rename')),
+              ('move', TablerIcons.folderSymlink, tr('Move to folder…')),
+              ('glyph', TablerIcons.moodSmile, tr('Set glyph')),
+              ('archive', TablerIcons.archive, tr('Archive')),
+              ('delete', TablerIcons.trash, tr('Delete')),
             ])
               ListTile(
                 leading: Icon(icon),
@@ -502,14 +507,14 @@ class _MobileHomeState extends State<MobileHome> {
             ),
             _DrawerItem(
               key: const Key('drawer-notes'),
-              icon: Icons.lightbulb_outline,
+              icon: TablerIcons.bulb,
               label: tr('Notes'),
               selected: _project == null && _glyph == null,
               onTap: () => go(_clearFilters),
             ),
             _DrawerItem(
               key: const Key('drawer-hot'),
-              icon: Icons.local_fire_department,
+              icon: TablerIcons.flameFilled,
               iconColor: kHotColor,
               label: tr('Hot tasks'),
               badge: controller.hotInProgressCount,
@@ -517,7 +522,7 @@ class _MobileHomeState extends State<MobileHome> {
             ),
             _DrawerItem(
               key: const Key('drawer-dashboard'),
-              icon: Icons.dashboard_outlined,
+              icon: TablerIcons.layoutDashboard,
               label: tr('Dashboard'),
               onTap: () => go(
                 () => pushMobilePage(
@@ -532,7 +537,7 @@ class _MobileHomeState extends State<MobileHome> {
             ),
             _DrawerItem(
               key: const Key('drawer-table'),
-              icon: Icons.table_chart_outlined,
+              icon: TablerIcons.table,
               label: tr('Table'),
               onTap: () => go(
                 () => pushMobilePage(
@@ -555,7 +560,7 @@ class _MobileHomeState extends State<MobileHome> {
               for (final p in controller.projects)
                 _DrawerItem(
                   key: Key('drawer-project-$p'),
-                  icon: Icons.folder_outlined,
+                  icon: TablerIcons.folder,
                   iconColor: controller.colorOf(p) == null
                       ? null
                       : kProjectColors[controller.colorOf(p)! %
@@ -597,28 +602,28 @@ class _MobileHomeState extends State<MobileHome> {
             const Divider(),
             _DrawerItem(
               key: const Key('drawer-archive'),
-              icon: Icons.archive_outlined,
+              icon: TablerIcons.archive,
               label: tr('Archive'),
               onTap: () => go(() => showArchiveDialog(context)),
             ),
             _DrawerItem(
-              icon: Icons.calculate_outlined,
+              icon: TablerIcons.calculator,
               label: tr('Calculator'),
               onTap: () => go(() => showCalculatorDialog(context)),
             ),
             _DrawerItem(
-              icon: Icons.file_open_outlined,
+              icon: TablerIcons.fileImport,
               label: tr('Open file'),
               onTap: () => go(widget.onOpenFile),
             ),
             _DrawerItem(
               key: const Key('drawer-settings'),
-              icon: Icons.settings_outlined,
+              icon: TablerIcons.settings,
               label: tr('Settings'),
               onTap: () => go(() => showSettingsDialog(context)),
             ),
             _DrawerItem(
-              icon: Icons.info_outline,
+              icon: TablerIcons.infoCircle,
               label: tr('About'),
               onTap: () => go(widget.onAbout),
             ),
@@ -709,7 +714,7 @@ class _HotStrip extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Row(
               children: [
-                const Icon(Icons.local_fire_department, color: kHotColor),
+                const Icon(TablerIcons.flameFilled, color: kHotColor),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -731,7 +736,7 @@ class _HotStrip extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right),
+                const Icon(TablerIcons.chevronRight),
               ],
             ),
           ),
@@ -809,7 +814,11 @@ class NoteCard extends StatelessWidget {
                         style: TextStyle(fontSize: 12, color: muted),
                       ),
                     if (controller.hasAnyReminder(note))
-                      Icon(Icons.notifications_active, size: 14, color: muted),
+                      Icon(
+                        TablerIcons.bellRingingFilled,
+                        size: 14,
+                        color: muted,
+                      ),
                   ],
                 ),
                 if (text.isNotEmpty) ...[
@@ -830,7 +839,7 @@ class NoteCard extends StatelessWidget {
                   children: [
                     if (project.isNotEmpty) ...[
                       Icon(
-                        Icons.folder,
+                        TablerIcons.folderFilled,
                         size: 12,
                         color: colourIndex == null
                             ? muted

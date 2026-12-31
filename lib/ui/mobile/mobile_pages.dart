@@ -8,6 +8,7 @@ import '../../models/note.dart';
 import '../../state/vault_controller.dart';
 import '../editor_pane.dart';
 import '../folder_picker.dart';
+import '../tabler_icons.dart';
 
 // Full-screen pages the phone home screen pushes. Each has a back arrow in
 // its app bar, and the system back gesture returns to the notes too.
@@ -176,7 +177,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
             IconButton(
               key: const Key('quick-done'),
               tooltip: tr('Save'),
-              icon: const Icon(Icons.check),
+              icon: const Icon(TablerIcons.check),
               onPressed: _saving ? null : () => _saveAndClose(controller),
             ),
           ],
@@ -191,7 +192,7 @@ class _QuickNoteScreenState extends State<QuickNoteScreen> {
                   alignment: Alignment.centerLeft,
                   child: ActionChip(
                     key: const Key('quick-folder'),
-                    avatar: const Icon(Icons.folder_outlined, size: 18),
+                    avatar: const Icon(TablerIcons.folder, size: 18),
                     label: Text(
                       '${tr('Folder')}: ${folderLabel(_folder)}',
                       overflow: TextOverflow.ellipsis,

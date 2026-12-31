@@ -38,6 +38,7 @@ import 'preview_selection.dart';
 import 'preview_tables.dart';
 import 'sticker_picker.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 part 'editor_find.dart';
 part 'editor_insert.dart';
@@ -666,7 +667,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
           onTap: () => _copyPath(context, note),
           child: Padding(
             padding: const EdgeInsets.all(2),
-            child: Icon(Icons.copy, size: 12, color: muted),
+            child: Icon(TablerIcons.copy, size: 12, color: muted),
           ),
         ),
       ),
@@ -730,8 +731,8 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
                     : tr('Pin to top'),
                 icon: Icon(
                   controller.isPinned(note.title)
-                      ? Icons.push_pin
-                      : Icons.push_pin_outlined,
+                      ? TablerIcons.pinFilled
+                      : TablerIcons.pin,
                   size: 20,
                   color: controller.isPinned(note.title)
                       ? Theme.of(context).colorScheme.primary
@@ -746,7 +747,9 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
                     ? tr('Leave focus mode (Esc)')
                     : tr('Focus mode (Ctrl+.)'),
                 icon: Icon(
-                  focus.active ? Icons.close_fullscreen : Icons.open_in_full,
+                  focus.active
+                      ? TablerIcons.arrowsDiagonalMinimize2
+                      : TablerIcons.arrowsDiagonal,
                   size: 20,
                 ),
                 onPressed: focus.toggle,
@@ -755,7 +758,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
             PopupMenuButton<String>(
               key: const Key('note-menu'),
               tooltip: tr('Find, export'),
-              icon: const Icon(Icons.more_vert, size: 21),
+              icon: const Icon(TablerIcons.dotsVertical, size: 21),
               onSelected: (v) => switch (v) {
                 'find' => _openFind(),
                 'move' => moveNoteWithDialog(context, note),
@@ -767,26 +770,18 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
               itemBuilder: (context) => [
                 _menuItem(
                   'find',
-                  Icons.search,
+                  TablerIcons.search,
                   tr('Find in note'),
                   shortcut: isMobile ? null : 'Ctrl+F',
                 ),
                 _menuItem(
                   'move',
-                  Icons.drive_file_move_outlined,
+                  TablerIcons.folderSymlink,
                   tr('Move to folder…'),
                 ),
-                _menuItem('html', Icons.code, tr('Export HTML')),
-                _menuItem(
-                  'pdf',
-                  Icons.picture_as_pdf_outlined,
-                  tr('Export PDF'),
-                ),
-                _menuItem(
-                  'ai',
-                  Icons.smart_toy_outlined,
-                  tr('Copy AI context'),
-                ),
+                _menuItem('html', TablerIcons.code, tr('Export HTML')),
+                _menuItem('pdf', TablerIcons.fileTypePdf, tr('Export PDF')),
+                _menuItem('ai', TablerIcons.robot, tr('Copy AI context')),
               ],
             ),
             // Bounded so the FittedBox actually scales it down on narrow cards.
@@ -800,18 +795,18 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
                   segments: [
                     ButtonSegment(
                       value: ViewMode.edit,
-                      icon: const Icon(Icons.edit),
+                      icon: const Icon(TablerIcons.pencilFilled),
                       tooltip: tr('Edit (Ctrl+E)'),
                     ),
                     if (!isMobile)
                       ButtonSegment(
                         value: ViewMode.split,
-                        icon: const Icon(Icons.vertical_split),
+                        icon: const Icon(TablerIcons.layoutColumns),
                         tooltip: tr('Edit and preview side by side'),
                       ),
                     ButtonSegment(
                       value: ViewMode.preview,
-                      icon: const Icon(Icons.visibility),
+                      icon: const Icon(TablerIcons.eyeFilled),
                       tooltip: tr('Read (Ctrl+E)'),
                     ),
                   ],
@@ -844,9 +839,7 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
       tooltip: tr('Reminders'),
       iconSize: iconSize,
       icon: Icon(
-        reminder == null
-            ? Icons.notifications_none
-            : Icons.notifications_active,
+        reminder == null ? TablerIcons.bell : TablerIcons.bellRingingFilled,
         color: reminder == null ? null : Theme.of(context).colorScheme.primary,
       ),
       onSelected: (v) => switch (v) {
@@ -858,18 +851,18 @@ class _EditorPaneState extends State<EditorPane> implements EditorCommands {
       itemBuilder: (context) => [
         _menuItem(
           'note',
-          Icons.sticky_note_2_outlined,
+          TablerIcons.note,
           reminder == null
               ? tr('Reminder on note')
               : tr('Change the reminder ({when})', {'when': _fmt(reminder)}),
         ),
         if (reminder != null)
-          _menuItem(
-            'remove',
-            Icons.notifications_off_outlined,
-            tr('Remove the reminder'),
-          ),
-        _menuItem('line', Icons.alarm_add, tr('Reminder on line (at cursor)')),
+          _menuItem('remove', TablerIcons.bellOff, tr('Remove the reminder')),
+        _menuItem(
+          'line',
+          TablerIcons.alarmPlus,
+          tr('Reminder on line (at cursor)'),
+        ),
       ],
     );
   }

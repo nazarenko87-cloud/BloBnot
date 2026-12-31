@@ -8,6 +8,7 @@ import '../state/vault_controller.dart';
 import '../utils/note_table.dart';
 import 'inline_editor.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 /// Every note that has fields, as a table: one row per note, one column per
 /// field. Sort by any column, filter by text, project or a cell's value, and
@@ -172,7 +173,7 @@ class _NoteTableViewState extends State<NoteTableView> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.table_chart_outlined, size: 24),
+                  Icon(TablerIcons.table, size: 24),
                   SizedBox(width: 8),
                   Text(
                     tr('Table'),
@@ -189,7 +190,7 @@ class _NoteTableViewState extends State<NoteTableView> {
                 decoration: InputDecoration(
                   hintText: tr('Search titles and fields'),
                   isDense: true,
-                  prefixIcon: const Icon(Icons.search, size: 20),
+                  prefixIcon: const Icon(TablerIcons.search, size: 20),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -205,6 +206,7 @@ class _NoteTableViewState extends State<NoteTableView> {
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String?>(
+                  icon: const Icon(TablerIcons.chevronDown, size: 18),
                   value: _project,
                   isDense: true,
                   hint: Text(tr('All folders')),
@@ -251,7 +253,7 @@ class _NoteTableViewState extends State<NoteTableView> {
             else
               TextButton.icon(
                 onPressed: () => setState(() => _addingColumn = true),
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(TablerIcons.plus, size: 18),
                 label: Text(tr('Add field')),
               ),
           ],
@@ -455,7 +457,7 @@ class _EmptyTable extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.table_chart_outlined, size: 40, color: muted),
+            Icon(TablerIcons.table, size: 40, color: muted),
             const SizedBox(height: 12),
             Text(
               tr('No notes have fields yet'),

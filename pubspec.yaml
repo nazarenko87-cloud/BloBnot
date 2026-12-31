@@ -41,3 +41,10 @@ flutter:
     - assets/stickers/
     - assets/fonts/NotoSans-Regular.ttf
     - assets/fonts/NotoSans-Bold.ttf
+  fonts:
+    - family: TablerIcons
+      fonts:
+        - asset: assets/fonts/tabler-icons-outline.ttf
+    - family: TablerIconsFilled
+      fonts:
+        - asset: assets/fonts/tabler-icons-filled.ttf

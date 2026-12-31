@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/tr.dart';
+import 'tabler_icons.dart';
 
 /// A stretch of preview text that is drawn on its own: a fenced code block,
 /// a `> [!NOTE]` callout, or the ordinary Markdown between them.
@@ -119,7 +120,7 @@ class _CodeBlockState extends State<CodeBlock> {
                 child: IconButton(
                   key: const Key('copy-code'),
                   tooltip: tr('Copy code'),
-                  icon: const Icon(Icons.content_copy, size: 16),
+                  icon: const Icon(TablerIcons.copy, size: 16),
                   onPressed: _copy,
                 ),
               ),
@@ -145,17 +146,17 @@ class Callout extends StatelessWidget {
     final (color, icon, label) = switch (kind) {
       BlockKind.warning => (
         dark ? const Color(0xFFE99A18) : const Color(0xFF9A6200),
-        Icons.warning_amber_rounded,
+        TablerIcons.alertTriangle,
         tr('Warning'),
       ),
       BlockKind.important => (
         dark ? const Color(0xFFF08080) : const Color(0xFFC62F2F),
-        Icons.error_outline,
+        TablerIcons.alertCircle,
         tr('Important'),
       ),
       _ => (
         Theme.of(context).colorScheme.primary,
-        Icons.info_outline,
+        TablerIcons.infoCircle,
         tr('Note'),
       ),
     };

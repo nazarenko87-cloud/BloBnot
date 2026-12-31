@@ -7,6 +7,7 @@ import 'package:blobnot/ui/dashboard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:blobnot/ui/tabler_icons.dart';
 
 /// Drives the dashboard calendar's "add a standalone reminder" flow end to
 /// end: tap today's cell, add a reminder, confirm the time picker, and see
@@ -62,7 +63,7 @@ void main() {
     expect(find.text('No reminders on this day.'), findsNothing);
 
     // Deleting it from the day dialog clears it.
-    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.tap(find.byIcon(TablerIcons.trash));
     await tester.pump();
     expect(controller.events, isEmpty);
 

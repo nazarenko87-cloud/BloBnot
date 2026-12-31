@@ -208,7 +208,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     key: const Key('pane-collapse'),
                     tooltip: tr('Collapse to icons'),
                     style: _compactButton,
-                    icon: const Icon(Icons.chevron_left, size: 18),
+                    icon: const Icon(TablerIcons.chevronLeft, size: 18),
                     onPressed: widget.onToggleCompact,
                   ),
               ],
@@ -218,7 +218,7 @@ class _FoldersPaneState extends State<FoldersPane> {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: FilledButton.icon(
             key: const Key('pane-new-note'),
-            icon: const Icon(Icons.add, size: 18),
+            icon: const Icon(TablerIcons.plus, size: 18),
             label: Text(tr('New note')),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(36),
@@ -238,7 +238,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                 _PaneRow(
                   key: const Key('rail-hot'),
                   icon: const Icon(
-                    Icons.local_fire_department,
+                    TablerIcons.flameFilled,
                     size: 21,
                     color: kHotColor,
                   ),
@@ -249,7 +249,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                   onTap: widget.onHot,
                 ),
                 _PaneRow(
-                  icon: const Icon(Icons.notes, size: 20),
+                  icon: const Icon(TablerIcons.alignLeft, size: 20),
                   label: tr('All notes'),
                   count: notes.length,
                   active: on(NoteScope.all),
@@ -257,27 +257,27 @@ class _FoldersPaneState extends State<FoldersPane> {
                 ),
                 if (pinned > 0)
                   _PaneRow(
-                    icon: const Icon(Icons.push_pin_outlined, size: 19),
+                    icon: const Icon(TablerIcons.pin, size: 19),
                     label: tr('Pinned'),
                     count: pinned,
                     active: on(NoteScope.pinned),
                     onTap: () => widget.onScope(NoteScope.pinned),
                   ),
                 _PaneRow(
-                  icon: const Icon(Icons.dashboard_outlined, size: 19),
+                  icon: const Icon(TablerIcons.layoutDashboard, size: 19),
                   label: tr('Dashboard'),
                   active: widget.view == 'dashboard',
                   onTap: widget.onDashboard,
                 ),
                 _PaneRow(
-                  icon: const Icon(Icons.table_chart_outlined, size: 19),
+                  icon: const Icon(TablerIcons.table, size: 19),
                   label: tr('Table'),
                   tooltip: tr('Table — notes by their fields'),
                   active: widget.view == 'table',
                   onTap: widget.onTable,
                 ),
                 _PaneRow(
-                  icon: const Icon(Icons.archive_outlined, size: 19),
+                  icon: const Icon(TablerIcons.archive, size: 19),
                   label: tr('Archive'),
                   active: false,
                   onTap: widget.onArchive,
@@ -307,7 +307,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                         key: const Key('tree-clear-tag'),
                         tooltip: tr('Show all folders'),
                         style: _compactButton,
-                        icon: const Icon(Icons.close, size: 16),
+                        icon: const Icon(TablerIcons.x, size: 16),
                         onPressed: () => widget.onScope(NoteScope.all),
                       ),
                     ],
@@ -326,10 +326,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     IconButton(
                       tooltip: tr('New folder'),
                       style: _compactButton,
-                      icon: const Icon(
-                        Icons.create_new_folder_outlined,
-                        size: 17,
-                      ),
+                      icon: const Icon(TablerIcons.folderPlus, size: 17),
                       onPressed: () => newFolderWithDialog(context),
                     ),
                   ],
@@ -339,7 +336,7 @@ class _FoldersPaneState extends State<FoldersPane> {
               if (unfiled > 0)
                 _PaneRow(
                   icon: Icon(
-                    Icons.home_outlined,
+                    TablerIcons.home,
                     size: 18,
                     color: _muted(context),
                   ),
@@ -420,7 +417,9 @@ class _FoldersPaneState extends State<FoldersPane> {
                         ),
                         const Spacer(),
                         Icon(
-                          tagsOpen ? Icons.expand_less : Icons.expand_more,
+                          tagsOpen
+                              ? TablerIcons.chevronUp
+                              : TablerIcons.chevronDown,
                           size: 16,
                           color: _muted(context),
                         ),
@@ -518,13 +517,13 @@ class _FoldersPaneState extends State<FoldersPane> {
             key: const Key('pane-expand'),
             tooltip: tr('Show folder names'),
             style: _compactButton,
-            icon: const Icon(Icons.chevron_right, size: 18),
+            icon: const Icon(TablerIcons.chevronRight, size: 18),
             onPressed: widget.onToggleCompact,
           ),
         IconButton.filled(
           key: const Key('pane-new-note'),
           tooltip: tr('New note'),
-          icon: const Icon(Icons.add, size: 20),
+          icon: const Icon(TablerIcons.plus, size: 20),
           onPressed: widget.onNewNote,
         ),
         const RefreshButton(size: 19),
@@ -539,7 +538,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     HotBadge(
                       count: controller.hotInProgressCount,
                       child: const Icon(
-                        Icons.local_fire_department,
+                        TablerIcons.flameFilled,
                         size: 21,
                         color: kHotColor,
                       ),
@@ -556,7 +555,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     ),
                   ),
                   item(
-                    plain(Icons.notes),
+                    plain(TablerIcons.alignLeft),
                     tr('All notes ({count})', {
                       'count': controller.notes.length,
                     }),
@@ -565,25 +564,25 @@ class _FoldersPaneState extends State<FoldersPane> {
                   ),
                   if (pinned > 0)
                     item(
-                      plain(Icons.push_pin_outlined),
+                      plain(TablerIcons.pin),
                       tr('Pinned ({count})', {'count': pinned}),
                       on(NoteScope.pinned),
                       () => widget.onScope(NoteScope.pinned),
                     ),
                   item(
-                    plain(Icons.dashboard_outlined),
+                    plain(TablerIcons.layoutDashboard),
                     tr('Dashboard'),
                     widget.view == 'dashboard',
                     widget.onDashboard,
                   ),
                   item(
-                    plain(Icons.table_chart_outlined),
+                    plain(TablerIcons.table),
                     tr('Table'),
                     widget.view == 'table',
                     widget.onTable,
                   ),
                   item(
-                    plain(Icons.archive_outlined),
+                    plain(TablerIcons.archive),
                     tr('Archive'),
                     false,
                     widget.onArchive,
@@ -591,7 +590,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                   const Divider(indent: 12, endIndent: 12),
                   if (unfiled > 0)
                     item(
-                      plain(Icons.home_outlined),
+                      plain(TablerIcons.home),
                       tr('Root folder ({count})', {'count': unfiled}),
                       on(NoteScope.unfiled),
                       () => widget.onScope(NoteScope.unfiled),
@@ -599,7 +598,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                   for (final f in controller.projects)
                     item(
                       Icon(
-                        Icons.folder,
+                        TablerIcons.folderFilled,
                         size: 19,
                         color: switch (controller.colorOf(f)) {
                           final c? => kProjectColors[c % kProjectColors.length],
@@ -682,7 +681,7 @@ class _FoldersPaneState extends State<FoldersPane> {
                     controller.hasAnyReminder,
                   ),
                   child: Icon(
-                    Icons.folder,
+                    TablerIcons.folderFilled,
                     size: 18,
                     color: colour != null
                         ? kProjectColors[colour % kProjectColors.length]
@@ -702,7 +701,7 @@ class _FoldersPaneState extends State<FoldersPane> {
               menu: PopupMenuButton<String>(
                 tooltip: tr('Folder menu'),
                 style: _compactButton,
-                icon: const Icon(Icons.more_horiz, size: 16),
+                icon: const Icon(TablerIcons.dots, size: 16),
                 onSelected: (v) => switch (v) {
                   'add_note' => widget.onNewInProject(folder),
                   'color' => _pickColor(context, folder),
@@ -858,7 +857,7 @@ class _PaneRowState extends State<_PaneRow> {
                   SizedBox(
                     width: 16,
                     child: Icon(
-                      open ? Icons.expand_more : Icons.chevron_right,
+                      open ? TablerIcons.chevronDown : TablerIcons.chevronRight,
                       size: 16,
                       color: muted,
                     ),
@@ -1013,7 +1012,7 @@ class _TreeNoteState extends State<_TreeNote> {
             child: Row(
               children: [
                 Icon(
-                  w.secret ? Icons.lock_outline : Icons.description_outlined,
+                  w.secret ? TablerIcons.lock : TablerIcons.fileText,
                   size: 16,
                   color: muted,
                 ),
@@ -1046,7 +1045,7 @@ class _TreeNoteState extends State<_TreeNote> {
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: Icon(
-                      Icons.push_pin,
+                      TablerIcons.pinFilled,
                       size: 12,
                       color: theme.colorScheme.primary,
                     ),
@@ -1058,7 +1057,7 @@ class _TreeNoteState extends State<_TreeNote> {
                   child: PopupMenuButton<String>(
                     tooltip: tr('Note actions'),
                     style: _compactButton,
-                    icon: const Icon(Icons.more_horiz, size: 16),
+                    icon: const Icon(TablerIcons.dots, size: 16),
                     onSelected: (v) => switch (v) {
                       'pin' => controller.togglePin(w.note.title),
                       'secret' => controller.toggleSecret(w.note.title),

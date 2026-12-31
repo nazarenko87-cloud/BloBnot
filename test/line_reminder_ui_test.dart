@@ -8,6 +8,7 @@ import 'package:blobnot/ui/home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:blobnot/ui/tabler_icons.dart';
 
 /// Drives the actual bell-menu → "Reminder on line" → date/time picker flow
 /// end to end, the same path a user clicks through.
@@ -69,7 +70,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('1'), findsWidgets); // Reminders stat = 1
-    expect(find.byIcon(Icons.notifications_active), findsWidgets);
+    expect(find.byIcon(TablerIcons.bellRingingFilled), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

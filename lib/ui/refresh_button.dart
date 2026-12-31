@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/tr.dart';
 import '../state/vault_controller.dart';
+import 'tabler_icons.dart';
 
 /// Re-reads the vault from disk without restarting the app — picks up notes
 /// changed outside BloBnot (another PC through the synced folder, or an AI
@@ -60,7 +61,7 @@ class _RefreshButtonState extends State<RefreshButton> {
             dimension: widget.size - 3,
             child: const CircularProgressIndicator(strokeWidth: 2),
           )
-        : Icon(Icons.refresh, size: widget.size);
+        : Icon(TablerIcons.refresh, size: widget.size);
     final tip = '${tr('Refresh from disk')} (Ctrl+R)';
     if (!widget.labelled) {
       return IconButton(

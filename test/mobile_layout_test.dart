@@ -9,6 +9,7 @@ import 'package:blobnot/ui/mobile/mobile_home.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:blobnot/ui/tabler_icons.dart';
 
 /// On a phone-width viewport HomePage is a Keep-style card list: notes open
 /// on their own page with a back arrow, "+" writes a quick note, and the
@@ -106,7 +107,7 @@ void main() {
       expect(controller.current?.title, 'Beta');
       expect(find.widgetWithText(AppBar, 'Beta'), findsOneWidget);
       // One bar with one menu, and the pencil goes from reading to writing.
-      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      expect(find.byIcon(TablerIcons.dotsVertical), findsOneWidget);
       await tester.tap(find.byKey(const Key('phone-mode')));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Read (Ctrl+E)'), findsOneWidget);

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
+import 'tabler_icons.dart';
 
 /// Row of tabs for the notes currently open, with the active one highlighted.
 /// Hidden when only one (or no) note is open.
@@ -112,7 +113,7 @@ class _OpenTabsState extends State<OpenTabs> {
           if (_overflow)
             PopupMenuButton<Note>(
               tooltip: tr('All open notes ({count})', {'count': tabs.length}),
-              icon: const Icon(Icons.expand_more, size: 20),
+              icon: const Icon(TablerIcons.chevronDown, size: 20),
               onSelected: controller.select,
               itemBuilder: (context) => [
                 for (final note in tabs)
@@ -191,7 +192,7 @@ class _Tab extends StatelessWidget {
                     minWidth: 24,
                     minHeight: 24,
                   ),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(TablerIcons.x),
                   onPressed: onClose,
                 ),
               ],

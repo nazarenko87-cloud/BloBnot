@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
+import 'tabler_icons.dart';
 
 /// A folder's name for the user; '' is the vault's root.
 String folderLabel(String folder) =>
@@ -33,7 +34,7 @@ Future<String?> pickFolder(
                 key: Key('pick-folder-$folder'),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 leading: Icon(
-                  folder.isEmpty ? Icons.home_outlined : Icons.folder_outlined,
+                  folder.isEmpty ? TablerIcons.home : TablerIcons.folder,
                 ),
                 title: Text(
                   folderLabel(folder),
@@ -41,7 +42,9 @@ Future<String?> pickFolder(
                   overflow: TextOverflow.ellipsis,
                 ),
                 selected: folder == current,
-                trailing: folder == current ? const Icon(Icons.check) : null,
+                trailing: folder == current
+                    ? const Icon(TablerIcons.check)
+                    : null,
                 onTap: () => Navigator.pop(context, folder),
               ),
           ],
@@ -50,7 +53,7 @@ Future<String?> pickFolder(
       actions: [
         TextButton.icon(
           key: const Key('pick-folder-new'),
-          icon: const Icon(Icons.create_new_folder_outlined),
+          icon: const Icon(TablerIcons.folderPlus),
           label: Text(tr('New folder')),
           onPressed: () async {
             final made = await newFolderWithDialog(context);

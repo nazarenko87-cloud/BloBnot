@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/tr.dart';
 import '../state/vault_controller.dart';
+import 'tabler_icons.dart';
 
 /// Full-screen gate shown on launch when a local password is set.
 class LockScreen extends StatefulWidget {
@@ -40,7 +41,7 @@ class _LockScreenState extends State<LockScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                Icons.lock_outline,
+                TablerIcons.lock,
                 size: 48,
                 color: Theme.of(context).colorScheme.primary,
               ),

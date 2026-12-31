@@ -89,7 +89,7 @@ class _AttachmentThumbnail extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.broken_image_outlined, size: 18),
+                    const Icon(TablerIcons.photoOff, size: 18),
                     const SizedBox(width: 6),
                     Text(alt, style: const TextStyle(fontSize: 12)),
                   ],
@@ -133,7 +133,7 @@ class _ImageViewerDialog extends StatelessWidget {
             top: 0,
             right: 0,
             child: IconButton.filledTonal(
-              icon: const Icon(Icons.close),
+              icon: const Icon(TablerIcons.x),
               onPressed: () => Navigator.pop(context),
             ),
           ),
@@ -160,6 +160,7 @@ class _BacklinksPanel extends StatelessWidget {
         const Divider(height: 1),
         ExpansionTile(
           dense: true,
+          trailing: const _ExpandChevron(),
           title: Text(
             tr('Backlinks ({count})', {'count': backlinks.length}),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -168,7 +169,7 @@ class _BacklinksPanel extends StatelessWidget {
             for (final n in backlinks)
               ListTile(
                 dense: true,
-                leading: const Icon(Icons.arrow_back, size: 16),
+                leading: const Icon(TablerIcons.arrowLeft, size: 16),
                 title: Text(n.title),
                 onTap: () => controller.select(n),
               ),
@@ -196,12 +197,12 @@ class _AttachmentCard extends StatelessWidget {
     final ext = name.contains('.')
         ? name.substring(name.lastIndexOf('.')).toLowerCase()
         : '';
-    if (_imageExts.contains(ext)) return Icons.image_outlined;
-    if (ext == '.pdf') return Icons.picture_as_pdf_outlined;
-    if ({'.mp3', '.wav', '.ogg'}.contains(ext)) return Icons.audiotrack;
-    if ({'.mp4', '.mkv', '.avi'}.contains(ext)) return Icons.movie_outlined;
-    if ({'.zip', '.rar', '.7z'}.contains(ext)) return Icons.folder_zip_outlined;
-    return Icons.insert_drive_file_outlined;
+    if (_imageExts.contains(ext)) return TablerIcons.photo;
+    if (ext == '.pdf') return TablerIcons.fileTypePdf;
+    if ({'.mp3', '.wav', '.ogg'}.contains(ext)) return TablerIcons.music;
+    if ({'.mp4', '.mkv', '.avi'}.contains(ext)) return TablerIcons.movie;
+    if ({'.zip', '.rar', '.7z'}.contains(ext)) return TablerIcons.fileZip;
+    return TablerIcons.file;
   }
 
   Future<void> _download(BuildContext context) async {
@@ -275,10 +276,10 @@ class _AttachmentCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(Icons.attach_file, size: 18, color: accent),
+                Icon(TablerIcons.paperclip, size: 18, color: accent),
                 PopupMenuButton<String>(
                   tooltip: tr('Attachment menu'),
-                  icon: const Icon(Icons.more_horiz, size: 18),
+                  icon: const Icon(TablerIcons.dots, size: 18),
                   onSelected: (v) => switch (v) {
                     'open' => store.open(name),
                     'download' => _download(context),
@@ -333,6 +334,7 @@ class _AttachmentsPanel extends StatelessWidget {
         const Divider(height: 1),
         ExpansionTile(
           dense: true,
+          trailing: const _ExpandChevron(),
           title: Text(
             tr('Attachments ({count})', {'count': names.length}),
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -349,7 +351,7 @@ class _AttachmentsPanel extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.tonalIcon(
-                  icon: const Icon(Icons.attach_file, size: 18),
+                  icon: const Icon(TablerIcons.paperclip, size: 18),
                   label: Text(tr('Attach file')),
                   onPressed: onAttach,
                 ),
@@ -410,13 +412,13 @@ class _SecretCover extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.lock_outline, size: 32, color: muted),
+          Icon(TablerIcons.lock, size: 32, color: muted),
           const SizedBox(height: 8),
           Text(tr('This note is secret'), style: TextStyle(color: muted)),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             key: const Key('secret-show'),
-            icon: const Icon(Icons.visibility_outlined, size: 18),
+            icon: const Icon(TablerIcons.eye, size: 18),
             label: Text(tr('Show')),
             onPressed: onShow,
           ),
@@ -508,12 +510,22 @@ class _SaveStatus extends StatelessWidget {
         ? (
             tr('Save failed'),
             '$error\n${tr('Retrying…')}',
-            Icons.error_outline,
+            TablerIcons.alertCircle,
             scheme.error,
           )
         : dirty
-        ? (tr('Saving…'), tr('Saving…'), Icons.sync, scheme.onSurfaceVariant)
-        : (tr('Saved'), tr('Saved'), Icons.check_circle, scheme.primary);
+        ? (
+            tr('Saving…'),
+            tr('Saving…'),
+            TablerIcons.refresh,
+            scheme.onSurfaceVariant,
+          )
+        : (
+            tr('Saved'),
+            tr('Saved'),
+            TablerIcons.circleCheckFilled,
+            scheme.primary,
+          );
     return Tooltip(
       message: tip,
       child: Row(
@@ -528,4 +540,17 @@ class _SaveStatus extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The open and closed arrow of an [ExpansionTile], in the app's own icons.
+class _ExpandChevron extends StatelessWidget {
+  const _ExpandChevron();
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    ExpansibleController.of(context).isExpanded
+        ? TablerIcons.chevronUp
+        : TablerIcons.chevronDown,
+    size: 20,
+  );
 }

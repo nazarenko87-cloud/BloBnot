@@ -52,7 +52,7 @@ class _Toolbar extends StatelessWidget {
         child: Row(
           children: [
             // Group: linking.
-            btn(Icons.link, tr('Wiki link'), () {
+            btn(TablerIcons.link, tr('Wiki link'), () {
               final sel = controller.selection;
               if (sel.isValid && !sel.isCollapsed) {
                 _wrap('[[', ']]');
@@ -60,34 +60,30 @@ class _Toolbar extends StatelessWidget {
                 onLinkPicker();
               }
             }),
-            btn(Icons.attach_file, tr('Attach file'), onAttach),
+            btn(TablerIcons.paperclip, tr('Attach file'), onAttach),
             sep(),
             // Group: text formatting.
-            btn(Icons.format_bold, tr('Bold'), () => _wrap('**', '**')),
-            btn(Icons.format_italic, tr('Italic'), () => _wrap('*', '*')),
-            btn(Icons.title, tr('Heading'), () => _prefixLine('# ')),
+            btn(TablerIcons.bold, tr('Bold'), () => _wrap('**', '**')),
+            btn(TablerIcons.italic, tr('Italic'), () => _wrap('*', '*')),
+            btn(TablerIcons.heading, tr('Heading'), () => _prefixLine('# ')),
             sep(),
             // Group: lists.
+            btn(TablerIcons.list, tr('Bullet list'), () => _prefixLine('- ')),
             btn(
-              Icons.format_list_bulleted,
-              tr('Bullet list'),
-              () => _prefixLine('- '),
-            ),
-            btn(
-              Icons.format_list_numbered,
+              TablerIcons.listNumbers,
               tr('Numbered list'),
               () => _prefixLine('1. '),
             ),
             btn(
-              Icons.check_box_outlined,
+              TablerIcons.squareCheck,
               tr('Checklist'),
               () => _prefixLine('- [ ] '),
             ),
             sep(),
             // Group: insert.
-            btn(Icons.emoji_emotions_outlined, tr('Sticker'), onSticker),
+            btn(TablerIcons.moodSmile, tr('Sticker'), onSticker),
             btn(
-              Icons.view_list_outlined,
+              TablerIcons.list,
               tr('Add a field (shows in Table)'),
               onAddField,
             ),

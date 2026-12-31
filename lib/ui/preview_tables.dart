@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/tr.dart';
+import 'tabler_icons.dart';
 
 /// A stretch of a note's Markdown: either a table or everything between
 /// tables.
@@ -136,7 +137,7 @@ class _TableBlockState extends State<TableBlock> {
                 child: PopupMenuButton<String>(
                   key: const Key('copy-table'),
                   tooltip: tr('Copy table'),
-                  icon: const Icon(Icons.content_copy, size: 16),
+                  icon: const Icon(TablerIcons.copy, size: 16),
                   onSelected: _copy,
                   itemBuilder: (context) => [
                     PopupMenuItem(

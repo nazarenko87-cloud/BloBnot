@@ -8,6 +8,7 @@ import '../state/vault_controller.dart';
 import '../utils/note_search.dart';
 import 'note_list.dart' show noteStampLabel;
 import 'theme.dart' show ShellStyle;
+import 'tabler_icons.dart';
 
 /// Search over the titles and texts of all notes (Ctrl+P). Arrow keys move
 /// through the results, Enter opens one. Gives back the chosen note and the
@@ -96,7 +97,7 @@ class _SearchDialogState extends State<_SearchDialog> {
                   autofocus: true,
                   decoration: InputDecoration(
                     hintText: tr('Search titles and texts…'),
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(TablerIcons.search),
                     border: const OutlineInputBorder(),
                     isDense: true,
                   ),

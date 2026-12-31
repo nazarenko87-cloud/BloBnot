@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/tr.dart';
 import '../state/external_files_controller.dart';
 import '../state/vault_controller.dart';
+import 'tabler_icons.dart';
 
 /// Closes the tab of [file], asking first when it holds unsaved changes.
 Future<void> closeExternalFile(BuildContext context, ExternalFile file) async {
@@ -80,7 +81,7 @@ class ExternalFileTabs extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.insert_drive_file_outlined,
+                      TablerIcons.file,
                       size: 13,
                       color: isActive ? accent : null,
                     ),
@@ -108,7 +109,7 @@ class ExternalFileTabs extends StatelessWidget {
                         minWidth: 24,
                         minHeight: 24,
                       ),
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(TablerIcons.x),
                       onPressed: () => closeExternalFile(context, file),
                     ),
                   ],
@@ -187,7 +188,7 @@ class _ExternalFileViewerState extends State<ExternalFileViewer> {
                 ),
               ),
               FilledButton.tonalIcon(
-                icon: const Icon(Icons.save_outlined, size: 18),
+                icon: const Icon(TablerIcons.deviceFloppy, size: 18),
                 label: Text(tr('Save to notes')),
                 onPressed: () => _saveToNotes(context, file),
               ),

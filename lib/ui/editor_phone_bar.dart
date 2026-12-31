@@ -34,9 +34,7 @@ extension _PhoneBar on _EditorPaneState {
           IconButton(
             key: const Key('phone-mode'),
             tooltip: reading ? tr('Edit (Ctrl+E)') : tr('Read (Ctrl+E)'),
-            icon: Icon(
-              reading ? Icons.edit_outlined : Icons.visibility_outlined,
-            ),
+            icon: Icon(reading ? TablerIcons.pencil : TablerIcons.eye),
             onPressed: toggleReading,
           ),
           _reminderMenu(context, controller, note, iconSize: 24),
@@ -55,6 +53,7 @@ extension _PhoneBar on _EditorPaneState {
     PopupMenuItem<String> item(String value, IconData icon, String label) =>
         _EditorPaneState._menuItem(value, icon, label);
     return PopupMenuButton<String>(
+      icon: const Icon(TablerIcons.dotsVertical),
       key: const Key('note-menu'),
       tooltip: tr('More'),
       onSelected: (v) => _onPhoneMenu(context, controller, note, v),
@@ -75,21 +74,21 @@ extension _PhoneBar on _EditorPaneState {
         ),
         item(
           'pin',
-          pinned ? Icons.push_pin : Icons.push_pin_outlined,
+          pinned ? TablerIcons.pinFilled : TablerIcons.pin,
           pinned ? tr('Unpin') : tr('Pin'),
         ),
-        item('find', Icons.search, tr('Find in note')),
-        item('rename', Icons.edit_note, tr('Rename')),
-        item('move', Icons.drive_file_move_outlined, tr('Move to folder…')),
-        item('glyph', Icons.emoji_emotions_outlined, tr('Set glyph…')),
+        item('find', TablerIcons.search, tr('Find in note')),
+        item('rename', TablerIcons.edit, tr('Rename')),
+        item('move', TablerIcons.folderSymlink, tr('Move to folder…')),
+        item('glyph', TablerIcons.moodSmile, tr('Set glyph…')),
         const PopupMenuDivider(),
-        item('html', Icons.code, tr('Export HTML')),
-        item('pdf', Icons.picture_as_pdf_outlined, tr('Export PDF')),
-        item('ai', Icons.smart_toy_outlined, tr('Copy AI context')),
-        item('path', Icons.copy, tr('Copy the file path')),
+        item('html', TablerIcons.code, tr('Export HTML')),
+        item('pdf', TablerIcons.fileTypePdf, tr('Export PDF')),
+        item('ai', TablerIcons.robot, tr('Copy AI context')),
+        item('path', TablerIcons.copy, tr('Copy the file path')),
         const PopupMenuDivider(),
-        item('archive', Icons.archive_outlined, tr('Archive')),
-        item('delete', Icons.delete_outline, tr('Delete')),
+        item('archive', TablerIcons.archive, tr('Archive')),
+        item('delete', TablerIcons.trash, tr('Delete')),
       ],
     );
   }

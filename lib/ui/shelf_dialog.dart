@@ -5,6 +5,7 @@ import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 import 'note_list.dart' show noteStampLabel;
+import 'tabler_icons.dart';
 
 /// The archive and the trash: notes put away, to be taken back or, from
 /// here only, deleted for good.
@@ -112,12 +113,12 @@ class _ShelfDialogState extends State<_ShelfDialog> {
         segments: [
           ButtonSegment(
             value: false,
-            icon: const Icon(Icons.archive_outlined, size: 18),
+            icon: const Icon(TablerIcons.archive, size: 18),
             label: Text(tr('Archive')),
           ),
           ButtonSegment(
             value: true,
-            icon: const Icon(Icons.delete_outline, size: 18),
+            icon: const Icon(TablerIcons.trash, size: 18),
             label: Text(tr('Trash')),
           ),
         ],
@@ -185,7 +186,7 @@ class _ShelfDialogState extends State<_ShelfDialog> {
       children: [
         IconButton(
           tooltip: tr('Put back'),
-          icon: const Icon(Icons.restore, size: 20),
+          icon: const Icon(TablerIcons.restore, size: 20),
           onPressed: _busy
               ? null
               : () => _run(
@@ -196,7 +197,7 @@ class _ShelfDialogState extends State<_ShelfDialog> {
         ),
         IconButton(
           tooltip: tr('Delete forever'),
-          icon: const Icon(Icons.delete_forever_outlined, size: 20),
+          icon: const Icon(TablerIcons.trashX, size: 20),
           onPressed: _busy ? null : () => _deleteForever([note]),
         ),
       ],

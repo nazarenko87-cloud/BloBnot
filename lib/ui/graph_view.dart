@@ -6,6 +6,7 @@ import '../l10n/tr.dart';
 import '../models/note.dart';
 import '../state/vault_controller.dart';
 import 'graph_layout.dart';
+import 'tabler_icons.dart';
 
 /// A node in the wiki-link graph.
 class _Node extends GraphBody {
@@ -246,7 +247,10 @@ class _GraphViewState extends State<GraphView>
                             decoration: InputDecoration(
                               isDense: true,
                               hintText: tr('Find in graph'),
-                              prefixIcon: const Icon(Icons.search, size: 16),
+                              prefixIcon: const Icon(
+                                TablerIcons.search,
+                                size: 16,
+                              ),
                               prefixIconConstraints: const BoxConstraints(
                                 minWidth: 30,
                               ),
@@ -272,7 +276,7 @@ class _GraphViewState extends State<GraphView>
                       tooltip: tr('Hide graph'),
                       iconSize: 18,
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.close_fullscreen),
+                      icon: const Icon(TablerIcons.arrowsDiagonalMinimize2),
                       onPressed: widget.onHide,
                     ),
                 ],

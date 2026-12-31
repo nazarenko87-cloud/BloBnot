@@ -33,6 +33,7 @@ import 'search_dialog.dart';
 import 'settings_dialog.dart';
 import 'shelf_dialog.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 /// A rounded, softly-shadowed floating panel — the building block of the
 /// card-based v2.0 shell.
@@ -799,26 +800,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           const SizedBox(width: 20),
           view(
-            Icons.notes,
+            TablerIcons.alignLeft,
             tr('Notes'),
             _view == _MainView.notes,
             () => _go(_MainView.notes),
           ),
           _hotTab(context, controller.hotInProgressCount, labels),
           view(
-            Icons.dashboard_outlined,
+            TablerIcons.layoutDashboard,
             tr('Dashboard'),
             _showDashboard,
             () => _go(_MainView.dashboard),
           ),
           view(
-            Icons.table_chart_outlined,
+            TablerIcons.table,
             tr('Table'),
             _showTable,
             () => _go(_MainView.table),
           ),
           view(
-            Icons.archive_outlined,
+            TablerIcons.archive,
             tr('Archive'),
             false,
             () => showArchiveDialog(context),
@@ -842,7 +843,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   onPressed: () => _quickSwitcher(context),
                   child: Row(
                     children: [
-                      Icon(Icons.search, size: 16),
+                      Icon(TablerIcons.search, size: 16),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -876,7 +877,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           IconButton(
             tooltip: _showGraph ? tr('Hide graph') : tr('Show graph'),
             isSelected: _showGraph,
-            icon: const Icon(Icons.hub_outlined, size: 19),
+            icon: const Icon(TablerIcons.affiliate, size: 19),
             onPressed: () => setState(() {
               _showGraph = !_showGraph;
               if (_showGraph) _view = _MainView.notes;
@@ -884,13 +885,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           IconButton(
             tooltip: tr('Settings'),
-            icon: const Icon(Icons.settings_outlined, size: 19),
+            icon: const Icon(TablerIcons.settings, size: 19),
             onPressed: () => showSettingsDialog(context),
           ),
           Builder(
             builder: (context) => IconButton(
               tooltip: tr('More'),
-              icon: const Icon(Icons.more_horiz, size: 19),
+              icon: const Icon(TablerIcons.dots, size: 19),
               onPressed: () => _moreMenu(context),
             ),
           ),
@@ -926,7 +927,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(
-                    Icons.local_fire_department,
+                    TablerIcons.flameFilled,
                     size: 18,
                     color: kHotColor,
                   ),
@@ -976,7 +977,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             key: const Key('back-to-notes'),
-            icon: const Icon(Icons.arrow_back, size: 18),
+            icon: const Icon(TablerIcons.arrowLeft, size: 18),
             label: Text(tr('Notes')),
             onPressed: () => setState(() => _narrowEditing = false),
           ),
@@ -1018,12 +1019,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           tool(
-            Icons.bolt,
+            TablerIcons.boltFilled,
             tr('Quick switcher (Ctrl+P)'),
             () => _quickSwitcher(context),
           ),
           tool(
-            Icons.hub_outlined,
+            TablerIcons.affiliate,
             _showGraph ? tr('Hide graph') : tr('Show graph'),
             () => setState(() {
               _showGraph = !_showGraph;
@@ -1032,13 +1033,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             on: _showGraph,
           ),
           tool(
-            Icons.settings_outlined,
+            TablerIcons.settings,
             tr('Settings'),
             () => showSettingsDialog(context),
           ),
           Builder(
             builder: (context) =>
-                tool(Icons.more_horiz, tr('More'), () => _moreMenu(context)),
+                tool(TablerIcons.dots, tr('More'), () => _moreMenu(context)),
           ),
         ],
       ),
@@ -1136,7 +1137,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       tooltip: labels ? tr('Hide labels') : tr('Show labels'),
       visualDensity: VisualDensity.compact,
       iconSize: 18,
-      icon: Icon(labels ? Icons.chevron_left : Icons.chevron_right),
+      icon: Icon(labels ? TablerIcons.chevronLeft : TablerIcons.chevronRight),
       onPressed: () => _setRailLabels(!labels),
     );
     final hotCount = context.watch<VaultController>().hotInProgressCount;
@@ -1160,7 +1161,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           icon: HotBadge(
             count: hotCount,
             child: const Icon(
-              Icons.local_fire_department,
+              TablerIcons.flameFilled,
               size: _railHotIcon,
               color: kHotColor,
             ),
@@ -1185,7 +1186,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   : null,
             ),
             icon: const Icon(
-              Icons.local_fire_department,
+              TablerIcons.flameFilled,
               size: _railHotIcon,
               color: kHotColor,
             ),
@@ -1196,7 +1197,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // One entry for notes: from another view it opens them, and on the
       // notes view it shows or hides the list (was a second rail item).
       item(
-        Icons.description_outlined,
+        TablerIcons.fileText,
         _view != _MainView.notes
             ? tr('Notes')
             : (_showList
@@ -1209,14 +1210,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         label: tr('Notes'),
       ),
       item(
-        Icons.dashboard_outlined,
+        TablerIcons.layoutDashboard,
         tr('Dashboard'),
         _showDashboard,
         () => _go(_MainView.dashboard),
         label: tr('Dashboard'),
       ),
       item(
-        Icons.table_chart_outlined,
+        TablerIcons.table,
         tr('Table — notes by their fields'),
         _showTable,
         () => _go(_MainView.table),
@@ -1226,7 +1227,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     final tools = [
       item(
-        Icons.refresh,
+        TablerIcons.refresh,
         '${tr('Refresh from disk')} (Ctrl+R)',
         false,
         () => refreshVault(context),
@@ -1234,7 +1235,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         label: tr('Refresh'),
       ),
       item(
-        Icons.bolt,
+        TablerIcons.boltFilled,
         tr('Quick switcher (Ctrl+P)'),
         false,
         () => _quickSwitcher(context),
@@ -1242,7 +1243,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         label: tr('Quick switcher'),
       ),
       item(
-        Icons.hub_outlined,
+        TablerIcons.affiliate,
         _showGraph ? tr('Hide graph') : tr('Show graph'),
         _showGraph,
         () => setState(() {
@@ -1254,7 +1255,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         label: tr('Graph'),
       ),
       item(
-        Icons.settings_outlined,
+        TablerIcons.settings,
         tr('Settings'),
         false,
         () => showSettingsDialog(context),
@@ -1264,7 +1265,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // Commands used now and then: one menu instead of five rail rows.
       Builder(
         builder: (context) => item(
-          Icons.more_horiz,
+          TablerIcons.dots,
           tr('More'),
           false,
           () => _moreMenu(context),
@@ -1342,32 +1343,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       items: [
         entry(
-          Icons.open_in_full,
+          TablerIcons.arrowsDiagonal,
           tr('Focus mode'),
           _toggleFocus,
           shortcut: 'Ctrl+.',
         ),
         entry(
-          Icons.refresh,
+          TablerIcons.refresh,
           tr('Refresh from disk'),
           () => refreshVault(context),
           shortcut: 'Ctrl+R',
         ),
         entry(
-          Icons.file_open_outlined,
+          TablerIcons.fileImport,
           tr('Open file (.txt / .md)'),
           () => _openExternalFile(context),
         ),
         entry(
-          Icons.calculate_outlined,
+          TablerIcons.calculator,
           tr('Calculator'),
           () => showCalculatorDialog(context),
         ),
-        entry(Icons.fullscreen, tr('Fullscreen'), () async {
+        entry(TablerIcons.maximize, tr('Fullscreen'), () async {
           final fs = await windowManager.isFullScreen();
           await windowManager.setFullScreen(!fs);
         }),
-        entry(Icons.info_outline, tr('About'), () => _showAbout(context)),
+        entry(TablerIcons.infoCircle, tr('About'), () => _showAbout(context)),
       ],
     );
     run?.call();
@@ -1428,7 +1429,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final answer = await showDialog<({DateTime? until, bool open})>(
       context: context,
       builder: (context) => AlertDialog(
-        icon: const Icon(Icons.notifications_active, size: 36),
+        icon: const Icon(TablerIcons.bellRingingFilled, size: 36),
         title: Text(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1800,7 +1801,7 @@ class _NoVault extends StatelessWidget {
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(TablerIcons.refresh),
               label: Text(tr('Try again')),
             ),
             const SizedBox(height: 12),
@@ -1809,7 +1810,7 @@ class _NoVault extends StatelessWidget {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: onOpen,
-            icon: const Icon(Icons.folder_open),
+            icon: const Icon(TablerIcons.folderOpen),
             label: Text(tr('Open vault…')),
           ),
         ],

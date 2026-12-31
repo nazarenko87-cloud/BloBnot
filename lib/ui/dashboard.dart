@@ -9,6 +9,7 @@ import '../models/note.dart';
 import '../state/vault_controller.dart';
 import '../utils/note_snippet.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 /// Full-width dashboard: vault stats + a card per note.
 class DashboardView extends StatelessWidget {
@@ -39,25 +40,25 @@ class DashboardView extends StatelessWidget {
                 _Stat(
                   label: tr('Notes'),
                   value: '${notes.length}',
-                  icon: Icons.description_outlined,
+                  icon: TablerIcons.fileText,
                   tint: Theme.of(context).colorScheme.primary,
                 ),
                 _Stat(
                   label: tr('Folders'),
                   value: '${controller.projects.length}',
-                  icon: Icons.folder_outlined,
+                  icon: TablerIcons.folder,
                   tint: kTagGreen,
                 ),
                 _Stat(
                   label: tr('Reminders'),
                   value: '$reminderCount',
-                  icon: Icons.notifications_none,
+                  icon: TablerIcons.bell,
                   tint: const Color(0xFFB98B4E),
                 ),
                 _Stat(
                   label: tr('Hot tasks'),
                   value: '${controller.hotInProgressCount}',
-                  icon: Icons.local_fire_department,
+                  icon: TablerIcons.flameFilled,
                   tint: kHotColor,
                 ),
               ];
@@ -282,9 +283,9 @@ class _Marker {
   };
 
   IconData get icon => switch (kind) {
-    _MarkerKind.note => Icons.notifications_active,
-    _MarkerKind.line => Icons.alarm,
-    _MarkerKind.event => Icons.event,
+    _MarkerKind.note => TablerIcons.bellRingingFilled,
+    _MarkerKind.line => TablerIcons.alarm,
+    _MarkerKind.event => TablerIcons.calendarEvent,
   };
 }
 
@@ -379,7 +380,7 @@ class _CalendarCardState extends State<_CalendarCard> {
               _Label(tr('Calendar')),
               const Spacer(),
               IconButton(
-                icon: const Icon(Icons.chevron_left, size: 20),
+                icon: const Icon(TablerIcons.chevronLeft, size: 20),
                 onPressed: () => setState(
                   () => _month = DateTime(_month.year, _month.month - 1),
                 ),
@@ -392,7 +393,7 @@ class _CalendarCardState extends State<_CalendarCard> {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.chevron_right, size: 20),
+                icon: const Icon(TablerIcons.chevronRight, size: 20),
                 onPressed: () => setState(
                   () => _month = DateTime(_month.year, _month.month + 1),
                 ),
@@ -596,7 +597,7 @@ class _DayDialog extends StatelessWidget {
                 subtitle: Text('${_two(m.when.hour)}:${_two(m.when.minute)}'),
                 trailing: m.kind == _MarkerKind.event
                     ? IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 18),
+                        icon: const Icon(TablerIcons.trash, size: 18),
                         onPressed: () => live.deleteEvent(m.eventId!),
                       )
                     : null,
@@ -611,7 +612,7 @@ class _DayDialog extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(TablerIcons.plus, size: 18),
                 label: Text(tr('Add reminder')),
                 onPressed: () => _addEvent(context, live),
               ),
@@ -825,9 +826,14 @@ class _NoteCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (pinned) Icon(Icons.push_pin, size: 13, color: accent),
+                    if (pinned)
+                      Icon(TablerIcons.pinFilled, size: 13, color: accent),
                     if (hasReminder)
-                      Icon(Icons.notifications_active, size: 13, color: accent),
+                      Icon(
+                        TablerIcons.bellRingingFilled,
+                        size: 13,
+                        color: accent,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 8),

@@ -7,6 +7,7 @@ import '../state/vault_controller.dart';
 import '../utils/calc_engine.dart';
 import '../utils/units.dart';
 import 'theme.dart';
+import 'tabler_icons.dart';
 
 /// Classic calculator (Windows-style standard mode) plus offline unit
 /// converters, with "Insert into note" for the result.
@@ -238,7 +239,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
         children: [
           PopupMenuButton<String>(
             tooltip: tr('Modes'),
-            icon: const Icon(Icons.menu),
+            icon: const Icon(TablerIcons.menu2),
             onSelected: (id) => _setMode(
               id == 'standard'
                   ? null
@@ -252,7 +253,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
               ),
               _modeItem(
                 'standard',
-                Icons.calculate_outlined,
+                TablerIcons.calculator,
                 tr('Standard'),
                 !_converting,
               ),
@@ -278,12 +279,12 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
           ),
           IconButton(
             tooltip: tr('Insert into note'),
-            icon: Icon(Icons.note_add_outlined, color: accent),
+            icon: Icon(TablerIcons.filePlus, color: accent),
             onPressed: _insert,
           ),
           IconButton(
             tooltip: tr('Close'),
-            icon: const Icon(Icons.close),
+            icon: const Icon(TablerIcons.x),
             onPressed: () => Navigator.pop(context),
           ),
         ],
@@ -311,14 +312,14 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
   );
 
   static IconData _iconFor(String id) => switch (id) {
-    'length' => Icons.straighten,
-    'weight' => Icons.scale_outlined,
-    'temperature' => Icons.thermostat,
-    'area' => Icons.square_foot,
-    'volume' => Icons.water_drop_outlined,
-    'speed' => Icons.speed,
-    'time' => Icons.schedule,
-    _ => Icons.storage,
+    'length' => TablerIcons.ruler2,
+    'weight' => TablerIcons.scale,
+    'temperature' => TablerIcons.temperature,
+    'area' => TablerIcons.rulerMeasure,
+    'volume' => TablerIcons.droplet,
+    'speed' => TablerIcons.gauge,
+    'time' => TablerIcons.clock,
+    _ => TablerIcons.database,
   };
 
   List<Widget> _standard(BuildContext context) {
@@ -390,7 +391,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
           _k('%', CalcKey.percent),
           _k('CE', CalcKey.clearEntry),
           _k('C', CalcKey.clear),
-          _k('⌫', CalcKey.backspace, icon: Icons.backspace_outlined),
+          _k('⌫', CalcKey.backspace, icon: TablerIcons.backspace),
           _k('¹/x', CalcKey.inverse, fn: true),
           _k('x²', CalcKey.square, fn: true),
           _k('²√x', CalcKey.squareRoot, fn: true),
@@ -453,6 +454,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
     final muted = scheme.onSurface.withValues(alpha: 0.6);
     Widget unitPicker(String value, ValueChanged<String> onChanged, Key key) =>
         DropdownButton<String>(
+          icon: const Icon(TablerIcons.chevronDown, size: 18),
           key: key,
           value: value,
           isDense: true,
@@ -502,7 +504,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
             const SizedBox(height: 4),
             OutlinedButton.icon(
               onPressed: _swap,
-              icon: const Icon(Icons.swap_vert, size: 16),
+              icon: const Icon(TablerIcons.arrowsSort, size: 16),
               label: Text(tr('Swap')),
               style: OutlinedButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -552,7 +554,7 @@ class _CalculatorDialogState extends State<CalculatorDialog> {
         keys: [
           _c('CE', 'CE'),
           _c('+/−', 'neg', kind: _KeyKind.digit),
-          _c('⌫', 'BS', icon: Icons.backspace_outlined),
+          _c('⌫', 'BS', icon: TablerIcons.backspace),
           for (final d in const [7, 8, 9, 4, 5, 6, 1, 2, 3])
             _c('$d', '$d', kind: _KeyKind.digit),
           _c('00', '00', kind: _KeyKind.digit),

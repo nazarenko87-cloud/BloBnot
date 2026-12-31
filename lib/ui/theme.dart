@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'tabler_icons.dart';
+
 /// Accent palette — index stored in vault settings.json.
 const List<Color> kAccents = [
   Color(0xFF4FD1E0), // petrol cyan (default)
@@ -508,6 +510,12 @@ ThemeData _buildTheme({
 
   return base.copyWith(
     scaffoldBackgroundColor: scaffold,
+    // Back, close and menu buttons Flutter draws itself.
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (_) => const Icon(TablerIcons.arrowLeft),
+      closeButtonIconBuilder: (_) => const Icon(TablerIcons.x),
+      drawerButtonIconBuilder: (_) => const Icon(TablerIcons.menu2),
+    ),
     colorScheme: base.colorScheme.copyWith(
       primary: accent,
       secondary: accent,
