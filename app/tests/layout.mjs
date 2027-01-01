@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import { BARE, launch, check, sleep, failures } from './cdp.mjs'
 const here = process.cwd(); const home = here + '/home7'; const J = JSON.stringify
-fs.rmSync(home, { recursive: true, force: true }); fs.cpSync('vault', home + '/vault-copy', { recursive: true, preserveTimestamps: true })
+for (const dir of [home, home + '-webview']) fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync('vault', home + '/vault-copy', { recursive: true, preserveTimestamps: true })
 const at = (p) => home + '/vault-copy/' + p; const read = (p) => fs.readFileSync(at(p), 'utf8')
 fs.writeFileSync(at('Дом/Метки.md'), '# Метки\n\n#дача #забор\n'); fs.writeFileSync(at('Ещё метка.md'), '#дача\n')
 const a = await launch(process.argv[2], home, 9338)
@@ -57,6 +57,15 @@ await step('menu', async () => {
 await step('recent', async () => {
   await a.click('#query'); await a.type('CRLF'); await count(1); await a.click(card('CRLF')); await title('CRLF'); await a.key('w', 'KeyW', 2); await a.until(`document.querySelector('#title').value!=='CRLF'`); await a.click('#clear-query')
   await a.click('#recent'); await a.click(byText('.recent button', 'CRLF')); await title('CRLF'); check('a closed note is among the recent ones', true); await a.click('#recent').catch(() => {})
+})
+await step('sheet', async () => {
+  const sheet = `[...document.querySelectorAll('.unfolded')].sort((a,b)=>b.offsetHeight-a.offsetHeight)[0]`
+  await a.ev(`document.querySelectorAll('.group[aria-expanded=false]').forEach((b)=>document.querySelector('[data-folder="'+b.dataset.folder+'"]').click())`); await a.until(`!!document.querySelector('.unfolded')`)
+  const edge = (sel) => a.ev(`Math.round((${sheet}).querySelector('${sel}').getBoundingClientRect().left)`)
+  check('the notes begin under the name of their folder', Math.abs(await edge('li strong') - await edge('.group > span')) <= 2, `${await edge('li strong')} ${await edge('.group > span')}`); await a.shot('l4-sheet.png')
+  await a.ev(`document.querySelector('#cards').scrollTop=(${sheet}).offsetTop-document.querySelector('#cards').offsetTop+300`); await sleep(150)
+  check('the name of the folder stays in sight', await a.ev(`Math.abs((${sheet}).querySelector('.folder').getBoundingClientRect().top-document.querySelector('#cards').getBoundingClientRect().top)<=2`)); await a.shot('l5-sheet.png')
+  check('a note scrolled to is not under that name', await a.ev(`(()=>{const b=(${sheet}).querySelectorAll('li button[data-path]')[2];b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+40,r.y+4))})()`))
 })
 await step('about', async () => {
   const { version } = JSON.parse(fs.readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))

@@ -65,12 +65,18 @@
 #cards .i-dots::before { width: 18px; height: 18px; }
 .folder { display: flex; align-items: center; padding-right: 12px; }
 .group { flex: 1; min-width: 0; height: 42px; display: flex; align-items: center; gap: 8px; border: none; border-radius: 10px; margin-left: 8px; padding: 0 0 0 5px; text-align: left; }
-.group > i { width: 27px; color: var(--muted); }
+.group > i { width: 20px; color: var(--muted); }
 .group > i::before { width: 18px; height: 18px; }
 .group > span { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group > small { font-size: 11px; font-weight: 700; }
-.unfolded { border-block: 1px solid var(--border); padding-bottom: 4px; }
-.unfolded + .unfolded { border-top: none; }
+/* An open folder is one sheet in its colour. Its notes begin under its name, and the name stays in sight while they scroll. */
+.unfolded { --sheet: color-mix(in srgb, var(--folder) 11%, var(--surface)); margin: 4px 8px 10px; padding-bottom: 4px; border-radius: 12px; background: var(--sheet); }
+.unfolded .folder { position: sticky; top: 0; z-index: 1; padding-right: 4px; border-radius: 12px; background: var(--sheet); }
+.unfolded .group { margin-left: 0; }
+.unfolded .group > span { color: inherit; }
+#cards .unfolded li { margin: 1px 4px; }
+#cards .unfolded li > button:first-child { padding-left: 29px; scroll-margin-top: 44px; }
+#cards .unfolded [aria-current] { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); }
 #archive { margin: 8px 16px 12px; height: 32px; border: 1px solid var(--border); border-radius: 16px; color: var(--muted); font-weight: 500; flex: none; padding: 0; }
 
 #pane, #view { flex: 1; }
@@ -121,7 +127,7 @@
 .focused #foot details { display: none; }
 #reading { padding: 14px 38px 40vh; }
 
-@media (max-width: 860px) { #list { width: 220px; } }
+@media (max-width: 860px) { #list { width: 220px; } .unfolded time { display: none; } }
 @container (max-width: 620px) {
   #folder, #copy-path { display: none; }
   #status { font-size: 0; }

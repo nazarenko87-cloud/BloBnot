@@ -154,7 +154,10 @@ export function drawNotes(actions: Actions) {
     const notes = rest.filter((card) => card.folder === name)
     if (found && !notes.length) return []
     const { head, isOpen } = folderRow(name, colour, notes, draw, actions)
-    return isOpen && notes.length ? [el('div', { className: 'unfolded' }, head, rows(notes))] : [head]
+    if (!isOpen || !notes.length) return [head]
+    const sheet = el('div', { className: 'unfolded' }, head, rows(notes))
+    sheet.style.setProperty('--folder', folderColour(colour) ?? 'color-mix(in srgb, var(--accent) 60%, var(--surface))')
+    return [sheet]
   })
   byId('count').textContent = String(shown.length)
   byId('recents').replaceChildren(...recentRow(draw, actions))
