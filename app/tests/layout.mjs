@@ -58,5 +58,12 @@ await step('recent', async () => {
   await a.click('#query'); await a.type('CRLF'); await count(1); await a.click(card('CRLF')); await title('CRLF'); await a.key('w', 'KeyW', 2); await a.until(`document.querySelector('#title').value!=='CRLF'`); await a.click('#clear-query')
   await a.click('#recent'); await a.click(byText('.recent button', 'CRLF')); await title('CRLF'); check('a closed note is among the recent ones', true); await a.click('#recent').catch(() => {})
 })
+await step('about', async () => {
+  const { version } = JSON.parse(fs.readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url), 'utf8'))
+  await a.click('#settings'); await a.click(byText('.settings-window nav button', 'О программе')); await a.until(`document.querySelector('.tab-body').textContent.includes('v${version}')`).catch(() => {})
+  const about = await a.ev(`document.querySelector('.tab-body').innerText`); check('the version is told', about.includes('v' + version), about)
+  check('the address on GitHub', await a.ev(`document.querySelector('.tab-body a')?.href`) === 'https://github.com/nazarenko87-cloud/BloBnot'); await a.shot('l3-about.png')
+  await a.click(byText('dialog button', 'Закрыть'))
+})
 check('no errors in the page', a.logs.length === 0, a.logs.join('\n'))
 process.exit(failures() ? 1 : 0)

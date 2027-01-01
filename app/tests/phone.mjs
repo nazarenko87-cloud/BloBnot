@@ -163,7 +163,9 @@ try {
   await a.click('#open-drawer'); await a.click(button('Дом')); check('a folder from the drawer', await a.ev(`!document.querySelector('#filter').hidden && !!${note('Проба')}`))
   await back(); check('back takes the filter off', await a.ev(`document.querySelector('#filter').hidden`))
   for (const [name, file] of [['Настройки', 'p14-settings'], ['Калькулятор', 'p15-calculator'], ['Архив', 'p16-archive']]) {
-    await a.click('#open-drawer'); await a.click(button(name)); await a.until(`!!document.querySelector('dialog')`); await sleep(150); await a.shot(file + '.png'); await back()
+    await a.click('#open-drawer'); await a.click(button(name)); await a.until(`!!document.querySelector('dialog')`); await sleep(150); await a.shot(file + '.png')
+    if (name === 'Настройки') { await a.click(button('О программе')); check('the address on GitHub', await a.ev(`document.querySelector('.tab-body a')?.href`) === 'https://github.com/nazarenko87-cloud/BloBnot'); await a.shot('p19-about.png') }
+    await back()
     check('closed by back: ' + name, await a.ev(`!document.querySelector('dialog[open]')`) && await page() === 'home')
   }
   // What changed elsewhere comes with a refresh.

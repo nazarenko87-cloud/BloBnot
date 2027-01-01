@@ -1,5 +1,6 @@
 // The window of the settings. They travel with the notes.
 import { getVersion } from '@tauri-apps/api/app'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import * as api from './api'
 import { openDialog, showError } from './dialogs'
 import { el, isPhone } from './dom'
@@ -7,6 +8,7 @@ import { changePassword } from './password'
 import { tr } from './i18n'
 import { change, run, screen } from './state'
 
+const HOME_PAGE = 'https://github.com/nazarenko87-cloud/BloBnot'
 const SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5]
 type Pairs = [value: string, label: string][]
 
@@ -75,9 +77,13 @@ export function openSettings(storage: Storage[]) {
     ]],
     ['About', () => {
       const version = el('small')
-      void getVersion().then((text) => { version.textContent = text }, () => {})
+      void getVersion().then((text) => { version.textContent = `v${text}` }).catch(showError)
       return [el('strong', {}, 'BloBnot'), version, el('p', {}, tr('Notes as plain Markdown files in a folder you own.')),
-        el('p', {}, tr('Created by Nazarenko Andrii'))]
+        el('p', {}, tr('Created by Nazarenko Andrii')),
+        el('a', {
+          href: HOME_PAGE, textContent: HOME_PAGE.replace('https://', ''),
+          onclick: (e) => { e.preventDefault(); openUrl(HOME_PAGE).catch(showError) },
+        })]
     }],
   ]
   const draw = () => {

@@ -58,7 +58,7 @@ input { background: var(--surface, Field); border: 1px solid var(--edge, ButtonB
 .prose .task { list-style: none; margin-left: -1.4em; }
 .prose .task .task { margin-left: -0.1em; }
 .prose .task input { width: 1.1em; height: 1.1em; vertical-align: -0.2em; }
-.prose a { color: var(--accent); }
+.prose a, .tab-body a { color: var(--accent); }
 .prose code { font-family: Consolas, monospace; background: var(--pane); border-radius: 4px; padding: 0.1em 0.3em; }
 .prose pre { background: var(--pane); border-radius: 8px; padding: 12px; overflow-x: auto; }
 .prose pre code { padding: 0; }
