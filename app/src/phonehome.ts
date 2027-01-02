@@ -3,7 +3,7 @@ import * as api from './api'
 import { openSheet, showError } from './dialogs'
 import { byId, el, sign } from './dom'
 import { tasksView } from './hot'
-import { stamp, tr } from './i18n'
+import { mood, stamp, tr } from './i18n'
 import { secretText } from './signs'
 import { noteItems } from './notemenu'
 import { screen, select } from './state'
@@ -80,19 +80,33 @@ export function look() {
 const hasReminder = (card: api.Card) => card.lineReminders.length > 0
   || screen.reminders.some((reminder) => reminder.id === null && reminder.title === card.title)
 
+/** The buttons as they were made last. Most notes stay as they are, and making
+ *  them all anew takes a phone seconds in a large vault. */
+let made = new Map<string, { key: string; button: HTMLElement }>()
+/** What the page was drawn from. */
+let drawn = ''
+
 function cardButton(card: api.Card): HTMLElement {
   const colour = folderColour(screen.folders.find((f) => f.name === card.folder)?.colour ?? null)
+  const key = JSON.stringify([card, colour, hasReminder(card), mood()])
+  const known = made.get(card.path)
+  if (known?.key === key) return known.button
+  const button = makeCard(card, colour)
+  made.set(card.path, { key, button })
+  return button
+}
+
+function makeCard(card: api.Card, colour: string | null): HTMLElement {
   const dot = el('i', { className: 'dot' })
   if (colour) dot.style.background = colour
   const signs = [...(card.checklist ? [sign('checklist'), `${card.checklist.join('/')} `] : []),
     ...(hasReminder(card) ? [sign('bell', tr('Reminders'))] : [])]
-  const button = el('button', { className: 'note', onclick: () => select(card.path) },
+  const button = el('button', { className: 'note' },
     el('strong', {}, card.glyph ? `${card.glyph} ${card.title}` : card.title),
     ...(signs.length ? [el('small', {}, ...signs)] : []),
     el('p', {}, ...(card.isSecret ? secretText() : [card.text])),
     el('footer', {}, ...(card.folder ? [dot, el('span', {}, card.folder)] : []), el('time', {}, stamp(card.modified))))
-  // A long press asks for it.
-  button.oncontextmenu = (e) => { e.preventDefault(); void openSheet(noteItems(card, 0, 0), card.title) }
+  button.dataset.path = card.path
   return button
 }
 
@@ -158,6 +172,11 @@ export function draw() {
     && (filter.glyph === undefined || card.glyph === filter.glyph)).sort((a, b) => b.modified - a.modified)
   const isGrouped = looks.byFolder && filter.folder === undefined
   const empty = found ? tr('Nothing matches "{query}".', { query: query().value.trim() }) : tr('No notes yet — tap + to write one.')
+  const next = JSON.stringify([notes, screen.folders, screen.reminders, screen.hot.open, looks, filter, found !== null, query().value.trim(), mood()])
+  if (next === drawn) return
+  drawn = next
+  const paths = new Set(screen.notes.map((card) => card.path))
+  made = new Map([...made].filter(([path]) => paths.has(path)))
   const host = byId('notes')
   const top = host.scrollTop
   host.replaceChildren(...hotStrip(), ...(notes.length || (isGrouped && !found) ? isGrouped ? byFolders(notes) : byPins(notes)
@@ -165,7 +184,25 @@ export function draw() {
   host.scrollTop = top
 }
 
+/** The cards are kept from drawing to drawing, so they have no handlers of their
+ *  own: one would hold on to all the notes it was drawn with. */
+function listenToCards() {
+  const pathOf = (e: Event) => (e.target as Element).closest<HTMLElement>('.note')?.dataset.path
+  byId('notes').onclick = (e) => {
+    const path = pathOf(e)
+    if (path !== undefined) select(path)
+  }
+  // A long press asks for it.
+  byId('notes').oncontextmenu = (e) => {
+    const card = screen.notes.find(({ path }) => path === pathOf(e))
+    if (!card) return
+    e.preventDefault()
+    void openSheet(noteItems(card, 0, 0), card.title)
+  }
+}
+
 export function setUp() {
+  listenToCards()
   query().oninput = look
   query().onkeydown = (e) => { if (e.key === 'Enter') query().blur() }
   byId('clear-query').onclick = clear

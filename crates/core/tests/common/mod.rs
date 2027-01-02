@@ -181,11 +181,12 @@ impl SafFiles for Phone {
         true
     }
 
-    fn list_notes(&self) -> Result<Vec<SafEntry>> {
+    fn list_notes(&self, told: &dyn Fn(usize, usize)) -> Result<Vec<SafEntry>> {
         // A slow answer tells how things were when it was asked for.
         let seen = self.0.list(0, |path| !path.starts_with(['_', '.']));
         self.0.listing.pass();
         fail_if(&self.0.reads_fail, "/")?;
+        told(1, 1);
         Ok(seen)
     }
 

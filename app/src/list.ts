@@ -2,7 +2,7 @@
 import * as api from './api'
 import { showError } from './dialogs'
 import { byId, el, iconButton, sign } from './dom'
-import { stamp, tr } from './i18n'
+import { mood, stamp, tr } from './i18n'
 import { secretText } from './signs'
 import { screen } from './state'
 import { folderColour } from './theme'
@@ -74,26 +74,64 @@ export function lookFor(words: string) {
   query().dispatchEvent(new Event('input'))
 }
 
-function onMenu(host: HTMLElement, open: (x: number, y: number) => void) {
-  host.oncontextmenu = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    // The menu key of the keyboard gives no place of its own.
-    const place = host.getBoundingClientRect()
-    open(e.clientX || place.left + 20, e.clientY || place.bottom)
+type Open = (x: number, y: number) => void
+
+function openAsked(e: MouseEvent, host: HTMLElement, open: Open) {
+  e.preventDefault()
+  e.stopPropagation()
+  // The menu key of the keyboard gives no place of its own.
+  const place = host.getBoundingClientRect()
+  open(e.clientX || place.left + 20, e.clientY || place.bottom)
+}
+
+function openUnder(button: HTMLElement, open: Open) {
+  const place = button.getBoundingClientRect()
+  open(place.left, place.bottom + 4)
+}
+
+/** The rows are kept from list to list, so they have no handlers of their own:
+ *  one would hold on to all the notes of the list it was made for. */
+function listenToRows(list: HTMLElement, actions: Actions) {
+  const buttonOf = (e: Event) => (e.target as Element).closest('li')?.querySelector<HTMLElement>('[data-path]')
+  const menu = (button: HTMLElement): Open => (x, y) => {
+    const card = screen.notes.find(({ path }) => path === button.dataset.path)
+    if (card) actions.noteMenu(card, x, y)
+  }
+  list.onclick = (e) => {
+    const button = buttonOf(e)
+    const more = (e.target as Element).closest<HTMLElement>('.i-dots')
+    if (button && more) openUnder(more, menu(button))
+    else if (button?.contains(e.target as Element)) actions.select(button.dataset.path!)
+  }
+  list.oncontextmenu = (e) => {
+    const button = buttonOf(e)
+    if (button?.contains(e.target as Element)) openAsked(e, button, menu(button))
   }
 }
 
-const dots = (title: string, open: (x: number, y: number) => void) =>
-  iconButton('dots', title, (e) => {
-    const place = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    open(place.left, place.bottom + 4)
-  })
+const inList = () => {}
 
-function noteRow(card: api.Card, reminded: Set<string>, actions: Actions): HTMLElement {
+/** The rows as they were made last: a save changes one note, not all of them. */
+let made = new Map<string, { key: string; row: HTMLElement }>()
+/** What the list was drawn from. */
+let drawn = ''
+
+function noteRow(card: api.Card, reminded: Set<string>): HTMLElement {
+  const key = JSON.stringify([card, reminded.has(card.title), mood()])
+  const known = made.get(card.path)
+  if (known?.key === key) {
+    known.row.querySelector('[aria-current]')?.removeAttribute('aria-current')
+    return known.row
+  }
+  const row = makeRow(card, reminded)
+  made.set(card.path, { key, row })
+  return row
+}
+
+function makeRow(card: api.Card, reminded: Set<string>): HTMLElement {
   const signs = [...(card.isPinned ? [sign('pin', tr('Pinned'))] : []),
     ...(card.lineReminders.length || reminded.has(card.title) ? [sign('ringing', tr('Reminders'))] : [])]
-  const button = el('button', { onclick: () => actions.select(card.path) },
+  const button = el('button', {},
     el('span', {}, ...(card.glyph ? [`${card.glyph} `] : []), el('strong', { title: card.title }, card.title), ...signs,
       el('time', {}, stamp(card.modified))))
   const second = card.isSecret ? secretText() : card.checklist ? [card.checklist.join('/')] : []
@@ -102,9 +140,7 @@ function noteRow(card: api.Card, reminded: Set<string>, actions: Actions): HTMLE
     button.append(el('small', {}, el('span', {}, ...second), ...tags.map((tag) => el('em', {}, `#${tag}`))))
   }
   button.dataset.path = card.path
-  const open = (x: number, y: number) => actions.noteMenu(card, x, y)
-  onMenu(button, open)
-  const more = dots(tr('Note actions'), open)
+  const more = iconButton('dots', tr('Note actions'), inList)
   // The menu key opens the same menu, and Tab goes from note to note.
   more.tabIndex = -1
   return el('li', {}, button, more)
@@ -122,8 +158,9 @@ function folderRow(name: string, colour: number | null, notes: api.Card[], draw:
   button.ariaExpanded = String(isOpen)
   button.dataset.folder = name
   const open = (x: number, y: number) => actions.folderMenu(name, x, y)
-  onMenu(button, open)
-  return { head: el('div', { className: 'folder' }, button, dots(tr('Folder menu'), open)), isOpen }
+  button.oncontextmenu = (e) => openAsked(e, button, open)
+  const more = iconButton('dots', tr('Folder menu'), (e) => openUnder(e.currentTarget as HTMLElement, open))
+  return { head: el('div', { className: 'folder' }, button, more), isOpen }
 }
 
 /** The notes opened last that are not among the tabs. */
@@ -142,12 +179,17 @@ function recentRow(draw: () => void, actions: Actions): HTMLElement[] {
 export function drawNotes(actions: Actions) {
   const draw = () => drawNotes(actions)
   const list = byId('cards')
+  listenToRows(list, actions)
+  byId('recents').replaceChildren(...recentRow(draw, actions))
+  const next = JSON.stringify([screen.notes, screen.folders, screen.reminders, found && [...found], sort, [...unfolded], mood()])
+  if (next === drawn) return markCurrent(screen.tabs.current)
+  drawn = next
   const top = list.scrollTop
   const active = document.activeElement as HTMLElement | null
   const focused = list.contains(active) ? active!.dataset : null
   const reminded = new Set(screen.reminders.filter((r) => r.id === null).map((r) => r.title))
   const shown = screen.notes.filter((card) => !found || found.has(card.path)).sort(compare)
-  const rows = (cards: api.Card[]) => el('ul', {}, ...cards.map((card) => noteRow(card, reminded, actions)))
+  const rows = (cards: api.Card[]) => el('ul', {}, ...cards.map((card) => noteRow(card, reminded)))
   const pinned = shown.filter((card) => card.isPinned)
   const rest = shown.filter((card) => !card.isPinned)
   const folders = screen.folders.flatMap(({ name, colour }) => {
@@ -160,12 +202,13 @@ export function drawNotes(actions: Actions) {
     return [sheet]
   })
   byId('count').textContent = String(shown.length)
-  byId('recents').replaceChildren(...recentRow(draw, actions))
   list.replaceChildren(...(pinned.length ? [el('h2', { className: 'part' }, tr('Pinned')), rows(pinned), el('hr')] : []),
     rows(rest.filter((card) => !card.folder)), ...folders,
     ...(shown.length || (!found && folders.length) ? [] : [el('p', { className: 'empty' }, tr(found ? 'Nothing found' : 'No notes here yet.'))]))
   list.scrollTop = top
   markCurrent(screen.tabs.current)
+  // Only what is on the screen is kept.
+  made = new Map([...made].filter(([, { row }]) => row.isConnected))
   if (focused?.path) cardButton(focused.path)?.focus({ preventScroll: true })
   if (focused?.folder) list.querySelector<HTMLElement>(`[data-folder="${CSS.escape(focused.folder)}"]`)?.focus({ preventScroll: true })
 }

@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 export interface Card {
   path: string; title: string; folder: string; modified: number; size: number
@@ -62,6 +63,9 @@ export const showNote = (path: string) => invoke<Tabs>('show_note', { path })
 export const catchUp = (path: string) => invoke<void>('catch_up', { path })
 /** Reads the vault again without giving its notes. */
 export const refresh = () => invoke<void>('refresh')
+/** How far the reading of the folder has come: first its folders are looked through, then the changed notes are read. */
+export interface Progress { step: 'folders' | 'notes'; done: number; total: number }
+export const watchReading = (told: (progress: Progress) => void) => listen<Progress>('reading', (event) => told(event.payload))
 /** Before the program goes out of sight. */
 export const rest = () => invoke<void>('rest')
 /** Nothing is made of an empty page. */

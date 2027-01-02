@@ -1,13 +1,20 @@
 //! A vault in a cloud folder of a phone, which a PC changes too.
 mod common;
 
-use std::{fs, sync::atomic::Ordering::SeqCst, thread};
+use std::{
+    cell::RefCell,
+    fs,
+    sync::{Arc, Mutex, atomic::Ordering::SeqCst},
+    thread,
+};
 
 use blobnot_core::{
+    error::Error,
     moment::Moment,
+    saf::{Level, Saf, SafEntry, Step, walk},
     vault::{Shelf, Vault},
 };
-use common::{PhoneHome, titles};
+use common::{Phone, PhoneHome, titles};
 
 fn phone() -> PhoneHome {
     PhoneHome::with(&[("A.md", "# A"), ("Work/B.md", "# B")])
@@ -401,4 +408,52 @@ fn a_damaged_copy_only_makes_the_start_slower() {
     let vault = phone.open();
     assert!(!vault.is_from_copy());
     assert_eq!(titles(&vault.notes()), ["A", "B"]);
+}
+
+/// A level of folders "a" (with "a/b" inside) and "c".
+fn level(uri: Option<&str>) -> Result<Level, Error> {
+    let entry = |name: &str, uri: &str| SafEntry { rel_path: name.into(), modified: 1, uri: Some(uri.into()) };
+    match uri {
+        None => Ok(Level { notes: vec![entry("1.md", "1")], dirs: vec![entry("a", "A"), entry("c", "C")] }),
+        Some("A") => Ok(Level { notes: vec![entry("2.md", "2")], dirs: vec![entry("b", "B")] }),
+        Some("B") => Ok(Level { notes: vec![entry("3.md", "3")], dirs: vec![] }),
+        _ => Ok(Level::default()),
+    }
+}
+
+#[test]
+fn every_folder_is_looked_into_and_told() {
+    let told = RefCell::new(Vec::new());
+    let notes = walk(level, &|done, total| told.borrow_mut().push((done, total))).unwrap();
+    let paths: Vec<&str> = notes.iter().map(|e| e.rel_path.as_str()).collect();
+    assert_eq!(paths, ["1.md", "a/2.md", "a/b/3.md"]);
+    assert_eq!(*told.borrow(), [(1, 3), (3, 4), (4, 4)]);
+}
+
+#[test]
+fn a_folder_that_cannot_be_listed_is_an_error() {
+    let broken = |uri: Option<&str>| match uri {
+        Some("B") => Err(Error::Unreachable("B".into())),
+        uri => level(uri),
+    };
+    assert!(walk(broken, &|_, _| ()).is_err());
+}
+
+#[test]
+fn a_refresh_tells_how_many_changed_notes_are_left() {
+    let phone = phone();
+    drop(phone.open());
+    phone.cloud.put("A.md", "from the PC");
+    phone.cloud.put("New.md", "new");
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let heard = told.clone();
+    let backend = Saf::new("content://vault", Phone(phone.cloud.clone()))
+        .telling(move |p| heard.lock().unwrap().push((p.step, p.done, p.total)));
+    let vault = Vault::open(Box::new(backend), phone.dir.path(), Some(phone.copy())).unwrap();
+    vault.reload().unwrap();
+    let steps = [(Step::Folders, 1, 1), (Step::Notes, 0, 2), (Step::Notes, 1, 2), (Step::Notes, 2, 2)];
+    assert_eq!(*told.lock().unwrap(), steps);
+    told.lock().unwrap().clear();
+    vault.reload().unwrap();
+    assert_eq!(*told.lock().unwrap(), steps[..1], "nothing changed, nothing is read");
 }

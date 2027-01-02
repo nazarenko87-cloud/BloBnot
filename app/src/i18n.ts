@@ -64,6 +64,9 @@ export function stamp(millis: number, now = new Date()): string {
   return when.toDateString() === yesterday.toDateString() ? tr('Yesterday') : day(when)
 }
 
+/** What dates and words look like now: a day later "15:40" is "Yesterday". */
+export const mood = () => `${language} ${new Date().toDateString()}`
+
 /** "December 2026". */
 export function monthTitle(when: Date): string {
   const name = dates.month.format(when)

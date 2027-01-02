@@ -6,7 +6,7 @@ import { openSheet, showError, toast } from './dialogs'
 import { byId } from './dom'
 import { drawFoot } from './foot'
 import { askPassword, showFailure, showWaiting } from './gate'
-import { errorText, setLanguage, tr } from './i18n'
+import { clock, errorText, setLanguage, tr } from './i18n'
 import { noteItems } from './notemenu'
 import * as pane from './pane'
 import { openDrawer } from './phonedrawer'
@@ -31,6 +31,10 @@ let opening: string | null = null
 let wanted: string | null = null
 let refreshing: Promise<void> | null = null
 let isBusy = false
+/** How far the reading has come; null when that was not told yet. */
+let progress: api.Progress | null = null
+/** When the folder was read last. */
+let readAt: Date | null = null
 
 function layout() {
   const page = quick.isOpen() ? 'quick' : isNoteOpen ? 'pane' : views.shownName() ? 'place' : 'home'
@@ -104,11 +108,34 @@ function tellStale(error: unknown) {
 const drawBusy = () => {
   byId('busy').hidden = !isBusy && !refreshing
   byId<HTMLButtonElement>('refresh').disabled = refreshing !== null
+  const isKnown = refreshing !== null && progress !== null
+  byId('busy').classList.toggle('known', isKnown)
+  if (isKnown) byId('busy').style.setProperty('--done', String(partDone(progress!)))
+  const text = refreshing ? readingText() : readAt && tr('Updated at {time}', { time: clock(readAt) })
+  byId('sync').hidden = !text
+  byId('sync').textContent = text
+}
+
+/** Looking through the folders is the first half. */
+const partDone = ({ step, done, total }: api.Progress) => ((step === 'notes' ? 1 : 0) + done / total) / 2
+
+function readingText(): string {
+  if (!progress) return tr('Looking for changes…')
+  const { step, done, total } = progress
+  return tr(step === 'folders' ? 'Looking for changes: folder {done} of {total}' : 'Reading notes: {done} of {total}', { done, total })
+}
+
+function hearProgress(next: api.Progress) {
+  progress = next
+  drawBusy()
+  const waiting = document.querySelector('#gate .waiting')
+  if (waiting) waiting.textContent = readingText()
 }
 
 /** Reads the folder again. That can take long, so the pages go on meanwhile. */
 function refresh(): Promise<void> {
-  refreshing ??= pane.enqueue(pane.save).then(api.refresh).then(takeOver).then(() => tellStale(null), tellStale).finally(() => {
+  if (!refreshing) progress = null
+  refreshing ??= pane.enqueue(pane.save).then(api.refresh).then(takeOver).then(() => { readAt = new Date(); tellStale(null) }, tellStale).finally(() => {
     refreshing = null
     drawBusy()
   })
@@ -177,11 +204,13 @@ function listenForPull() {
 
 function listen() {
   void onBackButtonPress(back).catch(() => {})
+  // Without it the notes are read all the same.
+  void api.watchReading(hearProgress).catch(() => {})
   for (const button of document.querySelectorAll<HTMLElement>('[data-back]')) button.onclick = back
   byId('open-drawer').onclick = () => openDrawer(storage)
   byId('new-note').onclick = () => quick.open({ title: '', text: '', folder: home.folder() })
   byId('note-menu').onclick = openNoteMenu
-  byId('refresh').onclick = () => { void refresh().then(() => { if (byId('stale').hidden) toast(tr('Notes refreshed')) }) }
+  byId('refresh').onclick = () => { void refresh() }
   listenForPull()
   let leftAt = 0
   document.addEventListener('visibilitychange', () => {
@@ -219,6 +248,10 @@ async function enter() {
   quick.openDraft()
   watchReminders()
   if (screen.isFromCopy) void refresh()
+  else {
+    readAt = new Date()
+    drawBusy()
+  }
 }
 
 state.setUp({ draw, showPane: showNotePage, open, shownPath })

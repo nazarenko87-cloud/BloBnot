@@ -9,7 +9,7 @@ import java.io.IOException
 /** A file or folder as its parent's listing describes it; [size] is null when that is not told. */
 class Entry(val uri: Uri, val name: String, val isDir: Boolean, val modified: Long, val size: Long?)
 
-/** A note in a listing; [relPath] starts at the listed folder. */
+/** A note or a folder in a listing; [relPath] starts at the listed folder. */
 class NoteEntry(val relPath: String, val modified: Long, val uri: String)
 
 /**
@@ -85,16 +85,10 @@ class SafFolder(private val resolver: ContentResolver, tree: String) {
             if (it.moveToFirst()) it.getString(0) else null
         }
 
-    fun listNotes(): List<NoteEntry> {
-        val out = mutableListOf<NoteEntry>()
-        fun walk(dir: Uri, prefix: String) {
-            for (child in children(dir)) {
-                if (isListed(child)) walk(child.uri, "$prefix${child.name}/")
-                if (isNote(child)) out.add(note(child, "$prefix${child.name}"))
-            }
-        }
-        walk(root, "")
-        return out
+    /** The notes directly in the folder at [uri], or in the picked one, and the folders in it. */
+    fun listLevel(uri: String?): Pair<List<NoteEntry>, List<NoteEntry>> {
+        val all = children(uri?.let(Uri::parse) ?: root)
+        return all.filter(::isNote).map { note(it, it.name) } to all.filter(::isListed).map { note(it, it.name) }
     }
 
     /** The notes directly in [path], a reserved folder too; none when it is not there. */

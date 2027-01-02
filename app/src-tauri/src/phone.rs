@@ -6,14 +6,14 @@ use base64::prelude::*;
 use blobnot_core::{
     error::{Error, Result},
     home::Home,
-    saf::{Saf, SafEntry, SafFiles},
+    saf::{Level, Saf, SafEntry, SafFiles, walk},
     safe_file::decode,
     vault::Vault,
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tauri::{
-    AppHandle, Manager, Wry,
+    AppHandle, Emitter, Manager, Wry,
     async_runtime::spawn_blocking,
     plugin::{Builder, PluginHandle, TauriPlugin},
 };
@@ -47,7 +47,11 @@ pub fn plugin() -> TauriPlugin<Wry> {
             // Where 2.x on the phone keeps its settings, its password and the
             // small files of its vaults: this version goes on with them.
             let home = app.path().app_data_dir()?.join("files");
-            let picked = Picked { android: android.clone(), copy: app.path().app_cache_dir()?.join("notes.json") };
+            let picked = Picked {
+                app: app.clone(),
+                android: android.clone(),
+                copy: app.path().app_cache_dir()?.join("notes.json"),
+            };
             app.manage(android);
             app.manage(Session::with(home, Box::new(picked)));
             Ok(())
@@ -57,6 +61,7 @@ pub fn plugin() -> TauriPlugin<Wry> {
 
 /// The vault is a folder the user picked in the system's window.
 struct Picked {
+    app: AppHandle,
     android: Android,
     copy: PathBuf,
 }
@@ -70,7 +75,10 @@ impl Place for Picked {
     fn open(&self, home: &Home) -> Result<Vault> {
         let id = home.vault()?.ok_or_else(|| Error::Unreachable(String::new()))?;
         let folder = PickedFolder { android: self.android.clone(), tree: id.clone() };
-        Vault::open(Box::new(Saf::new(&id, folder)), &home.small_files_of(&id), Some(self.copy.clone()))
+        let app = self.app.clone();
+        // The notes are read all the same if no one listens.
+        let notes = Saf::new(&id, folder).telling(move |progress| drop(app.emit("reading", progress)));
+        Vault::open(Box::new(notes), &home.small_files_of(&id), Some(self.copy.clone()))
     }
 }
 
@@ -101,8 +109,8 @@ impl SafFiles for PickedFolder {
         self.ask("hasAccess", "", json!({})).unwrap_or(false)
     }
 
-    fn list_notes(&self) -> Result<Vec<SafEntry>> {
-        self.ask("listNotes", "", json!({}))
+    fn list_notes(&self, told: &dyn Fn(usize, usize)) -> Result<Vec<SafEntry>> {
+        walk(|uri| self.ask::<Level>("listLevel", "", json!({ "uri": uri })), told)
     }
 
     fn list_folder(&self, folder: &str) -> Result<Vec<SafEntry>> {
@@ -169,7 +177,7 @@ pub async fn pick_folder(app: AppHandle) -> Answer<Option<Offer>> {
     with_session(app.clone(), move |_| {
         let folder = PickedFolder { android: app.state::<Android>().inner().clone(), tree: id.clone() };
         let name = folder.ask("folderName", "", json!({})).unwrap_or_default();
-        Ok(Some(Offer { id, name, notes: folder.list_notes()?.len() }))
+        Ok(Some(Offer { id, name, notes: folder.list_notes(&|_, _| ())?.len() }))
     })
     .await
 }

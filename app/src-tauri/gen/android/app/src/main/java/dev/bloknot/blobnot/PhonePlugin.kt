@@ -122,7 +122,13 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     fun folderName(invoke: Invoke) = inFolder(invoke) { name() }
 
     @Command
-    fun listNotes(invoke: Invoke) = inFolder(invoke) { json(listNotes()) }
+    fun listLevel(invoke: Invoke) = inFolder(invoke) {
+        val (notes, dirs) = listLevel(it.uri)
+        JSObject().apply {
+            put("notes", json(notes))
+            put("dirs", json(dirs))
+        }
+    }
 
     @Command
     fun listFolder(invoke: Invoke) = inFolder(invoke) { json(listFolder(it.path)) }

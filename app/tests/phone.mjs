@@ -43,6 +43,13 @@ const called = (name) => a.ev(`window.played.calls.filter(c=>c[0]===${JSON.strin
 const open = async (t) => { await a.click(note(t)); await a.until(`document.querySelector('#title').textContent===${JSON.stringify(t)} && ['reading','writing','veil'].some(i=>!document.getElementById(i).hidden)`) }
 const find = async (t) => { await a.ev(`(()=>{const q=document.querySelector('#query');q.value=${JSON.stringify(t)};q.oninput()})()`); await sleep(300); await a.until(`!!${note(t)}`) }
 const hold = async (t) => { await a.click(note(t), 'right'); await a.until(`!!document.querySelector('.sheet')`) }
+// A finger that drags the page `sel` up; gives how far it went.
+const swipe = async (sel) => {
+  const touch = (type, y) => a.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] })
+  await touch('touchStart', 600); for (let y = 570; y >= 240; y -= 30) await touch('touchMove', y); await touch('touchEnd'); await sleep(400)
+  return a.ev(`Math.round(document.querySelector(${JSON.stringify(sel)}).scrollTop)`)
+}
+const isInSight = (sel) => a.ev(`(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();return r.height>0&&r.top>=0&&r.bottom<=innerHeight+1})()`)
 const files = () => fs.readdirSync(home + '/vault-copy', { recursive: true }).map((f) => f.replaceAll('\\', '/'))
 try {
   await a.unfold()
@@ -60,6 +67,7 @@ try {
   check('no answer, no folder', await called('use_folder') === 0 && await page() === 'gate')
   await a.click('#gate button'); await a.until(`!!document.querySelector('dialog.ask')`)
   await a.click(button('Да, это копия')); await on('home')
+  check('when they were read is told', (await a.ev(`document.querySelector('#sync').textContent`)).startsWith('Обновлено в '))
   check('the notes are shown', await a.ev(`document.querySelectorAll('.note').length`) === 306)
   check('two columns, pinned first', await a.ev(`document.querySelectorAll('.cards.two').length>0 && document.querySelector('#notes h2').textContent.length>0 && document.querySelector('.note strong').textContent.includes('CRLF')`))
   check('secret hidden in list', !(await a.ev(`document.querySelector('#notes').textContent`)).includes('секретноеслово'))
@@ -68,6 +76,9 @@ try {
   const look = `getComputedStyle(${note('CRLF')}).backgroundColor`; const [x, y] = await a.ev(`(()=>{const r=${note('CRLF')}.getBoundingClientRect();return [r.x+20,r.y+20]})()`); const was = await a.ev(look)
   await a.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await sleep(50)
   check('a card that was touched looks as the others', await a.ev(`${note('CRLF')}.matches(':hover')`) && await a.ev(look) === was)
+  // A page is as tall as the screen: what is longer scrolls in it.
+  check('a finger scrolls the notes', await swipe('#notes') > 200); check('the button for a new note stays in sight', await isInSight('#new-note'))
+  await a.ev(`document.querySelector('#notes').scrollTop=0`)
   // Looks and folders.
   await a.click('#as-list'); await a.until(`!document.querySelector('.cards.two')`); check('as a list', true); await a.click('#as-list'); await a.until(`!!document.querySelector('.cards.two')`)
   await a.click('#by-folder'); await a.until(`document.querySelectorAll('.group').length>1`); check('by folders, closed', await a.ev(`document.querySelectorAll('.note').length===0`))
@@ -91,6 +102,17 @@ try {
   await back(); check('back clears the search', await a.ev(`document.querySelector('#query').value===''`) && await page() === 'home')
   await back(); await sleep(100); check('then leaves the program', await called('leave') === 1)
   await a.ev(`window.played.slow=0`)
+  // A note longer than the screen.
+  const long = files().find((f) => f.endsWith('Заметка 7.md'))
+  fs.writeFileSync(copy(long), Array.from({ length: 120 }, (_, i) => `строка ${i}`).join('\n\n'))
+  await a.click('#refresh'); await a.until(`document.querySelector('#busy').hidden`)
+  await find('Заметка 7'); await open('Заметка 7'); await a.until(`document.querySelector('#reading').textContent.includes('строка 119')`)
+  check('a finger scrolls a note that is read', await swipe('#reading') > 200)
+  await a.click('#mode'); await a.until(`!document.querySelector('#writing').hidden`); check('the buttons for writing stay in sight', await isInSight('#tools')); await a.shot('p20-long.png')
+  check('a finger scrolls a note that is written', await swipe('.cm-scroller') > 200)
+  await a.ev(`document.querySelector('.cm-content').focus()`); await a.key('End', 'End', 2); await a.type('!'); await sleep(200)
+  check('the caret stays in sight at the end', await a.ev(`(()=>{const c=document.querySelector('.cm-cursor-primary').getBoundingClientRect(),w=document.querySelector('#writing').getBoundingClientRect();return c.top>=w.top&&c.bottom<=w.bottom+1})()`))
+  await back(); await on('home'); await a.ev(`document.querySelector('#clear-query').click()`)
   // Writing.
   await find('Заметка 5'); await open('Заметка 5')
   await a.click('#mode'); await a.until(`!document.querySelector('#writing').hidden`); await a.ev(`document.querySelector('.cm-content').focus()`)
@@ -165,9 +187,22 @@ try {
   for (const [name, file] of [['Настройки', 'p14-settings'], ['Калькулятор', 'p15-calculator'], ['Архив', 'p16-archive']]) {
     await a.click('#open-drawer'); await a.click(button(name)); await a.until(`!!document.querySelector('dialog')`); await sleep(150); await a.shot(file + '.png')
     if (name === 'Настройки') { await a.click(button('О программе')); check('the address on GitHub', await a.ev(`document.querySelector('.tab-body a')?.href`) === 'https://github.com/nazarenko87-cloud/BloBnot'); await a.shot('p19-about.png') }
+    if (name === 'Калькулятор') {
+      await a.send('Emulation.setDeviceMetricsOverride', { width: 740, height: 360, deviceScaleFactor: 2, mobile: true }); await sleep(150)
+      check('a phone on its side reaches the last key', await a.ev(`(()=>{const d=document.querySelector('.calculator');d.scrollTop=9999;return d.querySelector('footer').getBoundingClientRect().bottom<=innerHeight})()`))
+      await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true })
+    }
     await back()
     check('closed by back: ' + name, await a.ev(`!document.querySelector('dialog[open]')`) && await page() === 'home')
   }
+  // How much is left to read.
+  await a.ev(`window.played.slow=1500`); await a.click('#refresh'); const sync = () => a.ev(`document.querySelector('#sync').textContent`)
+  check('a refresh is told at once', await sync() === 'Ищу изменения…')
+  const tell = (payload) => a.ev(`window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'reading', payload: ${JSON.stringify(payload)} })`)
+  await tell({ step: 'folders', done: 3, total: 12 }); await a.until(`document.querySelector('#sync').textContent==='Ищу изменения: папка 3 из 12'`)
+  await tell({ step: 'notes', done: 5, total: 20 }); await a.until(`document.querySelector('#sync').textContent==='Загружаю заметки: 5 из 20'`); await sleep(300)
+  check('the line on top grows with it', Math.abs(await a.ev(`document.querySelector('#busy').getBoundingClientRect().width`) - 390 * 0.625) < 2); await a.shot('p21-reading.png')
+  await a.until(`document.querySelector('#sync').textContent.startsWith('Обновлено в ')`); check('and goes when all is read', await a.ev(`document.querySelector('#busy').hidden`)); await a.ev(`window.played.slow=0`)
   // What changed elsewhere comes with a refresh.
   fs.writeFileSync(copy('С ПК.md'), '# С ПК\n\nнаписано на ПК\n')
   const pull = (type, y) => a.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] })

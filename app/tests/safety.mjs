@@ -48,7 +48,10 @@ await step('folders', async () => {
 await step('outside', async () => {
   await a.click(card('CRLF')); await title('CRLF'); await sleep(300); fs.writeFileSync(at('CRLF.md'), '# CRLF\r\n\r\nизвне\r\n'); await a.key('r', 'KeyR', 2)
   await a.until(`document.querySelector('#reading').textContent.includes('извне')`); check('outside change shown', true)
-  await write(); await a.type('моё'); fs.writeFileSync(at('CRLF.md'), 'чужое'); await sleep(1500)
+  await write(); await a.type('моё'); fs.writeFileSync(at('CRLF.md'), 'чужое')
+  // A busy computer may need longer than the pause before a save.
+  for (let i = 0; i < 50 && !read('CRLF.md').endsWith('моё'); i++) await sleep(200)
+  await sleep(300)
   const copies = fs.readdirSync(home + '/vault-copy').filter((f) => f.includes('conflict'))
   check('both texts kept', read('CRLF.md').endsWith('моё') && copies.length === 1 && read(copies[0]) === 'чужое', copies.join())
   check('told at once, and the copy is in the list', (await toasts()).includes('изменили и в другом месте') && await a.ev(`!!${card(copies[0]?.slice(0, -3))}`))

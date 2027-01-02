@@ -1,15 +1,20 @@
 //! A vault in a folder picked on Android, usually Google Drive's. The system
 //! gives access to it through a few slow calls ([`SafFiles`]) that know
 //! neither a move nor the time of a file just written.
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    thread,
+};
 
 use chrono::Utc;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     backend::{ARCHIVE_FOLDER, Backend, Loaded, by_name, first_text, join, read_all},
     error::{Error, Result},
     note::Note,
+    small_files::lock,
 };
 
 /// A `.md` file as a listing describes it.
@@ -26,11 +31,67 @@ pub struct SafEntry {
     pub uri: Option<String>,
 }
 
+/// What lies directly in one folder.
+#[derive(Debug, Default, Deserialize)]
+pub struct Level {
+    pub notes: Vec<SafEntry>,
+    /// The folders to look into, reserved ones left out.
+    pub dirs: Vec<SafEntry>,
+}
+
+/// Folders looked into at the same time: each waits for the cloud.
+const WALKERS: usize = 8;
+
+/// Every note below the folder that `level` gives for `None`. `told` hears in
+/// how many of the folders known so far it has looked.
+pub fn walk(
+    level: impl Fn(Option<&str>) -> Result<Level> + Sync,
+    told: &dyn Fn(usize, usize),
+) -> Result<Vec<SafEntry>> {
+    let mut notes = Vec::new();
+    let mut dirs = vec![(String::new(), None)];
+    let mut done = 0;
+    while done < dirs.len() {
+        let now = dirs[done..dirs.len().min(done + WALKERS)].to_vec();
+        let found: Vec<Result<Level>> = thread::scope(|scope| {
+            let looks: Vec<_> = now.iter().map(|(_, uri)| scope.spawn(|| level(uri.as_deref()))).collect();
+            looks.into_iter().map(|look| look.join().expect("a listing thread does not panic")).collect()
+        });
+        for ((inside, _), level) in now.iter().zip(found) {
+            let level = level?;
+            notes
+                .extend(level.notes.into_iter().map(|e| SafEntry { rel_path: format!("{inside}{}", e.rel_path), ..e }));
+            dirs.extend(level.dirs.into_iter().map(|e| (format!("{inside}{}/", e.rel_path), e.uri)));
+        }
+        done += now.len();
+        told(done, dirs.len());
+    }
+    Ok(notes)
+}
+
+/// How far the reading of a vault has come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub step: Step,
+    pub done: usize,
+    /// For folders: as many as were found so far.
+    pub total: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Step {
+    /// Looking through the folders for what changed.
+    Folders,
+    /// Reading the notes that did.
+    Notes,
+}
+
 /// What the Android side can do in the picked folder.
 pub trait SafFiles: Send + Sync {
     fn has_permission(&self) -> bool;
-    /// Every note, reserved folders left out.
-    fn list_notes(&self) -> Result<Vec<SafEntry>>;
+    /// Every note, reserved folders left out; `told` is that of [`walk`].
+    fn list_notes(&self, told: &dyn Fn(usize, usize)) -> Result<Vec<SafEntry>>;
     /// The notes directly in `folder`; none when there is no such folder.
     fn list_folder(&self, folder: &str) -> Result<Vec<SafEntry>>;
     fn list_dirs(&self) -> Result<Vec<String>>;
@@ -54,28 +115,40 @@ pub fn is_address(id: &str) -> bool {
 pub struct Saf<F> {
     id: String,
     files: F,
+    told: Box<dyn Fn(Progress) + Send + Sync>,
+}
+
+/// Whether the file still has the time its text was read with.
+fn is_same(entry: &SafEntry, modified: i64) -> bool {
+    entry.modified > 0 && entry.modified == modified
 }
 
 impl<F: SafFiles> Saf<F> {
     /// `id` is the folder's `content://` address.
     pub fn new(id: impl Into<String>, files: F) -> Self {
-        Self { id: id.into(), files }
+        Self { id: id.into(), files, told: Box::new(|_| ()) }
     }
 
-    fn read_entries(&self, entries: &[SafEntry], known: &[Arc<Note>]) -> Loaded {
+    /// Has `told` hear how far each reading of the vault has come.
+    pub fn telling(self, told: impl Fn(Progress) + Send + Sync + 'static) -> Self {
+        Self { told: Box::new(told), ..self }
+    }
+
+    /// `read` is called after every file that had to be read.
+    fn read_entries(&self, entries: &[SafEntry], known: &[Arc<Note>], read: impl Fn() + Sync) -> Loaded {
         read_all(
             entries,
             known,
             |e| &e.rel_path,
             |e, have| {
                 if let Some(note) = have
-                    && e.modified > 0
-                    && note.modified == e.modified
+                    && is_same(e, note.modified)
                 {
                     return Ok(note.clone());
                 }
-                let body = self.files.read(&e.rel_path, e.uri.as_deref())?;
-                Ok(Arc::new(Note::new(e.rel_path.clone(), body, e.modified)))
+                let body = self.files.read(&e.rel_path, e.uri.as_deref());
+                read();
+                Ok(Arc::new(Note::new(e.rel_path.clone(), body?, e.modified)))
             },
         )
     }
@@ -113,7 +186,24 @@ impl<F: SafFiles> Backend for Saf<F> {
     }
 
     fn load_notes(&self, known: &[Arc<Note>]) -> Result<Loaded> {
-        Ok(self.read_entries(&self.files.list_notes()?, known))
+        let tell = |step, done, total| (self.told)(Progress { step, done, total });
+        let entries = self.files.list_notes(&|done, total| tell(Step::Folders, done, total))?;
+        let times: HashMap<&str, i64> = known.iter().map(|n| (n.path.as_str(), n.modified)).collect();
+        let is_known = |e: &&SafEntry| times.get(e.rel_path.as_str()).is_some_and(|time| is_same(e, *time));
+        let total = entries.len() - entries.iter().filter(is_known).count();
+        if total > 0 {
+            tell(Step::Notes, 0, total);
+        }
+        let done = Mutex::new(0);
+        Ok(self.read_entries(&entries, known, || {
+            // Held while it is told: the numbers only go up.
+            let mut done = lock(&done);
+            *done += 1;
+            // No more often than the percent changes.
+            if *done * 100 / total != (*done - 1) * 100 / total {
+                tell(Step::Notes, *done, total);
+            }
+        }))
     }
 
     fn write(&self, note: &Note) -> Result<Note> {
@@ -175,7 +265,7 @@ impl<F: SafFiles> Backend for Saf<F> {
         for entry in &mut entries {
             entry.rel_path = join(folder, &entry.rel_path);
         }
-        Ok(self.read_entries(&entries, &[]).notes)
+        Ok(self.read_entries(&entries, &[], || ()).notes)
     }
 
     fn list_folders(&self) -> Result<Vec<String>> {
@@ -193,7 +283,7 @@ impl<F: SafFiles> Backend for Saf<F> {
     fn delete_folder(&self, name: &str) -> Result<Vec<String>> {
         let inside = format!("{name}/");
         let mut shelved = Vec::new();
-        for entry in self.files.list_notes()?.iter().filter(|e| e.rel_path.starts_with(&inside)) {
+        for entry in self.files.list_notes(&|_, _| ())?.iter().filter(|e| e.rel_path.starts_with(&inside)) {
             let body = self.files.read(&entry.rel_path, None)?;
             if body.is_empty() {
                 // Maybe only not fetched yet: moving it would lose the text.
